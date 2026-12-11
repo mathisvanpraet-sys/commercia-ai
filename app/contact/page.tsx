@@ -1,0 +1,55 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { MarketingFooter } from "@/components/marketing-footer";
+import { MarketingHeader } from "@/components/marketing-header";
+
+export default function ContactPage() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    const response = await fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, message }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      setError(data.error || "Envoi impossible.");
+      return;
+    }
+    setNotice(data.notice);
+    setMessage("");
+  }
+
+  return (
+    <div className="min-h-screen">
+      <MarketingHeader />
+      <main className="mx-auto max-w-xl px-5 py-16">
+        <p className="text-xs uppercase tracking-[0.18em] text-gold">Assistance</p>
+        <h1 className="mt-3 font-display text-5xl tracking-tight">Contact</h1>
+        <p className="mt-4 text-sm leading-6 text-muted">
+          Le message est enregistré dans la base du projet. Aucun e-mail n'est envoyé tant qu'une adresse d'assistance n'est pas choisie.
+        </p>
+        <form onSubmit={submit} className="mt-8 space-y-4 rounded-3xl border border-line bg-card p-6">
+          <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Votre nom" className="w-full rounded-2xl border border-line px-4 py-3" />
+          <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="E-mail" className="w-full rounded-2xl border border-line px-4 py-3" />
+          <textarea required value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Votre message" rows={5} className="w-full rounded-2xl border border-line px-4 py-3" />
+          {error && <p className="text-sm">{error}</p>}
+          {notice && <p className="text-sm text-pine">{notice}</p>}
+          <button type="submit" className="rounded-full bg-pine px-5 py-3 text-sm font-semibold text-white">
+            Envoyer
+          </button>
+        </form>
+      </main>
+      <MarketingFooter />
+    </div>
+  );
+}

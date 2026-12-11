@@ -1,0 +1,132 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { AppShell } from "@/components/app-shell";
+import { fetchAccount, logoutAccount, updateAccount, type Account } from "@/lib/account";
+import { planName } from "@/lib/catalog";
+import { useRouter } from "next/navigation";
+
+export default function SettingsPage() {
+  const router = useRouter();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [name, setName] = useState("");
+  const [shopName, setShopName] = useState("");
+  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [message, setMessage] = useState("");
+  const [verifyNote, setVerifyNote] = useState("");
+  const [verifyPath, setVerifyPath] = useState("");
+
+  useEffect(() => {
+    fetchAccount().then((next) => {
+      if (!next) return;
+      setAccount(next);
+      setName(next.name);
+      setShopName(next.shopName);
+      setMode(next.mode);
+    });
+  }, []);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    try {
+      const next = await updateAccount({ name, shopName, mode });
+      setAccount(next);
+      setName(next.name);
+      setShopName(next.shopName);
+      setMode(next.mode);
+      setMessage("Préférences enregistrées.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Enregistrement impossible.");
+    }
+  }
+
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-3xl">
+        <p className="text-xs uppercase tracking-[0.18em] text-gold">Compte</p>
+        <h1 className="mt-2 font-display text-4xl tracking-tight md:text-5xl">Paramètres</h1>
+        <p className="mt-3 text-sm leading-6 text-muted">
+          Le mot de passe est géré par Supabase. Il n'est pas enregistré dans le navigateur.
+          {" "}
+          {account?.emailVerified
+            ? "L'adresse e-mail est confirmée."
+            : "L'adresse e-mail n'est pas encore confirmée, et aucun e-mail n'est envoyé."}
+        </p>
+        {account && !account.emailVerified && (
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={async () => {
+                const response = await fetch("/api/auth/verification", { method: "POST" });
+                const data = await response.json();
+                setVerifyNote(data.message ?? data.error ?? "");
+                setVerifyPath(typeof data.previewPath === "string" ? data.previewPath : "");
+              }}
+              className="rounded-full border border-line px-5 py-2.5 text-sm"
+            >
+              Préparer la confirmation
+            </button>
+            {verifyNote && <p className="mt-3 text-sm leading-6 text-muted">{verifyNote}</p>}
+            {verifyPath && (
+              <Link href={verifyPath} className="mt-2 inline-block text-sm text-pine">
+                Ouvrir le lien local
+              </Link>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={save} className="mt-8 space-y-5 rounded-3xl border border-line bg-card p-6 md:p-8">
+          <label className="block text-sm font-medium">
+            Nom
+            <input value={name} onChange={(event) => setName(event.target.value)} className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none focus:border-pine" />
+          </label>
+          <label className="block text-sm font-medium">
+            Nom du commerce
+            <input value={shopName} onChange={(event) => setShopName(event.target.value)} placeholder="Repris dans les outils" className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none focus:border-pine" />
+          </label>
+          <fieldset>
+            <legend className="text-sm font-medium">Mode de génération</legend>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "demo" ? "border-pine bg-sand" : "border-line"}`}>
+                <input type="radio" name="mode" checked={mode === "demo"} onChange={() => setMode("demo")} className="mr-2" />
+                Démo, sans OpenAI
+              </label>
+              <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "live" ? "border-pine bg-sand" : "border-line"}`}>
+                <input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} className="mr-2" />
+                Réel, avec l'API
+              </label>
+            </div>
+          </fieldset>
+          <button type="submit" className="rounded-full bg-pine px-5 py-3 text-sm font-semibold text-white">
+            Enregistrer
+          </button>
+          {message && <p className="text-sm text-pine">{message}</p>}
+        </form>
+
+        <section className="mt-6 rounded-3xl border border-line bg-card p-6">
+          <h2 className="font-display text-2xl">Abonnement</h2>
+          <p className="mt-2 text-sm text-muted">
+            Offre {account ? planName(account.plan) : "Free"} · {account ? `${account.used} / ${account.limit}` : "—"} ce mois-ci.
+            L'offre est attribuée par l'administrateur.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link href="/creations" className="rounded-full border border-line px-5 py-2.5 text-sm">
+              Historique
+            </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                await logoutAccount();
+                router.push("/");
+              }}
+              className="rounded-full border border-line px-5 py-2.5 text-sm"
+            >
+              Se déconnecter
+            </button>
+          </div>
+        </section>
+      </div>
+    </AppShell>
+  );
+}

@@ -1,0 +1,43 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { verifySession } from "@/lib/server/store";
+import { publicSupabaseConfig } from "@/lib/supabase/config";
+
+export async function proxy(request: NextRequest) {
+  const localToken = request.cookies.get("commercia_session")?.value;
+  if (localToken && verifySession(localToken)) return NextResponse.next();
+
+  const config = publicSupabaseConfig();
+  if (!config) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/connexion";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(config.url, config.anonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        for (const cookie of cookiesToSet) request.cookies.set(cookie.name, cookie.value);
+        response = NextResponse.next({ request });
+        for (const cookie of cookiesToSet) response.cookies.set(cookie.name, cookie.value, cookie.options);
+      },
+    },
+  });
+  const { data } = await supabase.auth.getUser();
+  if (data.user) return response;
+
+  const url = request.nextUrl.clone();
+  url.pathname = "/connexion";
+  url.search = "";
+  return NextResponse.redirect(url);
+}
+
+export const config = {
+  matcher: ["/dashboard/:path*", "/creations/:path*", "/parametres/:path*", "/outils/:path*"],
+};

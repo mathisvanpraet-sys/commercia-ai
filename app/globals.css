@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f3efe7;
+  --foreground: #1a1814;
+  --canvas: #f3efe7;
+  --ink: #1a1814;
+  --muted: #6f675e;
+  --line: #e4dcd0;
+  --card: #fffdf9;
+  --pine: #1e5c40;
+  --pine-deep: #143d2b;
+  --sand: #efe6d6;
+  --gold: #9a7433;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-canvas: var(--canvas);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-card: var(--card);
+  --color-pine: var(--pine);
+  --color-pine-deep: var(--pine-deep);
+  --color-sand: var(--sand);
+  --color-gold: var(--gold);
+  --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-fraunces);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.rise {
+  animation: rise 0.6s ease both;
+}
+
+.float-soft {
+  animation: float-soft 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .float-soft {
+    animation: none;
+  }
+}
