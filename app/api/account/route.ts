@@ -1,12 +1,13 @@
 import { accountContext, accountResponse, localAccount } from "@/lib/server/account-source";
 import { updateUser } from "@/lib/server/store";
-import { loadSupabaseAccount, updateSupabaseProfile } from "@/lib/supabase/account-record";
+import { updateSupabaseProfile } from "@/lib/supabase/account-record";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 export async function GET() {
   const context = await accountContext();
   if (context.kind === "supabase") {
-    return accountResponse(await loadSupabaseAccount(context.supabase, context.authUser));
+    return accountResponse(await ensureSupabaseAccount(context.supabase, context.authUser));
   }
   if (context.kind === "local") return localAccount(context.localUser);
   return NextResponse.json({ account: null }, { status: 401 });

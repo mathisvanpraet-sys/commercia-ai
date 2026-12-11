@@ -1,25 +1,49 @@
 import Link from "next/link";
+import { CommerceHeroArt } from "@/components/commerce-hero-art";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 import { PricingGrid } from "@/components/pricing-grid";
+import { ToolIcon } from "@/components/tool-icon";
 import { listedTools } from "@/lib/catalog";
 
 const benefits = [
   {
     title: "Un ton qui vous ressemble",
     text: "Chaque texte part de votre commerce, de votre offre et du canal où vous publiez.",
+    icon: "01",
   },
   {
-    title: "Moins de temps devant la page blanche",
+    title: "Fini la page blanche",
     text: "Vous obtenez une base propre, à relire et à publier, plutôt qu'une liste d'idées vagues.",
+    icon: "02",
   },
   {
-    title: "Tout votre contenu au même endroit",
+    title: "Tout au même endroit",
     text: "Publications, fiches, promotions, vidéos et calendrier partagent le même espace.",
+    icon: "03",
   },
   {
-    title: "Une offre qui grandit avec vous",
+    title: "Une offre qui grandit",
     text: "Commencez gratuitement, puis ouvrez les outils avancés quand le rythme s'installe.",
+    icon: "04",
+  },
+];
+
+const demos = [
+  {
+    channel: "Instagram",
+    title: "Nouveautés en vitrine",
+    body: "La laine de la saison est arrivée. Coupes nettes, matières douces — venez essayer ce week-end.",
+  },
+  {
+    channel: "Facebook",
+    title: "Ouverture exceptionnelle",
+    body: "Dimanche, la boutique reste ouverte jusqu'à 17 h. Café offert aux premiers visiteurs.",
+  },
+  {
+    channel: "Promotion",
+    title: "Offre de la semaine",
+    body: "Le 2e café offert chaque matin jusqu'à vendredi. Une pause simple, près de chez vous.",
   },
 ];
 
@@ -28,102 +52,138 @@ export default function Home() {
     <div className="min-h-screen">
       <MarketingHeader />
       <main>
-        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-[1.1fr_0.9fr] md:py-24">
-          <div className="rise">
-            <p className="text-xs font-medium uppercase tracking-[0.18em] text-gold">
-              Pour les commerces indépendants
-            </p>
-            <h1 className="mt-4 font-display text-5xl leading-[1.05] tracking-tight md:text-6xl">
-              Le contenu de votre commerce, rédigé avec soin.
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-8 text-muted">
-              Commercia AI prépare vos publications, descriptions, promotions et idées de vidéos.
-              Une interface claire, pensée pour publier sans y passer la soirée.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/inscription"
-                className="rounded-full bg-pine px-6 py-3 text-sm font-semibold text-white transition hover:bg-pine-deep"
-              >
-                Créer un compte
-              </Link>
-              <Link
-                href="/connexion"
-                className="rounded-full border border-line bg-card px-6 py-3 text-sm font-semibold transition hover:bg-sand"
-              >
-                Se connecter
-              </Link>
-            </div>
+        <section className="relative overflow-hidden">
+          <div className="pointer-events-none absolute inset-0">
+            <div className="absolute left-[-10%] top-10 h-72 w-72 rounded-full bg-accent/10 blur-3xl" />
+            <div className="absolute bottom-0 right-[-5%] h-80 w-80 rounded-full bg-warm/15 blur-3xl" />
           </div>
-
-          <aside className="float-soft rounded-3xl border border-line bg-card p-6 shadow-[0_30px_70px_rgba(26,24,20,0.06)] md:p-8">
-            <div className="flex items-center justify-between text-xs uppercase tracking-[0.16em] text-muted">
-              <span>Aperçu</span>
-              <span>Instagram</span>
+          <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-[1.05fr_0.95fr] md:py-24">
+            <div className="rise">
+              <p className="inline-flex items-center gap-2 rounded-full border border-line bg-white/70 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+                Pour les commerces indépendants
+              </p>
+              <h1 className="mt-5 font-display text-5xl leading-[1.02] tracking-tight text-ink md:text-6xl lg:text-7xl">
+                Le marketing de votre boutique,
+                <span className="bg-gradient-to-r from-accent to-warm bg-clip-text text-transparent">
+                  {" "}
+                  enfin simple.
+                </span>
+              </h1>
+              <p className="mt-6 max-w-xl text-lg leading-8 text-muted">
+                Commercia AI rédige vos publications, descriptions et promotions. Une interface
+                claire, pensée pour publier sans y passer la soirée.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href="/inscription" className="btn-primary">
+                  Créer un compte gratuit
+                </Link>
+                <Link href="/connexion" className="btn-secondary">
+                  Se connecter
+                </Link>
+              </div>
+              <p className="mt-5 text-sm text-muted">5 générations offertes · sans carte bancaire</p>
             </div>
-            <p className="mt-6 font-display text-3xl leading-tight">
-              La laine de la saison est arrivée en boutique.
-            </p>
-            <p className="mt-4 text-sm leading-7 text-muted">
-              Manteaux coupés dans un atelier français, disponibles dès ce week-end.
-              Passez nous voir, nous vous conseillons la coupe et la couleur.
-            </p>
-            <div className="mt-6 flex gap-2 text-xs text-pine">
-              <span className="rounded-full bg-sand px-3 py-1">#boutique</span>
-              <span className="rounded-full bg-sand px-3 py-1">#nouvellecollection</span>
-            </div>
-          </aside>
+            <CommerceHeroArt />
+          </div>
         </section>
 
-        <section id="avantages" className="border-y border-line bg-card/60">
-          <div className="mx-auto grid max-w-6xl gap-8 px-5 py-16 md:grid-cols-2 lg:grid-cols-4">
+        <section id="demo" className="border-y border-line bg-white/55">
+          <div className="mx-auto max-w-6xl px-5 py-16">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-warm">Démonstration</p>
+              <h2 className="mt-3 font-display text-4xl tracking-tight md:text-5xl">
+                Voyez le type de textes que vos clients liront.
+              </h2>
+            </div>
+            <div className="mt-10 grid gap-4 md:grid-cols-3">
+              {demos.map((demo, index) => (
+                <article
+                  key={demo.title}
+                  className="rise surface-card p-6 transition duration-300 hover:-translate-y-1"
+                  style={{ animationDelay: `${index * 80}ms` }}
+                >
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+                    {demo.channel}
+                  </p>
+                  <h3 className="mt-3 font-display text-2xl">{demo.title}</h3>
+                  <p className="mt-3 text-sm leading-7 text-muted">{demo.body}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="avantages" className="mx-auto max-w-6xl px-5 py-20">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-warm">Avantages</p>
+            <h2 className="mt-3 font-display text-4xl tracking-tight md:text-5xl">
+              Conçu pour les commerçants, pas pour les agences.
+            </h2>
+          </div>
+          <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {benefits.map((benefit, index) => (
-              <article key={benefit.title} className="rise" style={{ animationDelay: `${index * 70}ms` }}>
-                <h2 className="font-display text-2xl leading-tight">{benefit.title}</h2>
+              <article
+                key={benefit.title}
+                className="rise surface-card p-6"
+                style={{ animationDelay: `${index * 70}ms` }}
+              >
+                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-accent-soft text-sm font-bold text-accent-deep">
+                  {benefit.icon}
+                </span>
+                <h3 className="mt-4 font-display text-2xl leading-tight">{benefit.title}</h3>
                 <p className="mt-3 text-sm leading-6 text-muted">{benefit.text}</p>
               </article>
             ))}
           </div>
         </section>
 
-        <section id="fonctionnalites" className="mx-auto max-w-6xl px-5 py-20">
-          <div className="max-w-2xl">
-            <p className="text-xs uppercase tracking-[0.18em] text-gold">Fonctionnalités</p>
-            <h2 className="mt-3 font-display text-4xl tracking-tight md:text-5xl">
-              Tous les outils, une seule façon de travailler.
-            </h2>
-          </div>
-          <div className="mt-10 grid gap-4 md:grid-cols-2">
-            {listedTools().map((tool) => (
-              <Link
-                key={tool.slug}
-                href={`/outils/${tool.slug}`}
-                className="group rounded-3xl border border-line bg-card p-6 transition duration-300 hover:-translate-y-0.5 hover:border-pine/30"
-              >
-                <p className="text-xs uppercase tracking-[0.16em] text-gold">
-                  {tool.minPlan === "free" ? "Dès Free" : tool.minPlan === "premium" ? "Premium" : "Pro"}
-                </p>
-                <h3 className="mt-3 font-display text-2xl">{tool.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-muted">{tool.summary}</p>
-                <span className="mt-5 inline-block text-sm font-medium text-pine">
-                  Ouvrir l'outil
-                </span>
-              </Link>
-            ))}
+        <section id="fonctionnalites" className="border-y border-line bg-white/45">
+          <div className="mx-auto max-w-6xl px-5 py-20">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-warm">Fonctionnalités</p>
+              <h2 className="mt-3 font-display text-4xl tracking-tight md:text-5xl">
+                Tous les outils, une seule façon de travailler.
+              </h2>
+            </div>
+            <div className="mt-10 grid gap-4 md:grid-cols-2">
+              {listedTools().map((tool) => (
+                <Link
+                  key={tool.slug}
+                  href={`/outils/${tool.slug}`}
+                  className="group surface-card flex gap-4 p-6 transition duration-300 hover:-translate-y-1 hover:border-accent/30"
+                >
+                  <ToolIcon slug={tool.slug} />
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-warm">
+                      {tool.minPlan === "free" ? "Dès Free" : tool.minPlan === "premium" ? "Premium" : "Pro"}
+                    </p>
+                    <h3 className="mt-2 font-display text-2xl">{tool.title}</h3>
+                    <p className="mt-2 text-sm leading-6 text-muted">{tool.summary}</p>
+                    <span className="mt-4 inline-block text-sm font-semibold text-accent transition group-hover:translate-x-1">
+                      Ouvrir l&apos;outil →
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
           </div>
         </section>
 
-        <section id="fonctionnement" className="mx-auto max-w-6xl px-5 pb-8">
-          <p className="text-xs uppercase tracking-[0.18em] text-gold">Fonctionnement</p>
+        <section id="fonctionnement" className="mx-auto max-w-6xl px-5 py-20">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-warm">Fonctionnement</p>
           <h2 className="mt-3 font-display text-4xl tracking-tight">Trois étapes, puis vous publiez.</h2>
           <ol className="mt-8 grid gap-4 md:grid-cols-3">
             {[
               ["1", "Vous décrivez", "Le commerce, le produit et le canal. Rien de plus."],
               ["2", "Commercia prépare", "Un texte d'exemple en démo, ou une rédaction réelle quand l'API est disponible."],
               ["3", "Vous gardez", "Copiez le résultat. Il reste dans votre historique, associé à votre compte."],
-            ].map(([step, title, text]) => (
-              <li key={step} className="rounded-3xl border border-line bg-card p-6">
-                <p className="font-display text-3xl text-pine">{step}</p>
+            ].map(([step, title, text], index) => (
+              <li
+                key={step}
+                className="rise surface-card p-6"
+                style={{ animationDelay: `${index * 80}ms` }}
+              >
+                <p className="font-display text-4xl text-accent">{step}</p>
                 <h3 className="mt-3 text-lg font-semibold">{title}</h3>
                 <p className="mt-2 text-sm leading-6 text-muted">{text}</p>
               </li>
@@ -131,26 +191,31 @@ export default function Home() {
           </ol>
         </section>
 
-        <section id="questions" className="mx-auto max-w-6xl px-5 py-16">
+        <section id="questions" className="mx-auto max-w-6xl px-5 pb-8">
           <h2 className="font-display text-4xl tracking-tight">Questions fréquentes</h2>
-          <div className="mt-8 divide-y divide-line rounded-3xl border border-line bg-card">
+          <div className="mt-8 divide-y divide-line overflow-hidden rounded-[1.5rem] border border-line bg-card shadow-[var(--shadow)]">
             {[
               ["À qui s'adresse Commercia ?", "Aux commerces indépendants qui veulent préparer posts, fiches et promotions sans y passer la soirée."],
               ["Le mode démo est-il une vraie génération ?", "Non. Ce sont des exemples rédigés à l'avance, signalés comme tels. Ils n'appellent pas OpenAI."],
-              ["Les offres sont-elles payantes aujourd'hui ?", "Non. Aucun paiement n'est encaissé. L'offre du compte est attribuée par l'administrateur."],
+              ["Les offres sont-elles payantes aujourd'hui ?", "Aucun paiement n'est encaissé ici. L'offre du compte est attribuée par l'administrateur."],
               ["Où sont enregistrés mes textes ?", "Sur le serveur de cette installation, liés à votre compte. Pas seulement dans le navigateur."],
             ].map(([question, answer]) => (
-              <details key={question} className="px-6 py-4">
-                <summary className="cursor-pointer font-medium">{question}</summary>
+              <details key={question} className="group px-6 py-4">
+                <summary className="cursor-pointer list-none font-medium marker:content-none">
+                  <span className="flex items-center justify-between gap-4">
+                    {question}
+                    <span className="text-accent transition group-open:rotate-45">+</span>
+                  </span>
+                </summary>
                 <p className="mt-2 text-sm leading-6 text-muted">{answer}</p>
               </details>
             ))}
           </div>
         </section>
 
-        <section id="abonnements" className="mx-auto max-w-7xl px-5 pb-20">
+        <section id="abonnements" className="mx-auto max-w-7xl px-5 py-20">
           <div className="mb-10 max-w-2xl">
-            <p className="text-xs uppercase tracking-[0.18em] text-gold">Abonnements</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-warm">Abonnements</p>
             <h2 className="mt-3 font-display text-4xl tracking-tight md:text-5xl">
               Quatre offres, des limites lisibles.
             </h2>
@@ -162,15 +227,25 @@ export default function Home() {
         </section>
 
         <section className="mx-auto max-w-6xl px-5 pb-20">
-          <div className="rounded-[2rem] bg-pine px-8 py-12 text-white md:px-12">
-            <h2 className="max-w-xl font-display text-4xl leading-tight">
+          <div className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-accent via-accent-deep to-[#0a3f3b] px-8 py-12 text-white shadow-[0_30px_80px_rgba(15,118,110,0.28)] md:px-12">
+            <div className="absolute inset-0 opacity-30" />
+            <h2 className="max-w-xl font-display text-4xl leading-tight md:text-5xl">
               Ouvrez votre espace et rédigez votre première publication.
             </h2>
+            <p className="mt-4 max-w-lg text-white/75">
+              Rejoignez Commercia AI et passez de l&apos;idée au post en quelques minutes.
+            </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/inscription" className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-pine-deep">
-                S'inscrire
+              <Link
+                href="/inscription"
+                className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-accent-deep transition hover:bg-sand"
+              >
+                S&apos;inscrire gratuitement
               </Link>
-              <Link href="/connexion" className="rounded-full border border-white/30 px-6 py-3 text-sm font-semibold">
+              <Link
+                href="/connexion"
+                className="rounded-full border border-white/30 px-6 py-3 text-sm font-semibold transition hover:bg-white/10"
+              >
                 Se connecter
               </Link>
             </div>

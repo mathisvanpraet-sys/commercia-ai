@@ -7,8 +7,9 @@ export default function ConnexionPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <MarketingHeader />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-5 py-16">
-        <Suspense>
+      <main className="relative mx-auto flex w-full max-w-md flex-1 items-center px-5 py-16">
+        <div className="pointer-events-none absolute inset-x-0 top-10 mx-auto h-40 w-40 rounded-full bg-accent/15 blur-3xl" />
+        <Suspense fallback={<div className="surface-card h-96 w-full animate-pulse" />}>
           <AuthForm mode="connexion" />
         </Suspense>
       </main>

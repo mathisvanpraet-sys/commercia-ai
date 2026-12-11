@@ -3,10 +3,16 @@ import { Logo } from "@/components/logo";
 
 export function MarketingFooter() {
   return (
-    <footer className="border-t border-line">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 md:flex-row md:items-center md:justify-between">
-        <Logo />
-        <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
+    <footer className="border-t border-line bg-white/50">
+      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-12 md:flex-row md:items-start md:justify-between">
+        <div className="max-w-sm">
+          <Logo />
+          <p className="mt-4 text-sm leading-6 text-muted">
+            L&apos;assistant de contenu pensé pour les commerces indépendants qui veulent publier
+            régulièrement, sans y passer leurs soirées.
+          </p>
+        </div>
+        <nav className="grid grid-cols-2 gap-x-10 gap-y-3 text-sm text-muted sm:grid-cols-3">
           <Link href="/tarifs" className="hover:text-ink">
             Abonnements
           </Link>
@@ -35,7 +41,7 @@ export function MarketingFooter() {
             Cookies
           </Link>
         </nav>
-        <p className="text-sm text-muted">© 2026 Commercia AI</p>
+        <p className="text-sm text-muted md:text-right">© 2026 Commercia AI</p>
       </div>
     </footer>
   );

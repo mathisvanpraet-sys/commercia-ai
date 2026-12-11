@@ -6,14 +6,18 @@ import { Suspense, useEffect, useState } from "react";
 import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
 import { listedTools, planName } from "@/lib/catalog";
 import { Logo } from "@/components/logo";
+import { ToolIcon } from "@/components/tool-icon";
 
-const links = [
+const primaryLinks = [
   { href: "/dashboard", label: "Tableau de bord" },
   { href: "/creations", label: "Créations" },
-  ...listedTools().map((tool) => ({ href: `/outils/${tool.slug}`, label: tool.menu })),
-  { href: "/tarifs", label: "Abonnements" },
-  { href: "/parametres", label: "Paramètres" },
 ];
+
+const toolLinks = listedTools().map((tool) => ({
+  href: `/outils/${tool.slug}`,
+  label: tool.menu,
+  slug: tool.slug,
+}));
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -28,21 +32,23 @@ function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
+  const [loadingAccount, setLoadingAccount] = useState(true);
 
   useEffect(() => {
     let active = true;
-    fetchAccount().then((next) => {
-      if (!active) return;
-      setAccount(next);
-      const privatePage = ["/dashboard", "/creations", "/outils", "/parametres"].some((path) =>
-        pathname.startsWith(path)
-      );
-      if (!next && privatePage) router.replace("/connexion");
-    });
+    setLoadingAccount(true);
+    fetchAccount()
+      .then((next) => {
+        if (!active) return;
+        setAccount(next);
+      })
+      .finally(() => {
+        if (active) setLoadingAccount(false);
+      });
     return () => {
       active = false;
     };
-  }, [pathname, router]);
+  }, [pathname]);
 
   async function logout() {
     await logoutAccount();
@@ -50,70 +56,131 @@ function Shell({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
+  const ratio = account ? Math.min(100, Math.round((account.used / account.limit) * 100)) : 0;
+
   const nav = (
-    <nav className="mt-8 flex flex-1 flex-col gap-1">
-      {links.map((link) => {
-        const active = pathname === link.href;
-        return (
-          <Link
-            key={link.href}
-            href={link.href}
-            onClick={() => setOpen(false)}
-            className={`rounded-2xl px-3 py-2.5 text-sm transition ${
-              active ? "bg-sand font-semibold text-ink" : "text-muted hover:bg-white hover:text-ink"
-            }`}
-          >
-            {link.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <>
+      <nav className="mt-8 flex flex-col gap-1">
+        {primaryLinks.map((link) => {
+          const active = pathname === link.href;
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setOpen(false)}
+              className={`rounded-2xl px-3 py-2.5 text-sm transition ${
+                active ? "bg-accent-soft font-semibold text-accent-deep" : "text-muted hover:bg-white hover:text-ink"
+              }`}
+            >
+              {link.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <p className="mt-6 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Outils</p>
+      <nav className="mt-2 flex flex-col gap-1">
+        {toolLinks.map((link) => {
+          const active = pathname === link.href;
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setOpen(false)}
+              className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition ${
+                active ? "bg-accent-soft font-semibold text-accent-deep" : "text-muted hover:bg-white hover:text-ink"
+              }`}
+            >
+              <ToolIcon slug={link.slug} size="sm" />
+              {link.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <nav className="mt-6 flex flex-col gap-1">
+        {[
+          { href: "/tarifs", label: "Abonnements" },
+          { href: "/parametres", label: "Paramètres" },
+        ].map((link) => {
+          const active = pathname === link.href;
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setOpen(false)}
+              className={`rounded-2xl px-3 py-2.5 text-sm transition ${
+                active ? "bg-accent-soft font-semibold text-accent-deep" : "text-muted hover:bg-white hover:text-ink"
+              }`}
+            >
+              {link.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </>
   );
 
   return (
-    <div className="min-h-screen bg-canvas md:grid md:grid-cols-[260px_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[280px_1fr]">
       {open && (
         <button
           type="button"
           aria-label="Fermer le menu"
-          className="fixed inset-0 z-20 bg-ink/30 md:hidden"
+          className="fixed inset-0 z-20 bg-ink/35 backdrop-blur-sm md:hidden"
           onClick={() => setOpen(false)}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-[260px] flex-col overflow-y-auto border-r border-line bg-[#fbf8f3] px-4 py-5 transition duration-300 md:static md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-30 flex w-[280px] flex-col overflow-y-auto border-r border-line bg-white/90 px-4 py-5 backdrop-blur-xl transition duration-300 md:static md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <Link href="/dashboard" onClick={() => setOpen(false)}>
           <Logo />
         </Link>
-        {nav}
-        <div className="rounded-2xl border border-line bg-card p-4">
-          <p className="text-xs uppercase tracking-[0.16em] text-gold">
-            Offre {account ? planName(account.plan) : "invité"}
+        <div className="flex flex-1 flex-col">{nav}</div>
+
+        <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white to-accent-soft/60 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-warm">
+            Offre {account ? planName(account.plan) : loadingAccount ? "…" : "—"}
           </p>
-          <p className="mt-2 text-sm font-medium">{account ? account.name : "Invité"}</p>
-          <p className="mt-1 truncate text-xs text-muted">{account?.email ?? "Non connecté"}</p>
+          <p className="mt-2 text-sm font-semibold">{account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}</p>
+          <p className="mt-1 truncate text-xs text-muted">{account?.email ?? ""}</p>
+          {account && (
+            <div className="mt-3">
+              <div className="mb-1 flex justify-between text-[11px] text-muted">
+                <span>Générations</span>
+                <span>
+                  {account.remaining}/{account.limit}
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-sand">
+                <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${ratio}%` }} />
+              </div>
+            </div>
+          )}
           {account ? (
-            <button type="button" onClick={logout} className="mt-3 text-sm text-pine">
+            <button type="button" onClick={logout} className="mt-3 text-sm font-medium text-accent hover:text-accent-deep">
               Se déconnecter
             </button>
           ) : (
-            <Link href="/connexion" className="mt-3 inline-block text-sm text-pine">
-              Se connecter
-            </Link>
+            !loadingAccount && (
+              <Link href="/connexion" className="mt-3 inline-block text-sm font-medium text-accent">
+                Se connecter
+              </Link>
+            )
           )}
         </div>
       </aside>
 
       <div className="min-w-0">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3 md:hidden">
+        <div className="flex items-center justify-between border-b border-line bg-white/70 px-4 py-3 backdrop-blur md:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="rounded-full border border-line bg-card px-4 py-2 text-sm"
+            className="rounded-full border border-line bg-card px-4 py-2 text-sm font-medium"
           >
             Menu
           </button>

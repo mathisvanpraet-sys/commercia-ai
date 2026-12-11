@@ -1,4 +1,5 @@
-import { loadSupabaseAccount } from "@/lib/supabase/account-record";
+import { appOrigin } from "@/lib/site";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { accountFromAuthUser, authErrorMessage } from "@/lib/supabase/session-account";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
@@ -24,10 +25,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "L'inscription est indisponible pour le moment." }, { status: 503 });
   }
 
+  const origin = appOrigin(request);
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { name } },
+    options: {
+      data: { name },
+      emailRedirectTo: `${origin}/auth/recuperation?type=signup`,
+    },
   });
   if (error || !data.user) {
     const status = error?.code === "user_already_exists" ? 409 : 400;
@@ -37,9 +42,22 @@ export async function POST(request: Request) {
     );
   }
 
-  const loaded = data.session ? await loadSupabaseAccount(supabase, data.user) : null;
+  if (!data.session) {
+    return NextResponse.json({
+      account: accountFromAuthUser(data.user),
+      confirmationRequired: true,
+    });
+  }
+
+  const loaded = await ensureSupabaseAccount(supabase, data.user);
+  if ("error" in loaded) {
+    return NextResponse.json({
+      account: accountFromAuthUser(data.user),
+      confirmationRequired: false,
+    });
+  }
   return NextResponse.json({
-    account: loaded && "account" in loaded ? loaded.account : accountFromAuthUser(data.user),
-    confirmationRequired: !data.session,
+    account: loaded.account,
+    confirmationRequired: false,
   });
 }

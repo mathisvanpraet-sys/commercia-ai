@@ -1,17 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f3efe7;
-  --foreground: #1a1814;
-  --canvas: #f3efe7;
-  --ink: #1a1814;
-  --muted: #6f675e;
-  --line: #e4dcd0;
-  --card: #fffdf9;
-  --pine: #1e5c40;
-  --pine-deep: #143d2b;
-  --sand: #efe6d6;
-  --gold: #9a7433;
+  --background: #f6f4ef;
+  --foreground: #15202b;
+  --canvas: #f6f4ef;
+  --ink: #15202b;
+  --muted: #667085;
+  --line: #e7e2d8;
+  --card: #ffffff;
+  --accent: #0f766e;
+  --accent-deep: #0b5b55;
+  --accent-soft: #e7f5f3;
+  --warm: #c9783c;
+  --warm-soft: #fff1e6;
+  --sand: #f0ebe3;
+  --glow: rgba(15, 118, 110, 0.18);
+  --shadow: 0 18px 50px rgba(21, 32, 43, 0.08);
 }
 
 @theme inline {
@@ -22,24 +26,114 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-card: var(--card);
-  --color-pine: var(--pine);
-  --color-pine-deep: var(--pine-deep);
+  --color-accent: var(--accent);
+  --color-accent-deep: var(--accent-deep);
+  --color-accent-soft: var(--accent-soft);
+  --color-warm: var(--warm);
+  --color-warm-soft: var(--warm-soft);
   --color-sand: var(--sand);
-  --color-gold: var(--gold);
-  --font-sans: var(--font-geist-sans);
-  --font-display: var(--font-fraunces);
+  --color-pine: var(--accent);
+  --color-pine-deep: var(--accent-deep);
+  --color-gold: var(--warm);
+  --font-sans: var(--font-plus-jakarta);
+  --font-display: var(--font-outfit);
 }
 
 body {
-  background: var(--canvas);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(15, 118, 110, 0.1), transparent 55%),
+    radial-gradient(900px 500px at 90% 0%, rgba(201, 120, 60, 0.1), transparent 50%),
+    var(--canvas);
   color: var(--ink);
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-plus-jakarta), sans-serif;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 28%, white);
+}
+
+.font-display {
+  font-family: var(--font-outfit), var(--font-plus-jakarta), sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.surface-card {
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  background: color-mix(in oklab, var(--card) 92%, white);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-deep) 100%);
+  padding: 0.8rem 1.4rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: white;
+  box-shadow: 0 12px 28px var(--glow);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    filter 180ms ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+  box-shadow: 0 16px 34px var(--glow);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--card) 85%, white);
+  padding: 0.8rem 1.4rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  transition:
+    transform 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.btn-secondary:hover {
+  transform: translateY(-1px);
+  background: var(--sand);
+  border-color: color-mix(in oklab, var(--accent) 25%, var(--line));
+}
+
+.field {
+  width: 100%;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 0.8rem 1rem;
+  outline: none;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.field:focus {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -53,21 +147,45 @@ body {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
   }
 }
 
 .rise {
-  animation: rise 0.6s ease both;
+  animation: rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .float-soft {
   animation: float-soft 7s ease-in-out infinite;
 }
 
+.mesh-panel {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(231, 245, 243, 0.75)),
+    radial-gradient(circle at 20% 20%, rgba(201, 120, 60, 0.16), transparent 40%),
+    radial-gradient(circle at 80% 0%, rgba(15, 118, 110, 0.18), transparent 45%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise,
-  .float-soft {
+  .float-soft,
+  .btn-primary,
+  .btn-secondary {
     animation: none;
+    transition: none;
+  }
+
+  .btn-primary:hover,
+  .btn-secondary:hover {
+    transform: none;
   }
 }

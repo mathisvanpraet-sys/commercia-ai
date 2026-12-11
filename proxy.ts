@@ -13,6 +13,7 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/connexion";
     url.search = "";
+    url.searchParams.set("next", request.nextUrl.pathname);
     return NextResponse.redirect(url);
   }
 
@@ -35,6 +36,7 @@ export async function proxy(request: NextRequest) {
   const url = request.nextUrl.clone();
   url.pathname = "/connexion";
   url.search = "";
+  url.searchParams.set("next", request.nextUrl.pathname);
   return NextResponse.redirect(url);
 }
 

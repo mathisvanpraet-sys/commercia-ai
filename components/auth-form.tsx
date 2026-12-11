@@ -1,18 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useMemo, useState } from "react";
 import { loginAccount, registerAccount } from "@/lib/account";
+
+function safeNextPath(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard";
+  return value;
+}
 
 export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const registering = mode === "inscription";
+  const nextPath = useMemo(() => safeNextPath(searchParams.get("next")), [searchParams]);
+  const confirmed = searchParams.get("confirme") === "1";
+  const linkError = searchParams.get("erreur") === "lien";
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useState(
+    linkError ? "Ce lien est invalide ou a expiré. Demandez-en un nouveau ou reconnectez-vous." : ""
+  );
+  const [notice, setNotice] = useState(
+    confirmed ? "E-mail confirmé. Vous pouvez vous connecter." : ""
+  );
   const [loading, setLoading] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -30,8 +44,8 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       } else {
         await loginAccount({ email, password });
       }
-      router.push("/dashboard");
       router.refresh();
+      router.replace(nextPath);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
     } finally {
@@ -40,30 +54,37 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   }
 
   return (
-    <form onSubmit={submit} className="rise w-full rounded-3xl border border-line bg-card p-7 shadow-[0_20px_50px_rgba(26,24,20,0.04)]">
-      <h1 className="font-display text-4xl tracking-tight">
+    <form
+      onSubmit={submit}
+      className="rise surface-card w-full p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]"
+    >
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
+        {registering ? "Inscription" : "Connexion"}
+      </p>
+      <h1 className="mt-3 font-display text-4xl tracking-tight text-ink">
         {registering ? "Créer votre espace" : "Bon retour"}
       </h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         {registering
-          ? "Le mot de passe est chiffré sur le serveur. Il n'est pas enregistré dans le navigateur."
+          ? "Quelques secondes pour ouvrir votre espace commerçant et commencer à publier."
           : "Retrouvez vos outils, votre offre et vos créations."}
       </p>
 
       <div className="mt-8 space-y-4">
         {registering && (
-          <label className="block text-sm font-medium">
+          <label className="block text-sm font-medium text-ink">
             Votre nom
             <input
               required
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="Camille Martin"
-              className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none transition focus:border-pine"
+              className="field mt-2"
+              autoComplete="name"
             />
           </label>
         )}
-        <label className="block text-sm font-medium">
+        <label className="block text-sm font-medium text-ink">
           E-mail
           <input
             required
@@ -71,10 +92,11 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="camille@commerce.fr"
-            className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none transition focus:border-pine"
+            className="field mt-2"
+            autoComplete="email"
           />
         </label>
-        <label className="block text-sm font-medium">
+        <label className="block text-sm font-medium text-ink">
           Mot de passe
           <input
             required
@@ -83,25 +105,30 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="8 caractères minimum"
-            className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none transition focus:border-pine"
+            className="field mt-2"
+            autoComplete={registering ? "new-password" : "current-password"}
           />
         </label>
       </div>
 
-      {notice && <p className="mt-4 rounded-2xl bg-sand px-4 py-3 text-sm text-pine">{notice}</p>}
-      {error && <p className="mt-4 rounded-2xl bg-sand px-4 py-3 text-sm">{error}</p>}
+      {notice && (
+        <p className="mt-4 rounded-2xl border border-accent/20 bg-accent-soft px-4 py-3 text-sm text-accent-deep">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {error}
+        </p>
+      )}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="mt-6 w-full rounded-full bg-pine py-3 text-sm font-semibold text-white transition hover:bg-pine-deep disabled:opacity-60"
-      >
+      <button type="submit" disabled={loading} className="btn-primary mt-6 w-full disabled:opacity-60">
         {loading ? "Vérification…" : registering ? "Créer mon compte" : "Se connecter"}
       </button>
 
       {!registering && (
         <p className="mt-4 text-center text-sm">
-          <Link href="/mot-de-passe-oublie" className="text-pine">
+          <Link href="/mot-de-passe-oublie" className="font-medium text-accent hover:text-accent-deep">
             Mot de passe oublié
           </Link>
         </p>
@@ -111,15 +138,15 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
         {registering ? (
           <>
             Déjà un espace ?{" "}
-            <Link href="/connexion" className="font-medium text-pine">
+            <Link href="/connexion" className="font-semibold text-accent hover:text-accent-deep">
               Connexion
             </Link>
           </>
         ) : (
           <>
             Pas encore de compte ?{" "}
-            <Link href="/inscription" className="font-medium text-pine">
-              S'inscrire
+            <Link href="/inscription" className="font-semibold text-accent hover:text-accent-deep">
+              S&apos;inscrire
             </Link>
           </>
         )}

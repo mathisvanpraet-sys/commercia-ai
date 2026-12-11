@@ -23,10 +23,10 @@ export function PricingGrid() {
           <article
             key={plan.id}
             style={{ animationDelay: `${index * 80}ms` }}
-            className={`rise flex flex-col rounded-3xl border p-7 ${
+            className={`rise flex flex-col rounded-[1.5rem] border p-7 transition duration-300 hover:-translate-y-1 ${
               plan.highlighted
-                ? "border-pine bg-pine text-white shadow-[0_24px_50px_rgba(30,92,64,0.18)]"
-                : "border-line bg-card"
+                ? "border-transparent bg-gradient-to-br from-accent to-accent-deep text-white shadow-[0_24px_50px_rgba(15,118,110,0.28)]"
+                : "border-line bg-card shadow-[var(--shadow)]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -49,7 +49,7 @@ export function PricingGrid() {
             <ul className="mt-6 flex-1 space-y-3 text-sm">
               {plan.features.map((feature) => (
                 <li key={feature} className="flex gap-2">
-                  <span className={plan.highlighted ? "text-white" : "text-pine"}>✓</span>
+                  <span className={plan.highlighted ? "text-white" : "text-accent"}>✓</span>
                   <span>{feature}</span>
                 </li>
               ))}
@@ -65,8 +65,8 @@ export function PricingGrid() {
               onClick={() => choose(plan.id)}
               className={`mt-8 rounded-full px-5 py-3 text-sm font-semibold transition ${
                 plan.highlighted
-                  ? "bg-white text-pine-deep hover:bg-sand"
-                  : "bg-pine text-white hover:bg-pine-deep"
+                  ? "bg-white text-accent-deep hover:bg-sand"
+                  : "bg-accent text-white hover:bg-accent-deep"
               }`}
             >
               {plan.id === "free" ? "Commencer gratuitement" : "Créer un compte"}
@@ -75,7 +75,7 @@ export function PricingGrid() {
         ))}
       </div>
       <p className="mt-5 text-center text-sm text-muted">
-        Aucun paiement n'est encaissé. L'offre du compte est attribuée par l'administrateur.
+        Aucun paiement n&apos;est encaissé. L&apos;offre du compte est attribuée par l&apos;administrateur.
       </p>
     </div>
   );

@@ -23,6 +23,7 @@ export type Creation = {
 
 async function send(url: string, init?: RequestInit) {
   const response = await fetch(url, {
+    credentials: "same-origin",
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
@@ -34,9 +35,10 @@ async function send(url: string, init?: RequestInit) {
 }
 
 export async function fetchAccount() {
-  const response = await fetch("/api/account");
+  const response = await fetch("/api/account", { credentials: "same-origin" });
   if (response.status === 401) return null;
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return null;
   return (data.account ?? null) as Account | null;
 }
 

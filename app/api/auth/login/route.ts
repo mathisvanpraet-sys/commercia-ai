@@ -1,5 +1,5 @@
-import { loadSupabaseAccount } from "@/lib/supabase/account-record";
-import { accountFromAuthUser, authErrorMessage } from "@/lib/supabase/session-account";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
+import { authErrorMessage } from "@/lib/supabase/session-account";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -20,8 +20,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const loaded = await loadSupabaseAccount(supabase, data.user);
-  return NextResponse.json({
-    account: "account" in loaded ? loaded.account : accountFromAuthUser(data.user),
-  });
+  const loaded = await ensureSupabaseAccount(supabase, data.user);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
+  return NextResponse.json({ account: loaded.account });
 }
