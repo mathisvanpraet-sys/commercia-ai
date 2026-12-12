@@ -149,7 +149,7 @@ begin
     p_tool,
     pg_catalog.btrim(p_title),
     p_content,
-    pg_catalog.coalesce(p_demo, true)
+    coalesce(p_demo, true)
   )
   returning id into creation_id;
 

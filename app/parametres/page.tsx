@@ -47,11 +47,11 @@ export default function SettingsPage() {
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Compte</p>
         <h1 className="mt-2 font-display text-4xl tracking-tight md:text-5xl">Paramètres</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
-          Le mot de passe est géré par Supabase. Il n'est pas enregistré dans le navigateur.
+          Le mot de passe est géré par Supabase. Il n&apos;est pas enregistré dans le navigateur.
           {" "}
           {account?.emailVerified
             ? "L'adresse e-mail est confirmée."
-            : "L'adresse e-mail n'est pas encore confirmée, et aucun e-mail n'est envoyé."}
+            : "L'adresse e-mail n'est pas encore confirmée. Vous pouvez demander un e-mail de confirmation ci-dessous (l'envoi dépend de la configuration e-mail du projet Supabase)."}
         </p>
         {account && !account.emailVerified && (
           <div className="mt-4">
@@ -65,7 +65,7 @@ export default function SettingsPage() {
               }}
               className="rounded-full border border-line px-5 py-2.5 text-sm"
             >
-              Préparer la confirmation
+              Renvoyer l&apos;e-mail de confirmation
             </button>
             {verifyNote && <p className="mt-3 text-sm leading-6 text-muted">{verifyNote}</p>}
             {verifyPath && (

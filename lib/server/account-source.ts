@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { Account } from "@/lib/account";
+import { localAccountsAllowed } from "@/lib/server/local-accounts";
 import { currentUser } from "@/lib/server/session";
 import { publicUser } from "@/lib/server/store";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -8,8 +9,10 @@ export async function accountContext() {
   const supabase = await createSupabaseServerClient();
   const authUser = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (supabase && authUser) return { kind: "supabase" as const, supabase, authUser };
-  const localUser = await currentUser();
-  if (localUser) return { kind: "local" as const, localUser };
+  if (localAccountsAllowed()) {
+    const localUser = await currentUser();
+    if (localUser) return { kind: "local" as const, localUser };
+  }
   return { kind: "none" as const };
 }
 

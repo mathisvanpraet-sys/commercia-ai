@@ -1,12 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { localAccountsAllowed } from "@/lib/server/local-accounts";
 import { verifySession } from "@/lib/server/store";
 import { publicSupabaseConfig } from "@/lib/supabase/config";
 
 export async function proxy(request: NextRequest) {
-  const localToken = request.cookies.get("commercia_session")?.value;
-  if (localToken && verifySession(localToken)) return NextResponse.next();
+  if (localAccountsAllowed()) {
+    const localToken = request.cookies.get("commercia_session")?.value;
+    if (localToken && verifySession(localToken)) return NextResponse.next();
+  }
 
   const config = publicSupabaseConfig();
   if (!config) {

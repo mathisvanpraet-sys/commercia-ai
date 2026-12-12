@@ -34,6 +34,7 @@ export async function POST(request: Request) {
     });
   }
 
+  // Local accounts exist only outside production (C2 / C5).
   const user = context.localUser;
   if (user.emailVerified) {
     return NextResponse.json({ message: "Cette adresse est déjà confirmée." });
@@ -41,9 +42,7 @@ export async function POST(request: Request) {
   const token = prepareVerification(user.email);
   return NextResponse.json({
     message:
-      "Aucun e-mail n'est envoyé pour les anciens comptes locaux. Le lien ci-dessous ne sert qu'à tester la confirmation sur ce serveur.",
-    ...(token && process.env.NODE_ENV !== "production"
-      ? { previewPath: `/verifier-email?jeton=${token}` }
-      : {}),
+      "Mode développement : aucun e-mail n'est envoyé pour les comptes locaux. Utilisez le lien de test ci-dessous.",
+    ...(token ? { previewPath: `/verifier-email?jeton=${token}` } : {}),
   });
 }

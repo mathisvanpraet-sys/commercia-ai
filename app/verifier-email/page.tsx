@@ -6,10 +6,27 @@ import { Suspense, useState } from "react";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 
+const localVerifyEnabled = process.env.NODE_ENV !== "production";
+
 function VerifyForm() {
   const token = useSearchParams().get("jeton") ?? "";
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  if (!localVerifyEnabled) {
+    return (
+      <div className="w-full rounded-3xl border border-line bg-card p-7">
+        <h1 className="font-display text-4xl tracking-tight">Confirmation e-mail</h1>
+        <p className="mt-3 text-sm leading-6 text-muted">
+          La confirmation se fait uniquement via le lien envoyé par e-mail (Supabase Auth). Cette
+          page de test local n&apos;est pas disponible en production.
+        </p>
+        <Link href="/connexion" className="mt-6 inline-block text-sm font-semibold text-pine">
+          Se connecter
+        </Link>
+      </div>
+    );
+  }
 
   async function confirm() {
     setError("");
@@ -28,13 +45,18 @@ function VerifyForm() {
 
   return (
     <div className="w-full rounded-3xl border border-line bg-card p-7">
-      <h1 className="font-display text-4xl tracking-tight">Confirmer l'e-mail</h1>
+      <h1 className="font-display text-4xl tracking-tight">Confirmer l&apos;e-mail</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Cette confirmation reste locale. Aucun message n'est envoyé à votre boîte mail.
+        Mode développement uniquement. Cette confirmation reste locale. Aucun message n&apos;est
+        envoyé à votre boîte mail.
       </p>
       {error && <p className="mt-4 text-sm">{error}</p>}
       {message && <p className="mt-4 text-sm text-pine">{message}</p>}
-      <button type="button" onClick={confirm} className="mt-6 w-full rounded-full bg-pine py-3 text-sm font-semibold text-white">
+      <button
+        type="button"
+        onClick={confirm}
+        className="mt-6 w-full rounded-full bg-pine py-3 text-sm font-semibold text-white"
+      >
         Confirmer cette adresse
       </button>
       <Link href="/parametres" className="mt-4 inline-block text-sm text-pine">
