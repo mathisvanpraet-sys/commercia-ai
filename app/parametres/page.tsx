@@ -109,8 +109,9 @@ export default function SettingsPage() {
             <h2 className="font-display text-2xl">Mode test administrateur</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
               Accès serveur à tous les outils (Premium, Pro, Business) avec un quota de test séparé
-              ({account.used} / {account.limit} ce mois-ci). L&apos;abonnement client affiché ci-dessous
-              n&apos;est pas modifié. Aucun paiement n&apos;est déclenché.
+              ({account.used} / {account.limit} utilisées · {account.remaining} restantes). Les
+              générations admin appellent OpenAI en mode réel. L&apos;abonnement client affiché
+              ci-dessous n&apos;est pas modifié. Aucun paiement n&apos;est déclenché.
             </p>
           </section>
         )}
@@ -121,8 +122,8 @@ export default function SettingsPage() {
             Offre {account ? planName(account.plan) : "Free"} ·{" "}
             {account
               ? account.isAdmin
-                ? `quota client inchangé · test admin ${account.used} / ${account.limit}`
-                : `${account.used} / ${account.limit}`
+                ? `quota client inchangé · test admin ${account.used} / ${account.limit} utilisées · ${account.remaining} restantes`
+                : `${account.used} / ${account.limit} utilisées · ${account.remaining} restantes`
               : "—"}{" "}
             ce mois-ci. L&apos;offre est attribuée par l&apos;administrateur.
           </p>

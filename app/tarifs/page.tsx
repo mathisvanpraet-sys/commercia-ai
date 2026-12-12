@@ -12,7 +12,9 @@ export default function TarifsPage() {
           Une offre pour chaque rythme de publication.
         </h1>
         <p className="mt-4 max-w-2xl text-muted">
-          Free pour essayer. Premium pour les promotions et TikTok. Pro pour le calendrier. Business pour 1 000 générations. La gestion multi-établissements n'est pas encore ouverte.
+          Free pour essayer. Premium pour les promotions et TikTok. Pro pour le calendrier et l&apos;Assistant.
+          Business offre les mêmes outils que Pro avec 1 000 générations. La gestion multi-établissements et les
+          comptes multiples ne sont pas encore ouverts.
         </p>
         <div className="mt-10">
           <PricingGrid />
@@ -37,6 +39,7 @@ export default function TarifsPage() {
                 ["Promotions", "Non", "Oui", "Oui", "Oui"],
                 ["Idées TikTok", "Non", "Oui", "Oui", "Oui"],
                 ["Calendrier", "Non", "Non", "Oui", "Oui"],
+                ["Assistant marketing", "Non", "Non", "Oui", "Oui"],
                 ["Plusieurs établissements", "Non", "Non", "Non", "En préparation"],
                 ["Plusieurs utilisateurs", "Non", "Non", "Non", "En préparation"],
                 ["Outils marketing avancés", "Non", "Non", "Non", "En préparation"],

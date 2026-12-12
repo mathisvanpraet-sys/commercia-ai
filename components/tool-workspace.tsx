@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
-import { getTool, planName, type Tool } from "@/lib/catalog";
+import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
 
@@ -125,7 +125,9 @@ function Workspace({ tool }: { tool: Tool }) {
     }
   }
 
-  const locked = error.includes("inclus à partir");
+  const lockedByPlan =
+    Boolean(account) && !account!.isAdmin && !planAllows(account!.plan, tool.minPlan);
+  const locked = lockedByPlan || error.includes("inclus à partir");
 
   return (
     <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -141,10 +143,20 @@ function Workspace({ tool }: { tool: Tool }) {
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
             ? account.isAdmin
-              ? `Mode test administrateur · quota test ${account.used} / ${account.limit} · ${account.mode === "demo" ? "mode démo" : "mode réel"} · tous les outils débloqués`
-              : `Offre ${planName(account.plan)} · ${account.used} ${account.used > 1 ? "utilisées" : "utilisée"} · ${account.remaining} ${account.remaining > 1 ? "restantes" : "restante"} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
+              ? `Mode test administrateur · ${account.used} / ${account.limit} utilisées · ${account.remaining} restante${account.remaining > 1 ? "s" : ""} · mode réel (OpenAI) · tous les outils débloqués`
+              : `Offre ${planName(account.plan)} · ${account.used} / ${account.limit} utilisées · ${account.remaining} restante${account.remaining > 1 ? "s" : ""} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
             : "Connectez-vous pour générer un contenu."}
         </p>
+        {lockedByPlan && account && (
+          <p className="mt-3 rounded-2xl border border-warm/40 bg-warm-soft px-4 py-3 text-sm leading-6">
+            Cet outil est inclus à partir de l&apos;offre {minPlanLabel(tool.minPlan)}. Votre offre
+            actuelle est {planName(account.plan)}.
+            {" "}
+            <Link href="/tarifs" className="font-semibold text-accent">
+              Voir les abonnements
+            </Link>
+          </p>
+        )}
 
         <div className="mt-8 space-y-4">
           {tool.fields.map((field) => (
@@ -181,8 +193,13 @@ function Workspace({ tool }: { tool: Tool }) {
         </div>
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button type="button" onClick={generate} disabled={loading} className="btn-primary flex-1 disabled:opacity-60">
-            {loading ? "Rédaction en cours…" : "Générer"}
+          <button
+            type="button"
+            onClick={generate}
+            disabled={loading || lockedByPlan || !account}
+            className="btn-primary flex-1 disabled:opacity-60"
+          >
+            {loading ? "Rédaction en cours…" : lockedByPlan ? `Réservé ${minPlanLabel(tool.minPlan)}` : "Générer"}
           </button>
           <button type="button" onClick={restart} className="btn-secondary">
             Recommencer

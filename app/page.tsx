@@ -4,7 +4,7 @@ import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 import { PricingGrid } from "@/components/pricing-grid";
 import { ToolIcon } from "@/components/tool-icon";
-import { listedTools } from "@/lib/catalog";
+import { listedTools, minPlanLabel } from "@/lib/catalog";
 
 const benefits = [
   {
@@ -155,7 +155,7 @@ export default function Home() {
                   <ToolIcon slug={tool.slug} />
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-warm">
-                      {tool.minPlan === "free" ? "Dès Free" : tool.minPlan === "premium" ? "Premium" : "Pro"}
+                      {minPlanLabel(tool.minPlan, "marketing")}
                     </p>
                     <h3 className="mt-2 font-display text-2xl">{tool.title}</h3>
                     <p className="mt-2 text-sm leading-6 text-muted">{tool.summary}</p>

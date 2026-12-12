@@ -83,12 +83,13 @@ export const plans: Plan[] = [
     name: "Business",
     price: "299,90 €",
     period: "/ mois",
-    description: "Pour un réseau d'établissements qui publie chaque jour.",
+    description:
+      "Pour un volume élevé chaque mois. Les outils sont les mêmes que Pro ; le multi-établissements n'est pas encore ouvert.",
     generations: 1000,
     features: [
       "1 000 générations par mois",
-      "Tous les outils déjà disponibles",
-      "Volume prévu pour plusieurs commerces",
+      "Tous les outils déjà disponibles (comme Pro)",
+      "Instagram, Facebook, descriptions, promotions, TikTok, calendrier et Assistant",
     ],
     upcoming: [
       "Gestion de plusieurs établissements",
@@ -370,4 +371,12 @@ export function planAllows(plan: PlanId, required: PlanId) {
 
 export function planName(id: PlanId) {
   return getPlan(id).name;
+}
+
+/** Badge / marketing label for the minimum plan required by a tool. */
+export function minPlanLabel(minPlan: PlanId, style: "badge" | "marketing" = "badge") {
+  if (minPlan === "free") return style === "marketing" ? "Dès Free" : "Inclus";
+  if (minPlan === "premium") return "Premium";
+  if (minPlan === "pro") return "Pro";
+  return "Business";
 }

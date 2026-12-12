@@ -44,18 +44,90 @@ function cleanFields(tool: string, input: unknown) {
   return { definition, fields };
 }
 
-function openAIErrorMessage(data: { error?: { code?: string; message?: string } }) {
-  const code = data.error?.code;
+function openAIErrorMessage(data: { error?: { code?: string; message?: string; type?: string } }) {
+  const code = data.error?.code ?? "";
+  const type = data.error?.type ?? "";
+  const message = (data.error?.message ?? "").toLowerCase();
   if (code === "credit_balance_exhausted" || code === "insufficient_quota") {
     return "Le compte OpenAI n'a plus de crédits. Restez en mode démo, ou ajoutez des crédits puis réessayez en mode réel.";
   }
-  if (code === "invalid_api_key") {
+  if (code === "invalid_api_key" || message.includes("incorrect api key")) {
     return "La clé OpenAI configurée sur le serveur est invalide. Le mode démo reste disponible.";
   }
-  if (code === "rate_limit_exceeded") {
+  if (code === "rate_limit_exceeded" || type === "rate_limit_error") {
     return "OpenAI est temporairement saturé. Réessayez dans un instant.";
   }
+  if (
+    code === "context_length_exceeded" ||
+    message.includes("context length") ||
+    message.includes("maximum context")
+  ) {
+    return "Le texte demandé est trop long pour le modèle. Raccourcissez vos champs, puis réessayez.";
+  }
+  if (code === "timeout" || message.includes("timed out") || message.includes("timeout")) {
+    return "OpenAI a mis trop de temps à répondre. Réessayez dans un instant.";
+  }
+  if (code === "model_not_found" || message.includes("model")) {
+    return "Le modèle d'IA configuré est indisponible pour le moment. Réessayez plus tard ou passez en mode démo.";
+  }
   return "La génération réelle a échoué. Vous pouvez continuer en mode démo depuis les paramètres.";
+}
+
+function recordErrorResponse(
+  error: { message?: string; code?: string },
+  options: {
+    admin: boolean;
+    limit: number;
+    plan: "free" | "premium" | "pro" | "business";
+    minPlan: "free" | "premium" | "pro" | "business";
+  }
+) {
+  const text = (error.message ?? "").toLowerCase();
+  const code = (error.code ?? "").toLowerCase();
+  console.error("record_generation_failed", code || "no_code", text.slice(0, 180));
+
+  if (text.includes("monthly quota") || text.includes("admin test quota")) {
+    return NextResponse.json(
+      {
+        error: options.admin
+          ? `Quota de test administrateur atteint (${options.limit} générations ce mois-ci).`
+          : quotaMessage(options.limit, options.plan),
+      },
+      { status: 403 }
+    );
+  }
+  if (text.includes("plan does not include")) {
+    return NextResponse.json({ error: planMessage(options.minPlan) }, { status: 403 });
+  }
+  if (text.includes("admin required")) {
+    return NextResponse.json({ error: "Accès administrateur refusé." }, { status: 403 });
+  }
+  if (text.includes("unknown tool")) {
+    return NextResponse.json(
+      { error: "Cet outil n'est pas encore disponible sur la base. Vérifiez la configuration Supabase." },
+      { status: 400 }
+    );
+  }
+  if (
+    text.includes("creations_tool_check") ||
+    text.includes("check constraint") ||
+    text.includes("violates check")
+  ) {
+    return NextResponse.json(
+      { error: "Cet outil n'est pas accepté par la base de données. Vérifiez la contrainte des créations." },
+      { status: 400 }
+    );
+  }
+  if (code === "pgrst202" || text.includes("could not find the function")) {
+    return NextResponse.json(
+      { error: "La fonction d'enregistrement est introuvable sur la base. Vérifiez les migrations Supabase." },
+      { status: 503 }
+    );
+  }
+  return NextResponse.json(
+    { error: "La génération n'a pas pu être enregistrée. Aucun crédit n'a été validé côté historique." },
+    { status: 400 }
+  );
 }
 
 function extractOutputText(data: {
@@ -110,7 +182,8 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
       model: "gpt-4.1-mini",
       input: prompt,
       temperature: 0.7,
-      max_output_tokens: 1200,
+      // Assistant needs a longer structured plan; other tools stay compact.
+      max_output_tokens: tool === "assistant" ? 2500 : 1200,
     }),
   });
   const data = await response.json();
@@ -203,28 +276,13 @@ export async function POST(request: Request) {
         }
       );
       if (error) {
-        const text = error.message.toLowerCase();
-        if (text.includes("monthly quota") || text.includes("admin test quota")) {
-          return NextResponse.json(
-            {
-              error: admin
-                ? `Quota de test administrateur atteint (${account.limit} générations ce mois-ci).`
-                : quotaMessage(account.limit, account.plan),
-            },
-            { status: 403 }
-          );
-        }
-        if (text.includes("plan does not include")) {
-          return NextResponse.json({ error: planMessage(cleaned.definition.minPlan) }, { status: 403 });
-        }
-        if (text.includes("admin required")) {
-          return NextResponse.json({ error: "Accès administrateur refusé." }, { status: 403 });
-        }
         // Génération OK mais sauvegarde refusée : ne pas renvoyer le texte comme « sauvé ».
-        return NextResponse.json(
-          { error: "La génération n'a pas pu être enregistrée. Aucun crédit n'a été validé côté historique." },
-          { status: 400 }
-        );
+        return recordErrorResponse(error, {
+          admin,
+          limit: account.limit,
+          plan: account.plan,
+          minPlan: cleaned.definition.minPlan,
+        });
       }
 
       noteSuccess(userId);

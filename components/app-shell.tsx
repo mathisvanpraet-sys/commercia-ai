@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
-import { listedTools, planName } from "@/lib/catalog";
+import { getTool, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { Logo } from "@/components/logo";
 import { ToolIcon } from "@/components/tool-icon";
 
@@ -82,6 +82,12 @@ function Shell({ children }: { children: React.ReactNode }) {
       <nav className="mt-2 flex flex-col gap-1">
         {toolLinks.map((link) => {
           const active = pathname === link.href;
+          const tool = getTool(link.slug);
+          const unlocked =
+            !account ||
+            account.isAdmin ||
+            !tool ||
+            planAllows(account.plan, tool.minPlan);
           return (
             <Link
               key={link.href}
@@ -89,10 +95,15 @@ function Shell({ children }: { children: React.ReactNode }) {
               onClick={() => setOpen(false)}
               className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition ${
                 active ? "bg-accent-soft font-semibold text-accent-deep" : "text-muted hover:bg-white hover:text-ink"
-              }`}
+              } ${unlocked ? "" : "opacity-70"}`}
             >
               <ToolIcon slug={link.slug} size="sm" />
-              {link.label}
+              <span className="flex-1">{link.label}</span>
+              {!unlocked && tool && (
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
+                  {minPlanLabel(tool.minPlan)}
+                </span>
+              )}
             </Link>
           );
         })}
@@ -153,14 +164,17 @@ function Shell({ children }: { children: React.ReactNode }) {
           {account && (
             <div className="mt-3">
               <div className="mb-1 flex justify-between text-[11px] text-muted">
-                <span>Générations</span>
+                <span>Utilisées ce mois</span>
                 <span>
-                  {account.remaining}/{account.limit}
+                  {account.used} / {account.limit}
                 </span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-sand">
                 <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${ratio}%` }} />
               </div>
+              <p className="mt-1.5 text-[11px] text-muted">
+                {account.remaining} restante{account.remaining > 1 ? "s" : ""}
+              </p>
             </div>
           )}
           {account ? (

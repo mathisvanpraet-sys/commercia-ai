@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
-import { getPlan, listedTools, planName } from "@/lib/catalog";
+import { getPlan, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
 
 const news = [
   "Instagram et Facebook sont désormais deux outils distincts.",
@@ -37,8 +37,8 @@ export default function Dashboard() {
             <p className="mt-3 max-w-xl text-sm leading-6 text-muted">
               {account
                 ? account.isAdmin
-                  ? `Mode test administrateur · ${account.remaining} génération${account.remaining > 1 ? "s" : ""} de test restante${account.remaining > 1 ? "s" : ""} · tous les outils débloqués.`
-                  : `Offre ${planName(account.plan)} · ${account.remaining} génération${account.remaining > 1 ? "s" : ""} restante${account.remaining > 1 ? "s" : ""} ce mois-ci.`
+                  ? `Mode test administrateur · ${account.used} / ${account.limit} utilisées · ${account.remaining} restante${account.remaining > 1 ? "s" : ""} · mode réel · tous les outils débloqués.`
+                  : `Offre ${planName(account.plan)} · ${account.used} / ${account.limit} utilisées · ${account.remaining} restante${account.remaining > 1 ? "s" : ""} ce mois-ci.`
                 : "Chargement de votre offre…"}
             </p>
           </div>
@@ -63,7 +63,9 @@ export default function Dashboard() {
             </div>
             <p className="mt-4 text-sm text-muted">
               {account
-                ? `${account.remaining} restante${account.remaining > 1 ? "s" : ""} · mode ${account.mode === "live" ? "réel" : "démo"}`
+                ? account.isAdmin
+                  ? `${account.remaining} restante${account.remaining > 1 ? "s" : ""} · mode réel (test admin)`
+                  : `${account.remaining} restante${account.remaining > 1 ? "s" : ""} · mode ${account.mode === "live" ? "réel" : "démo"}`
                 : "Les quotas s'affichent dès la connexion."}
             </p>
           </article>
@@ -107,25 +109,31 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {listedTools().map((tool) => (
-              <Link
-                key={tool.slug}
-                href={`/outils/${tool.slug}`}
-                className="group surface-card surface-card-hover flex flex-col p-6"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <ToolIcon slug={tool.slug} />
-                  <span className="rounded-full bg-warm-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-warm">
-                    {tool.minPlan === "free" ? "Inclus" : tool.minPlan === "premium" ? "Premium" : "Pro"}
+            {listedTools().map((tool) => {
+              const unlocked =
+                !account || account.isAdmin || planAllows(account.plan, tool.minPlan);
+              return (
+                <Link
+                  key={tool.slug}
+                  href={`/outils/${tool.slug}`}
+                  className={`group surface-card surface-card-hover flex flex-col p-6 ${
+                    unlocked ? "" : "opacity-90"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <ToolIcon slug={tool.slug} />
+                    <span className="rounded-full bg-warm-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-warm">
+                      {unlocked ? minPlanLabel(tool.minPlan) : `Verrouillé · ${minPlanLabel(tool.minPlan)}`}
+                    </span>
+                  </div>
+                  <h3 className="mt-4 font-display text-2xl">{tool.menu}</h3>
+                  <p className="mt-2 flex-1 text-sm leading-6 text-muted">{tool.summary}</p>
+                  <span className="mt-4 text-sm font-semibold text-accent transition group-hover:translate-x-1">
+                    {unlocked ? "Ouvrir →" : "Voir l'outil →"}
                   </span>
-                </div>
-                <h3 className="mt-4 font-display text-2xl">{tool.menu}</h3>
-                <p className="mt-2 flex-1 text-sm leading-6 text-muted">{tool.summary}</p>
-                <span className="mt-4 text-sm font-semibold text-accent transition group-hover:translate-x-1">
-                  Ouvrir →
-                </span>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         </section>
 

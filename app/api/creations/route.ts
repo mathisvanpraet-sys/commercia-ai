@@ -10,6 +10,7 @@ const tools = new Set([
   "promotions",
   "tiktok",
   "calendrier",
+  "assistant",
 ]);
 
 export async function GET(request: Request) {
