@@ -123,6 +123,7 @@ export function publicUser(user: User) {
     limit,
     remaining: Math.max(0, limit - used),
     emailVerified: user.emailVerified === true,
+    isAdmin: false,
   };
 }
 

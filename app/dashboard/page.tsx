@@ -36,7 +36,9 @@ export default function Dashboard() {
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-muted">
               {account
-                ? `Offre ${planName(account.plan)} · ${account.remaining} génération${account.remaining > 1 ? "s" : ""} restante${account.remaining > 1 ? "s" : ""} ce mois-ci.`
+                ? account.isAdmin
+                  ? `Mode test administrateur · ${account.remaining} génération${account.remaining > 1 ? "s" : ""} de test restante${account.remaining > 1 ? "s" : ""} · tous les outils débloqués.`
+                  : `Offre ${planName(account.plan)} · ${account.remaining} génération${account.remaining > 1 ? "s" : ""} restante${account.remaining > 1 ? "s" : ""} ce mois-ci.`
                 : "Chargement de votre offre…"}
             </p>
           </div>
@@ -67,9 +69,15 @@ export default function Dashboard() {
           </article>
 
           <article className="surface-card overflow-hidden p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-warm">Abonnement</p>
-            <p className="mt-3 font-display text-3xl">{plan.name}</p>
-            <p className="mt-2 text-sm text-muted">{plan.price}{plan.period}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-warm">
+              {account?.isAdmin ? "Accès test" : "Abonnement"}
+            </p>
+            <p className="mt-3 font-display text-3xl">{account?.isAdmin ? "Admin" : plan.name}</p>
+            <p className="mt-2 text-sm text-muted">
+              {account?.isAdmin
+                ? "Quota de test séparé · sans paiement"
+                : `${plan.price}${plan.period}`}
+            </p>
             <Link href="/tarifs" className="mt-4 inline-block text-sm font-semibold text-accent">
               Voir les offres →
             </Link>

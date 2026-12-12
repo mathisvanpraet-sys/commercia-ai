@@ -19,6 +19,7 @@ export function accountFromAuthUser(user: User): Account {
     limit,
     remaining: limit,
     emailVerified: Boolean(user.email_confirmed_at),
+    isAdmin: false,
   };
 }
 

@@ -1,4 +1,5 @@
 import { accountContext } from "@/lib/server/account-source";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { appOrigin } from "@/lib/site";
 import { NextResponse } from "next/server";
 
@@ -20,6 +21,17 @@ export async function POST(request: Request) {
   const context = await accountContext();
   if (context.kind !== "supabase" || !context.authUser.email) {
     return NextResponse.json({ error: "Connectez-vous avec un compte Supabase pour choisir une offre." }, { status: 401 });
+  }
+
+  const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+  if ("account" in loaded && loaded.account.isAdmin) {
+    return NextResponse.json(
+      {
+        error:
+          "Le mode administrateur utilise un quota de test séparé. Aucun paiement n'est déclenché.",
+      },
+      { status: 403 }
+    );
   }
 
   const body = await request.json().catch(() => null);

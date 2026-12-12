@@ -140,7 +140,9 @@ function Workspace({ tool }: { tool: Tool }) {
         <p className="mt-4 text-sm leading-6 text-muted">{tool.description}</p>
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
-            ? `Offre ${planName(account.plan)} · ${account.used} ${account.used > 1 ? "utilisées" : "utilisée"} · ${account.remaining} ${account.remaining > 1 ? "restantes" : "restante"} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
+            ? account.isAdmin
+              ? `Mode test administrateur · quota test ${account.used} / ${account.limit} · ${account.mode === "demo" ? "mode démo" : "mode réel"} · tous les outils débloqués`
+              : `Offre ${planName(account.plan)} · ${account.used} ${account.used > 1 ? "utilisées" : "utilisée"} · ${account.remaining} ${account.remaining > 1 ? "restantes" : "restante"} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
             : "Connectez-vous pour générer un contenu."}
         </p>
 

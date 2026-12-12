@@ -3,6 +3,7 @@ import { demoResult } from "@/lib/demo";
 import { buildPrompt } from "@/lib/prompts";
 import { accountContext } from "@/lib/server/account-source";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
+import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
 import { NextResponse } from "next/server";
 
@@ -163,12 +164,20 @@ export async function POST(request: Request) {
       const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
       if ("error" in loaded) return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       const account = loaded.account;
+      const admin = account.isAdmin === true;
 
-      if (!planAllows(account.plan, cleaned.definition.minPlan)) {
+      if (!admin && !planAllows(account.plan, cleaned.definition.minPlan)) {
         return NextResponse.json({ error: planMessage(cleaned.definition.minPlan) }, { status: 403 });
       }
       if (account.used >= account.limit) {
-        return NextResponse.json({ error: quotaMessage(account.limit, account.plan) }, { status: 403 });
+        return NextResponse.json(
+          {
+            error: admin
+              ? `Quota de test administrateur atteint (${account.limit} générations ce mois-ci).`
+              : quotaMessage(account.limit, account.plan),
+          },
+          { status: 403 }
+        );
       }
       if (tooFast(userId)) {
         return NextResponse.json(
@@ -177,25 +186,39 @@ export async function POST(request: Request) {
         );
       }
 
-      const composed = await composeResult(account.mode === "demo", tool, cleaned.fields);
+      // Admin test mode always calls OpenAI (never local demo placeholders).
+      const composed = await composeResult(admin ? false : account.mode === "demo", tool, cleaned.fields);
       if ("error" in composed) {
         return NextResponse.json({ error: composed.error }, { status: composed.status });
       }
 
       const title = savedTitle(cleaned.fields, cleaned.definition.menu).slice(0, 400);
-      const { data, error } = await context.supabase.rpc("record_generation", {
-        p_tool: tool,
-        p_title: title,
-        p_content: composed.result.slice(0, 20000),
-        p_demo: composed.demo,
-      });
+      const { data, error } = await context.supabase.rpc(
+        admin ? "record_admin_generation" : "record_generation",
+        {
+          p_tool: tool,
+          p_title: title,
+          p_content: composed.result.slice(0, 20000),
+          p_demo: admin ? false : composed.demo,
+        }
+      );
       if (error) {
         const text = error.message.toLowerCase();
-        if (text.includes("monthly quota")) {
-          return NextResponse.json({ error: quotaMessage(account.limit, account.plan) }, { status: 403 });
+        if (text.includes("monthly quota") || text.includes("admin test quota")) {
+          return NextResponse.json(
+            {
+              error: admin
+                ? `Quota de test administrateur atteint (${account.limit} générations ce mois-ci).`
+                : quotaMessage(account.limit, account.plan),
+            },
+            { status: 403 }
+          );
         }
         if (text.includes("plan does not include")) {
           return NextResponse.json({ error: planMessage(cleaned.definition.minPlan) }, { status: 403 });
+        }
+        if (text.includes("admin required")) {
+          return NextResponse.json({ error: "Accès administrateur refusé." }, { status: 403 });
         }
         // Génération OK mais sauvegarde refusée : ne pas renvoyer le texte comme « sauvé ».
         return NextResponse.json(
@@ -210,8 +233,9 @@ export async function POST(request: Request) {
         result: composed.result,
         demo: composed.demo,
         used: recorded?.used ?? account.used + 1,
-        limit: recorded?.limit ?? getPlan(account.plan).generations,
+        limit: recorded?.limit ?? (admin ? ADMIN_TEST_LIMIT : getPlan(account.plan).generations),
         remaining: recorded?.remaining ?? Math.max(0, account.limit - account.used - 1),
+        adminTest: admin,
       });
     }
 

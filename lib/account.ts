@@ -10,6 +10,8 @@ export type Account = {
   limit: number;
   remaining: number;
   emailVerified: boolean;
+  /** Server-computed only. Never trust a client-supplied flag. */
+  isAdmin: boolean;
 };
 
 export type Creation = {

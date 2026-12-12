@@ -1,6 +1,7 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Account } from "@/lib/account";
 import { getPlan } from "@/lib/catalog";
+import { ADMIN_TEST_LIMIT, isVerifiedAdmin } from "@/lib/server/admin";
 
 function currentPeriod() {
   return new Date().toISOString().slice(0, 7);
@@ -32,7 +33,7 @@ export async function loadSupabaseAccount(
 ): Promise<{ account: Account } | { error: string; status: number }> {
   const period = currentPeriod();
   const [profileResult, subscriptionResult, usageResult] = await Promise.all([
-    supabase.from("profiles").select("name, shop_name, mode").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("name, shop_name, mode, role").eq("id", user.id).maybeSingle(),
     supabase.from("subscriptions").select("plan").eq("user_id", user.id).maybeSingle(),
     supabase
       .from("usage_months")
@@ -50,6 +51,44 @@ export async function loadSupabaseAccount(
   if (!profile || !subscription || !isPlan(subscription.plan) || !isMode(profile.mode)) {
     return { error: "Le profil Supabase est introuvable.", status: 404 };
   }
+
+  const role = typeof profile.role === "string" ? profile.role : "member";
+  const admin = isVerifiedAdmin(user.id, role);
+
+  if (admin) {
+    const adminUsage = await supabase
+      .from("admin_test_usage")
+      .select("generation_count")
+      .eq("user_id", user.id)
+      .eq("period", period)
+      .maybeSingle();
+    if (adminUsage.error) {
+      // Table not migrated yet: still expose isAdmin, with empty test quota.
+      const missing =
+        adminUsage.error.code === "42P01" ||
+        adminUsage.error.message?.toLowerCase().includes("does not exist");
+      if (!missing) {
+        return { error: failure(adminUsage.error, "Lecture du quota admin impossible."), status: 500 };
+      }
+    }
+    const used = adminUsage.data?.generation_count ?? 0;
+    const limit = ADMIN_TEST_LIMIT;
+    return {
+      account: {
+        name: profile.name,
+        email: user.email ?? "",
+        shopName: profile.shop_name,
+        plan: subscription.plan,
+        mode: profile.mode,
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+        emailVerified: Boolean(user.email_confirmed_at),
+        isAdmin: true,
+      },
+    };
+  }
+
   const limit = getPlan(subscription.plan).generations;
   const used = usageResult.data?.generation_count ?? 0;
   return {
@@ -63,6 +102,7 @@ export async function loadSupabaseAccount(
       limit,
       remaining: Math.max(0, limit - used),
       emailVerified: Boolean(user.email_confirmed_at),
+      isAdmin: false,
     },
   };
 }
@@ -76,6 +116,7 @@ export async function updateSupabaseProfile(
   if (patch.name !== undefined) row.name = patch.name;
   if (patch.shopName !== undefined) row.shop_name = patch.shopName;
   if (patch.mode !== undefined) row.mode = patch.mode;
+  // role is intentionally omitted — members cannot self-promote.
   if (Object.keys(row).length > 0) {
     const { error } = await supabase.from("profiles").update(row).eq("id", user.id);
     if (error) return { error: failure(error, "Enregistrement impossible."), status: 400 };

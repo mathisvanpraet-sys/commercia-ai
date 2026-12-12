@@ -104,11 +104,27 @@ export default function SettingsPage() {
           {message && <p className="text-sm text-pine">{message}</p>}
         </form>
 
+        {account?.isAdmin && (
+          <section className="mt-6 rounded-3xl border border-pine/30 bg-sand p-6">
+            <h2 className="font-display text-2xl">Mode test administrateur</h2>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Accès serveur à tous les outils (Premium, Pro, Business) avec un quota de test séparé
+              ({account.used} / {account.limit} ce mois-ci). L&apos;abonnement client affiché ci-dessous
+              n&apos;est pas modifié. Aucun paiement n&apos;est déclenché.
+            </p>
+          </section>
+        )}
+
         <section className="mt-6 rounded-3xl border border-line bg-card p-6">
           <h2 className="font-display text-2xl">Abonnement</h2>
           <p className="mt-2 text-sm text-muted">
-            Offre {account ? planName(account.plan) : "Free"} · {account ? `${account.used} / ${account.limit}` : "—"} ce mois-ci.
-            L'offre est attribuée par l'administrateur.
+            Offre {account ? planName(account.plan) : "Free"} ·{" "}
+            {account
+              ? account.isAdmin
+                ? `quota client inchangé · test admin ${account.used} / ${account.limit}`
+                : `${account.used} / ${account.limit}`
+              : "—"}{" "}
+            ce mois-ci. L&apos;offre est attribuée par l&apos;administrateur.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link href="/creations" className="rounded-full border border-line px-5 py-2.5 text-sm">

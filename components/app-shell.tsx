@@ -144,7 +144,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 
         <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white to-accent-soft/60 p-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-warm">
-            Offre {account ? planName(account.plan) : loadingAccount ? "…" : "—"}
+            {account?.isAdmin
+              ? "Mode test admin"
+              : `Offre ${account ? planName(account.plan) : loadingAccount ? "…" : "—"}`}
           </p>
           <p className="mt-2 text-sm font-semibold">{account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}</p>
           <p className="mt-1 truncate text-xs text-muted">{account?.email ?? ""}</p>
