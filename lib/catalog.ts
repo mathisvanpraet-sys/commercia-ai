@@ -73,6 +73,7 @@ export const plans: Plan[] = [
     features: [
       "300 générations par mois",
       "Calendrier de publications",
+      "Assistant marketing",
       "Accès à tous les outils",
       "Limites adaptées à un usage intensif",
     ],
@@ -92,7 +93,7 @@ export const plans: Plan[] = [
     upcoming: [
       "Gestion de plusieurs établissements",
       "Plusieurs utilisateurs sur un même compte",
-      "Outils marketing avancés",
+      "Outils marketing multi-établissements",
     ],
   },
 ];
@@ -275,7 +276,7 @@ export const tools: Tool[] = [
     menu: "Calendrier",
     summary: "Sept jours de contenu, déjà structurés.",
     description:
-      "Indiquez votre activité et l'objectif de la semaine. Commercia propose un post par jour, prêt à adapter.",
+      "Indiquez votre activité et l'objectif de la semaine. Commercia propose un post par jour, avec thème et canal suggéré.",
     minPlan: "pro",
     fields: [
       {
@@ -299,6 +300,53 @@ export const tools: Tool[] = [
           "Lancer une offre",
           "Faire connaître le commerce",
         ],
+      },
+    ],
+  },
+  {
+    slug: "assistant",
+    title: "Assistant marketing",
+    menu: "Assistant",
+    summary: "Un plan d'actions concret pour votre commerce.",
+    description:
+      "Décrivez votre activité et votre objectif. Commercia propose un diagnostic, une stratégie courte et des actions réalisables cette semaine.",
+    minPlan: "pro",
+    fields: [
+      {
+        name: "commerce",
+        label: "Nom du commerce",
+        placeholder: "Épicerie du Marché",
+      },
+      {
+        name: "activite",
+        label: "Type d'activité",
+        placeholder: "Épicerie fine de quartier",
+      },
+      {
+        name: "objectif",
+        label: "Objectif principal",
+        placeholder: "Faire venir en boutique",
+        type: "select",
+        options: [
+          "Faire venir en boutique",
+          "Gagner en notoriété locale",
+          "Vendre plus en ligne",
+          "Fidéliser les clients",
+          "Lancer une nouveauté",
+        ],
+      },
+      {
+        name: "besoin",
+        label: "Contexte ou besoin",
+        placeholder: "Peu de publications régulières, clientèle de quartier, envie de plus de passage le week-end",
+        type: "textarea",
+      },
+      {
+        name: "temps",
+        label: "Temps disponible par semaine",
+        placeholder: "2 heures",
+        type: "select",
+        options: ["30 minutes", "1 heure", "2 heures", "4 heures", "Une demi-journée"],
       },
     ],
   },

@@ -37,7 +37,8 @@ create table public.creations (
       'publications',
       'promotions',
       'tiktok',
-      'calendrier'
+      'calendrier',
+      'assistant'
     )
   ),
   title text not null,
@@ -146,6 +147,7 @@ as $$
     when 'promotions' then 'premium'
     when 'tiktok' then 'premium'
     when 'calendrier' then 'pro'
+    when 'assistant' then 'pro'
     else null
   end;
 $$;

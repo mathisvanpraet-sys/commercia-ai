@@ -1,4 +1,4 @@
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
@@ -8,22 +8,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Le mot de passe doit contenir au moins 8 caractères." }, { status: 400 });
   }
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
+  const route = await createSupabaseRouteClient();
+  if (!route) {
     return NextResponse.json({ error: "La réinitialisation est indisponible pour le moment." }, { status: 503 });
   }
 
-  const { data } = await supabase.auth.getUser();
+  const { data } = await route.supabase.auth.getUser();
   if (!data.user) {
-    return NextResponse.json(
-      { error: "Ouvrez le lien reçu par e-mail, puis choisissez un nouveau mot de passe." },
-      { status: 401 }
+    return route.applyCookies(
+      NextResponse.json(
+        { error: "Ouvrez le lien reçu par e-mail, puis choisissez un nouveau mot de passe." },
+        { status: 401 }
+      )
     );
   }
 
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await route.supabase.auth.updateUser({ password });
   if (error) {
-    return NextResponse.json({ error: "Le mot de passe n'a pas pu être mis à jour." }, { status: 400 });
+    return route.applyCookies(
+      NextResponse.json({ error: "Le mot de passe n'a pas pu être mis à jour." }, { status: 400 })
+    );
   }
-  return NextResponse.json({ message: "Mot de passe mis à jour. Vous pouvez vous connecter." });
+  return route.applyCookies(
+    NextResponse.json({ message: "Mot de passe mis à jour. Vous pouvez vous connecter." })
+  );
 }

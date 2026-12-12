@@ -103,7 +103,7 @@ export default function Dashboard() {
               <Link
                 key={tool.slug}
                 href={`/outils/${tool.slug}`}
-                className="group surface-card flex flex-col p-6 transition duration-300 hover:-translate-y-1 hover:border-accent/30"
+                className="group surface-card surface-card-hover flex flex-col p-6"
               >
                 <div className="flex items-start justify-between gap-3">
                   <ToolIcon slug={tool.slug} />

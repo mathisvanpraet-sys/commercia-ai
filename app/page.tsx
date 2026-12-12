@@ -150,7 +150,7 @@ export default function Home() {
                 <Link
                   key={tool.slug}
                   href={`/outils/${tool.slug}`}
-                  className="group surface-card flex gap-4 p-6 transition duration-300 hover:-translate-y-1 hover:border-accent/30"
+                  className="group surface-card surface-card-hover flex gap-4 p-6"
                 >
                   <ToolIcon slug={tool.slug} />
                   <div>

@@ -2,11 +2,12 @@ import { getPlan, getTool, planAllows, planName } from "@/lib/catalog";
 import { demoResult } from "@/lib/demo";
 import { buildPrompt } from "@/lib/prompts";
 import { accountContext } from "@/lib/server/account-source";
-import { loadSupabaseAccount } from "@/lib/supabase/account-record";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
 import { NextResponse } from "next/server";
 
 const hits = new Map<string, number[]>();
+const inFlight = new Set<string>();
 
 function recentHits(userId: string) {
   const now = Date.now();
@@ -34,7 +35,8 @@ function cleanFields(tool: string, input: unknown) {
     const value = source[field.name];
     if (typeof value !== "string") return null;
     const text = value.replace(/[\u0000-\u001F]/g, " ").trim();
-    if (!text || text.length > 400) return null;
+    const max = field.type === "textarea" ? 1200 : 400;
+    if (!text || text.length > max) return null;
     if (field.type === "select" && field.options && !field.options.includes(text)) return null;
     fields[field.name] = text;
   }
@@ -49,10 +51,19 @@ function openAIErrorMessage(data: { error?: { code?: string; message?: string } 
   if (code === "invalid_api_key") {
     return "La clé OpenAI configurée sur le serveur est invalide. Le mode démo reste disponible.";
   }
+  if (code === "rate_limit_exceeded") {
+    return "OpenAI est temporairement saturé. Réessayez dans un instant.";
+  }
   return "La génération réelle a échoué. Vous pouvez continuer en mode démo depuis les paramètres.";
 }
 
-function extractOutputText(data: { output?: Array<{ content?: Array<{ text?: string }> }> }) {
+function extractOutputText(data: {
+  output_text?: string;
+  output?: Array<{ content?: Array<{ text?: string; type?: string }> }>;
+}) {
+  if (typeof data.output_text === "string" && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
   const parts = data.output?.flatMap((item) => item.content ?? []) ?? [];
   return parts
     .map((part) => part.text)
@@ -66,13 +77,18 @@ function quotaMessage(limit: number, plan: "free" | "premium" | "pro" | "busines
 }
 
 function planMessage(required: "free" | "premium" | "pro" | "business") {
-  const offer = required === "business" ? "Business" : required === "pro" ? "Pro" : "Premium";
-  return `Cet outil est inclus à partir de l'offre ${offer}.`;
+  if (required === "business") return "Cet outil est inclus à partir de l'offre Business.";
+  if (required === "pro") return "Cet outil est inclus à partir de l'offre Pro.";
+  if (required === "premium") return "Cet outil est inclus à partir de l'offre Premium.";
+  return "Cet outil n'est pas inclus dans votre offre.";
 }
 
 async function composeResult(demo: boolean, tool: string, fields: Record<string, string>) {
   if (demo) {
-    return { result: `Démonstration — texte d'exemple, non rédigé par l'IA.\n\n${demoResult(tool, fields)}` };
+    return {
+      result: `Démonstration — texte d'exemple, non rédigé par l'IA.\n\n${demoResult(tool, fields)}`,
+      demo: true as const,
+    };
   }
   if (!process.env.OPENAI_API_KEY) {
     return {
@@ -82,35 +98,49 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
   }
   const prompt = buildPrompt(tool, fields);
   if (!prompt) return { error: "Outil inconnu.", status: 400 };
+
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
     },
-    body: JSON.stringify({ model: "gpt-4.1-mini", input: prompt }),
+    body: JSON.stringify({
+      model: "gpt-4.1-mini",
+      input: prompt,
+      temperature: 0.7,
+      max_output_tokens: 1200,
+    }),
   });
   const data = await response.json();
   if (!response.ok) {
     console.error(data?.error?.code ?? "openai_error");
     return { error: openAIErrorMessage(data), status: 502 };
   }
-  const result =
-    typeof data.output_text === "string" && data.output_text.trim()
-      ? data.output_text
-      : extractOutputText(data);
+  const result = extractOutputText(data);
   if (!result) return { error: "L'IA n'a renvoyé aucun texte.", status: 502 };
-  return { result };
+  // Ne jamais présenter un fallback local comme une génération OpenAI.
+  if (result.startsWith("Démonstration —")) {
+    return { error: "Réponse OpenAI invalide.", status: 502 };
+  }
+  return { result, demo: false as const };
 }
 
 function savedTitle(fields: Record<string, string>, menu: string) {
-  return fields.sujet || fields.produit || fields.offre || fields.activite || menu;
+  return fields.sujet || fields.produit || fields.offre || fields.activite || fields.objectif || fields.besoin || menu;
 }
 
 export async function POST(request: Request) {
+  let lockKey: string | null = null;
   try {
     const body = await request.json();
     const tool = typeof body.tool === "string" ? body.tool : "";
+
+    const context = await accountContext();
+    if (context.kind === "none") {
+      return NextResponse.json({ error: "Connectez-vous pour générer un contenu." }, { status: 401 });
+    }
+
     const cleaned = cleanFields(tool, body.fields);
     if (!cleaned) {
       return NextResponse.json(
@@ -119,35 +149,45 @@ export async function POST(request: Request) {
       );
     }
 
-    const context = await accountContext();
-    if (context.kind === "none") {
-      return NextResponse.json({ error: "Connectez-vous pour générer un contenu." }, { status: 401 });
+    const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
+    lockKey = `${userId}:${tool}`;
+    if (inFlight.has(lockKey)) {
+      return NextResponse.json(
+        { error: "Une génération est déjà en cours. Attendez la fin avant de relancer." },
+        { status: 429 }
+      );
     }
+    inFlight.add(lockKey);
 
     if (context.kind === "supabase") {
-      const loaded = await loadSupabaseAccount(context.supabase, context.authUser);
+      const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
       if ("error" in loaded) return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       const account = loaded.account;
+
       if (!planAllows(account.plan, cleaned.definition.minPlan)) {
         return NextResponse.json({ error: planMessage(cleaned.definition.minPlan) }, { status: 403 });
       }
       if (account.used >= account.limit) {
         return NextResponse.json({ error: quotaMessage(account.limit, account.plan) }, { status: 403 });
       }
-      if (tooFast(context.authUser.id)) {
+      if (tooFast(userId)) {
         return NextResponse.json(
           { error: "Limite de 8 générations par minute atteinte. Patientez un peu, puis réessayez." },
           { status: 429 }
         );
       }
+
       const composed = await composeResult(account.mode === "demo", tool, cleaned.fields);
-      if ("error" in composed) return NextResponse.json({ error: composed.error }, { status: composed.status });
+      if ("error" in composed) {
+        return NextResponse.json({ error: composed.error }, { status: composed.status });
+      }
+
       const title = savedTitle(cleaned.fields, cleaned.definition.menu).slice(0, 400);
       const { data, error } = await context.supabase.rpc("record_generation", {
         p_tool: tool,
         p_title: title,
         p_content: composed.result.slice(0, 20000),
-        p_demo: account.mode === "demo",
+        p_demo: composed.demo,
       });
       if (error) {
         const text = error.message.toLowerCase();
@@ -157,13 +197,18 @@ export async function POST(request: Request) {
         if (text.includes("plan does not include")) {
           return NextResponse.json({ error: planMessage(cleaned.definition.minPlan) }, { status: 403 });
         }
-        return NextResponse.json({ error: "La sauvegarde a échoué." }, { status: 400 });
+        // Génération OK mais sauvegarde refusée : ne pas renvoyer le texte comme « sauvé ».
+        return NextResponse.json(
+          { error: "La génération n'a pas pu être enregistrée. Aucun crédit n'a été validé côté historique." },
+          { status: 400 }
+        );
       }
-      noteSuccess(context.authUser.id);
+
+      noteSuccess(userId);
       const recorded = data as { used?: number; limit?: number; remaining?: number } | null;
       return NextResponse.json({
         result: composed.result,
-        demo: account.mode === "demo",
+        demo: composed.demo,
         used: recorded?.used ?? account.used + 1,
         limit: recorded?.limit ?? getPlan(account.plan).generations,
         remaining: recorded?.remaining ?? Math.max(0, account.limit - account.used - 1),
@@ -184,21 +229,26 @@ export async function POST(request: Request) {
         { status: 429 }
       );
     }
+
     const composed = await composeResult(user.mode === "demo", tool, cleaned.fields);
-    if ("error" in composed) return NextResponse.json({ error: composed.error }, { status: composed.status });
+    if ("error" in composed) {
+      return NextResponse.json({ error: composed.error }, { status: composed.status });
+    }
+
+    // Incrémente seulement après succès de génération.
     const savedUser = incrementUsage(user.id);
     addCreation({
       userId: user.id,
       tool,
       title: savedTitle(cleaned.fields, cleaned.definition.menu),
       content: composed.result,
-      demo: user.mode === "demo",
+      demo: composed.demo,
     });
     noteSuccess(user.id);
     const account = publicUser(savedUser ?? user);
     return NextResponse.json({
       result: composed.result,
-      demo: user.mode === "demo",
+      demo: composed.demo,
       used: account.used,
       limit: account.limit,
       remaining: account.remaining,
@@ -206,5 +256,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error(error instanceof Error ? error.message : "generate_error");
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
+  } finally {
+    if (lockKey) inFlight.delete(lockKey);
   }
 }

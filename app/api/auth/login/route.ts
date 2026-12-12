@@ -1,28 +1,40 @@
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
+import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { authErrorMessage } from "@/lib/supabase/session-account";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
+
+  if (!email || !password) {
+    return NextResponse.json({ error: "Indiquez votre e-mail et votre mot de passe." }, { status: 400 });
+  }
+
+  const route = await createSupabaseRouteClient();
+  if (!route) {
     return NextResponse.json({ error: "La connexion est indisponible pour le moment." }, { status: 503 });
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error || !data.user) {
-    return NextResponse.json(
-      { error: authErrorMessage(error?.code, error?.message ?? "") },
-      { status: 401 }
+  const { data, error } = await route.supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user || !data.session) {
+    return route.applyCookies(
+      NextResponse.json(
+        { error: authErrorMessage(error?.code, error?.message ?? "") },
+        { status: 401 }
+      )
     );
   }
 
-  const loaded = await ensureSupabaseAccount(supabase, data.user);
+  const loaded = await ensureSupabaseAccount(route.supabase, data.user);
   if ("error" in loaded) {
-    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+    // Session Auth OK mais profil illisible : on ne prétend pas que tout va bien.
+    await route.supabase.auth.signOut();
+    return route.applyCookies(
+      NextResponse.json({ error: loaded.error }, { status: loaded.status })
+    );
   }
-  return NextResponse.json({ account: loaded.account });
+
+  return route.applyCookies(NextResponse.json({ account: loaded.account }));
 }

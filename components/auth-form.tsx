@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
 import { loginAccount, registerAccount } from "@/lib/account";
 
 function safeNextPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
+    return "/dashboard";
+  }
   return value;
 }
 
 export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const registering = mode === "inscription";
   const nextPath = useMemo(() => safeNextPath(searchParams.get("next")), [searchParams]);
@@ -39,16 +40,16 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
         const created = await registerAccount({ name, email, password });
         if (created.confirmationRequired) {
           setNotice("Compte créé. Confirmez votre e-mail, puis connectez-vous.");
+          setLoading(false);
           return;
         }
       } else {
         await loginAccount({ email, password });
       }
-      router.refresh();
-      router.replace(nextPath);
+      // Navigation complète pour que les cookies Supabase soient bien pris en compte.
+      window.location.assign(nextPath);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
-    } finally {
       setLoading(false);
     }
   }
@@ -56,7 +57,8 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   return (
     <form
       onSubmit={submit}
-      className="rise surface-card w-full p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]"
+      className="rise surface-card w-full p-8 shadow-[0_28px_70px_rgba(15,23,42,0.1)]"
+      noValidate={false}
     >
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
         {registering ? "Inscription" : "Connexion"}
@@ -117,7 +119,7 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
         </p>
       )}
       {error && (
-        <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
           {error}
         </p>
       )}

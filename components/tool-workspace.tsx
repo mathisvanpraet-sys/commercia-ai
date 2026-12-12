@@ -5,9 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
 import { getTool, planName, type Tool } from "@/lib/catalog";
 import { AppShell } from "@/components/app-shell";
+import { ToolIcon } from "@/components/tool-icon";
 
-const inputClass =
-  "mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm outline-none transition focus:border-pine";
+const inputClass = "field mt-2 text-sm";
 
 function initialValues(tool: Tool) {
   return Object.fromEntries(
@@ -35,9 +35,9 @@ export function ToolScreen({ slug }: { slug: string }) {
   if (!tool) {
     return (
       <AppShell>
-        <div className="mx-auto max-w-xl rounded-3xl border border-line bg-card p-8">
+        <div className="surface-card mx-auto max-w-xl p-8">
           <h1 className="font-display text-3xl">Outil introuvable</h1>
-          <Link href="/dashboard" className="mt-4 inline-block text-sm text-pine">
+          <Link href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-accent">
             Retour au tableau de bord
           </Link>
         </div>
@@ -99,6 +99,7 @@ function Workspace({ tool }: { tool: Tool }) {
     try {
       const response = await fetch("/api/generate", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tool: tool.slug, fields: values }),
       });
@@ -128,11 +129,16 @@ function Workspace({ tool }: { tool: Tool }) {
 
   return (
     <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section className="rise rounded-3xl border border-line bg-card p-6 md:p-8">
-        <p className="text-xs uppercase tracking-[0.16em] text-gold">Outil</p>
-        <h1 className="mt-2 font-display text-4xl tracking-tight">{tool.title}</h1>
-        <p className="mt-3 text-sm leading-6 text-muted">{tool.description}</p>
-        <p className="mt-4 text-sm text-muted">
+      <section className="rise surface-card p-6 md:p-8">
+        <div className="flex items-start gap-4">
+          <ToolIcon slug={tool.slug} />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-warm">Outil</p>
+            <h1 className="mt-1 font-display text-4xl tracking-tight">{tool.title}</h1>
+          </div>
+        </div>
+        <p className="mt-4 text-sm leading-6 text-muted">{tool.description}</p>
+        <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
             ? `Offre ${planName(account.plan)} · ${account.used} ${account.used > 1 ? "utilisées" : "utilisée"} · ${account.remaining} ${account.remaining > 1 ? "restantes" : "restante"} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
             : "Connectez-vous pour générer un contenu."}
@@ -173,25 +179,16 @@ function Workspace({ tool }: { tool: Tool }) {
         </div>
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={generate}
-            disabled={loading}
-            className="flex-1 rounded-full bg-pine py-3 text-sm font-semibold text-white transition hover:bg-pine-deep disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <button type="button" onClick={generate} disabled={loading} className="btn-primary flex-1 disabled:opacity-60">
             {loading ? "Rédaction en cours…" : "Générer"}
           </button>
-          <button
-            type="button"
-            onClick={restart}
-            className="rounded-full border border-line px-5 py-3 text-sm font-medium transition hover:bg-sand"
-          >
+          <button type="button" onClick={restart} className="btn-secondary">
             Recommencer
           </button>
         </div>
       </section>
 
-      <section className="rise rounded-3xl border border-line bg-card p-6 md:p-8" style={{ animationDelay: "80ms" }}>
+      <section className="rise surface-card p-6 md:p-8" style={{ animationDelay: "80ms" }}>
         <h2 className="font-display text-2xl">Résultat</h2>
         {!result && !error && (
           <p className="mt-4 text-sm leading-6 text-muted">
@@ -199,20 +196,21 @@ function Workspace({ tool }: { tool: Tool }) {
           </p>
         )}
         {demo && result && (
-          <p className="mt-4 rounded-2xl border border-gold/40 bg-sand px-4 py-3 text-sm leading-6">
-            Démonstration. Ce texte est un exemple préparé à l'avance à partir de vos champs. Il n'a pas été rédigé par l'IA.
+          <p className="mt-4 rounded-2xl border border-warm/40 bg-warm-soft px-4 py-3 text-sm leading-6">
+            Démonstration. Ce texte est un exemple préparé à l&apos;avance à partir de vos champs. Il n&apos;a
+            pas été rédigé par l&apos;IA.
           </p>
         )}
         {error && (
-          <div className="mt-4 rounded-2xl bg-sand px-4 py-4 text-sm leading-6">
+          <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm leading-6 text-rose-900">
             <p>{error}</p>
             {locked && (
-              <Link href="/tarifs" className="mt-3 inline-block font-semibold text-pine">
+              <Link href="/tarifs" className="mt-3 inline-block font-semibold text-accent">
                 Voir les abonnements
               </Link>
             )}
             {error.startsWith("Connectez-vous") && (
-              <Link href="/connexion" className="mt-3 inline-block font-semibold text-pine">
+              <Link href="/connexion" className="mt-3 inline-block font-semibold text-accent">
                 Se connecter
               </Link>
             )}
@@ -221,8 +219,8 @@ function Workspace({ tool }: { tool: Tool }) {
         {result && days.length === 7 && (
           <ol className="mt-5 space-y-3">
             {days.map((day) => (
-              <li key={day.day} className="rounded-2xl border border-line px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.14em] text-gold">{day.day}</p>
+              <li key={day.day} className="rounded-2xl border border-line bg-sand/40 px-4 py-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warm">{day.day}</p>
                 <p className="mt-1 font-medium">{day.title}</p>
                 <p className="mt-1 text-sm leading-6 text-muted">{day.idea}</p>
               </li>
@@ -239,19 +237,19 @@ function Workspace({ tool }: { tool: Tool }) {
               await navigator.clipboard.writeText(result);
               setCopied(true);
             }}
-            className="mt-6 rounded-full border border-line px-5 py-2.5 text-sm font-medium transition hover:bg-sand"
+            className="btn-secondary mt-6"
           >
             {copied ? "Copié" : "Copier"}
           </button>
         )}
       </section>
       {history.length > 0 && (
-        <section className="rounded-3xl border border-line bg-card p-6 lg:col-span-2">
+        <section className="surface-card p-6 lg:col-span-2">
           <h2 className="font-display text-2xl">Derniers résultats de cet outil</h2>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             {history.slice(0, 4).map((creation) => (
-              <article key={creation.id} className="rounded-2xl border border-line px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.14em] text-gold">
+              <article key={creation.id} className="rounded-2xl border border-line bg-white/70 px-4 py-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warm">
                   {creation.demo ? "Démonstration" : "Génération"}
                 </p>
                 <p className="mt-1 font-medium">{creation.title}</p>

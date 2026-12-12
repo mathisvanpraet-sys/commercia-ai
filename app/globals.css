@@ -60,9 +60,19 @@ body {
 .surface-card {
   border: 1px solid var(--line);
   border-radius: 1.5rem;
-  background: color-mix(in oklab, var(--card) 92%, white);
+  background: color-mix(in oklab, var(--card) 94%, white);
   box-shadow: var(--shadow);
   backdrop-filter: blur(10px);
+  transition:
+    transform 220ms ease,
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+
+.surface-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in oklab, var(--accent) 28%, var(--line));
+  box-shadow: 0 24px 60px rgba(21, 32, 43, 0.12);
 }
 
 .btn-primary {

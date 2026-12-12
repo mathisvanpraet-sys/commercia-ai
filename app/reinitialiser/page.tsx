@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useState } from "react";
-import { MarketingFooter } from "@/components/marketing-footer";
-import { MarketingHeader } from "@/components/marketing-header";
+import { AuthShell } from "@/components/auth-shell";
 
 function ResetForm() {
   const lienInvalide = useSearchParams().get("erreur") === "lien";
@@ -57,7 +56,7 @@ function ResetForm() {
         />
       </label>
       {error && (
-        <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
           {error}
         </p>
       )}
@@ -78,14 +77,10 @@ function ResetForm() {
 
 export default function ResetPage() {
   return (
-    <div className="flex min-h-screen flex-col">
-      <MarketingHeader />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-5 py-16">
-        <Suspense fallback={<div className="surface-card h-80 w-full animate-pulse" />}>
-          <ResetForm />
-        </Suspense>
-      </main>
-      <MarketingFooter />
-    </div>
+    <AuthShell>
+      <Suspense fallback={<div className="surface-card h-80 w-full animate-pulse" />}>
+        <ResetForm />
+      </Suspense>
+    </AuthShell>
   );
 }

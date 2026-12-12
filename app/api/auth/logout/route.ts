@@ -1,10 +1,13 @@
 import { clearSession } from "@/lib/server/session";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { NextResponse } from "next/server";
 
 export async function POST() {
-  const supabase = await createSupabaseServerClient();
-  await supabase?.auth.signOut();
+  const route = await createSupabaseRouteClient();
+  if (route) {
+    await route.supabase.auth.signOut();
+  }
   await clearSession();
-  return NextResponse.json({ ok: true });
+  const response = NextResponse.json({ ok: true });
+  return route ? route.applyCookies(response) : response;
 }

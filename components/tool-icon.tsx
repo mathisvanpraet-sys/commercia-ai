@@ -6,6 +6,7 @@ const icons: Record<string, string> = {
   tiktok: "TT",
   calendrier: "7J",
   publications: "SO",
+  assistant: "AM",
 };
 
 const tones: Record<string, string> = {
@@ -16,6 +17,7 @@ const tones: Record<string, string> = {
   tiktok: "from-[#111] to-[#4a4a4a]",
   calendrier: "from-[#5b7cfa] to-[#3d5bd9]",
   publications: "from-accent to-warm",
+  assistant: "from-[#0f766e] to-[#115e59]",
 };
 
 export function ToolIcon({ slug, size = "md" }: { slug: string; size?: "sm" | "md" }) {

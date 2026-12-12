@@ -1,58 +1,130 @@
-function postPrompt(network: string, fields: Record<string, string>) {
-  return `Tu rédiges pour un commerce local, en français, avec un ton ${fields.style}.
-Commerce : ${fields.commerce}
-Sujet : ${fields.sujet}
-Réseau : ${network}
-
-Écris une seule publication prête à copier. Inclus une accroche, deux ou trois phrases, un appel à l'action et une ligne d'hashtags. Reste fidèle aux informations données. N'invente pas de prix ni d'adresse.`;
+function shopLine(fields: Record<string, string>) {
+  return `Commerce : ${fields.commerce}`;
 }
 
 const prompts: Record<string, (fields: Record<string, string>) => string> = {
-  instagram: (fields) => postPrompt("Instagram", fields),
-  facebook: (fields) => postPrompt("Facebook", fields),
-  publications: (fields) => `Tu rédiges pour un commerce local, en français, avec un ton ${fields.style}.
-Commerce : ${fields.commerce}
+  instagram: (fields) => `Tu es un rédacteur social media pour commerces indépendants.
+${shopLine(fields)}
+Sujet : ${fields.sujet}
+Ton : ${fields.style}
+Réseau : Instagram
+
+Rédige UNE publication Instagram prête à coller.
+Contraintes :
+- Accroche forte dès la première ligne (max 12 mots).
+- 2 à 4 phrases courtes, rythme visuel, adapté au mobile.
+- Un appel à l'action concret (passer en boutique, écrire, découvrir).
+- Une ligne finale de 4 à 8 hashtags pertinents (mix local + thématique), sans spam.
+- Français naturel, sans emoji excessifs (0 à 3 max).
+- N'invente aucun prix, adresse, date précise ou stock.
+Réponds uniquement avec le texte du post, sans titre de section.`,
+
+  facebook: (fields) => `Tu es un rédacteur social media pour commerces indépendants.
+${shopLine(fields)}
+Sujet : ${fields.sujet}
+Ton : ${fields.style}
+Réseau : Facebook
+
+Rédige UNE publication Facebook prête à coller.
+Contraintes :
+- Ton plus conversationnel et un peu plus long qu'Instagram (4 à 7 phrases).
+- Commence par le bénéfice pour le client, pas par un hashtag.
+- Inclure une invitation claire à venir / écrire / partager.
+- Termine par 0 à 3 hashtags utiles maximum (Facebook n'en a pas besoin de beaucoup).
+- Français clair, chaleureux, sans jargon marketing creux.
+- N'invente aucun prix, adresse ni engagement non fourni.
+Réponds uniquement avec le texte du post.`,
+
+  publications: (fields) => `Tu rédiges pour un commerce local, en français, ton ${fields.style}.
+${shopLine(fields)}
 Sujet : ${fields.sujet}
 Réseau : ${fields.reseau}
 
-Écris une seule publication prête à copier. Inclus une accroche, deux ou trois phrases, un appel à l'action et une ligne d'hashtags. N'ajoute pas de titre de section.`,
+Écris une seule publication prête à copier, adaptée à ${fields.reseau}.
+Inclus accroche, corps, appel à l'action et hashtags adaptés au réseau.
+N'invente pas de prix ni d'adresse. Pas de titre de section.`,
 
-  descriptions: (fields) => `Tu rédiges une fiche produit en français, précise et élégante.
-Commerce : ${fields.commerce}
+  descriptions: (fields) => `Tu rédiges une fiche produit commerciale en français.
+${shopLine(fields)}
 Produit : ${fields.produit}
-Détails : ${fields.details}
-Destination : ${fields.canal}
+Détails fournis : ${fields.details}
+Canal de publication : ${fields.canal}
 
-Donne un titre court, puis un paragraphe de description, puis trois puces de caractéristiques. N'invente pas de prix.`,
+Produis exactement cette structure :
+1) Titre court (une ligne)
+2) Paragraphe de description convaincante (4 à 6 phrases) qui met en avant usage, bénéfices et confiance
+3) Trois puces de caractéristiques concrètes tirées des détails fournis
+4) Une courte phrase de clôture adaptée à ${fields.canal}
 
-  promotions: (fields) => `Tu prépares une promotion commerciale en français, claire et sans surenchère.
-Commerce : ${fields.commerce}
+Règles : ne pas inventer de prix, matières ou certifications absentes des détails. Rester fidèle au type de commerce.`,
+
+  promotions: (fields) => `Tu conçois une promotion commerciale pour un commerce indépendant.
+${shopLine(fields)}
 Offre : ${fields.offre}
 Durée : ${fields.duree}
 Canal : ${fields.canal}
 
-Donne un titre, une accroche d'une phrase, le texte de l'offre et une dernière ligne d'appel à l'action.`,
+Produis exactement :
+1) Titre d'offre (max 8 mots)
+2) Accroche d'une phrase
+3) Texte publicitaire de l'offre (3 à 5 phrases) : qui est concerné, ce qui est offert, jusqu'à quand
+4) Appel à l'action adapté à ${fields.canal}
+5) Une variante courte (une ligne) pour vitrine ou story
 
-  tiktok: (fields) => `Tu proposes des idées de vidéos TikTok filmables dans un commerce, en français.
-Commerce : ${fields.commerce}
+Règles : clarté, honnêteté, pas de surenchère. N'ajoute aucune condition légale inventée. N'invente pas de pourcentage s'il n'est pas dans l'offre.`,
+
+  tiktok: (fields) => `Tu es un créateur de contenus short-form pour commerces locaux.
+${shopLine(fields)}
 Sujet : ${fields.sujet}
-Durée : ${fields.duree}
+Durée cible : ${fields.duree}
 
-Propose exactement 3 idées. Pour chacune : un titre, l'accroche des 3 premières secondes, le déroulé en 3 étapes, et le texte à afficher à l'écran.`,
+Propose exactement 3 idées de vidéos TikTok filmables en boutique ou atelier.
+Pour chaque idée, utilise ce format :
+### Idée N — Titre
+Accroche (0-3 s) : ...
+Scènes : 1) ... 2) ... 3) ...
+Texte à l'écran : ...
+Script oral (approx.) : ...
+Pourquoi ça marche : une phrase
 
-  calendrier: (fields) => `Tu prépares un calendrier éditorial d'une semaine pour un commerce, en français.
-Commerce : ${fields.commerce}
+Règles : réaliste sans matériel pro, sans musique copyright obligatoire, sans inventer de promotions chiffrées.`,
+
+  calendrier: (fields) => `Tu prépares un calendrier marketing d'une semaine pour un commerce.
+${shopLine(fields)}
 Activité : ${fields.activite}
-Objectif : ${fields.objectif}
+Objectif de la semaine : ${fields.objectif}
 
-Réponds uniquement avec 7 lignes, une par jour, dans cet ordre et ce format exact :
-Lundi | titre court | idée de publication en une phrase
-Mardi | titre court | idée de publication en une phrase
-Mercredi | titre court | idée de publication en une phrase
-Jeudi | titre court | idée de publication en une phrase
-Vendredi | titre court | idée de publication en une phrase
-Samedi | titre court | idée de publication en une phrase
-Dimanche | titre court | idée de publication en une phrase`,
+Réponds UNIQUEMENT avec 7 lignes, une par jour, format exact :
+Lundi | titre court | idée de publication en une phrase + canal suggéré
+Mardi | titre court | idée de publication en une phrase + canal suggéré
+Mercredi | titre court | idée de publication en une phrase + canal suggéré
+Jeudi | titre court | idée de publication en une phrase + canal suggéré
+Vendredi | titre court | idée de publication en une phrase + canal suggéré
+Samedi | titre court | idée de publication en une phrase + canal suggéré
+Dimanche | titre court | idée de publication en une phrase + canal suggéré
+
+Les thèmes doivent servir l'objectif « ${fields.objectif} », varier les formats (coulisses, produit, preuve sociale, offre douce, invitation), et rester réalistes pour ${fields.activite}.`,
+
+  assistant: (fields) => `Tu es un conseiller marketing pour commerces indépendants français.
+${shopLine(fields)}
+Type d'activité : ${fields.activite}
+Objectif principal : ${fields.objectif}
+Contexte / besoin : ${fields.besoin}
+Budget temps estimé : ${fields.temps}
+
+Produis un plan d'action concret, en français, structuré ainsi :
+## Diagnostic
+2 à 4 phrases sur la situation et les priorités.
+## Stratégie sur 30 jours
+3 axes prioritaires maximum.
+## Actions concrètes cette semaine
+5 actions numérotées, chacune avec canal, fréquence et résultat attendu.
+## Idées de contenus
+4 idées prêtes à produire (titre + angle en une phrase).
+## Mesure
+3 indicateurs simples à suivre sans outil complexe.
+
+Règles : concret, réaliste pour un commerçant seul, sans jargon inutile, sans inventer de budget chiffré ni de résultats garantis.`,
 };
 
 export function buildPrompt(tool: string, fields: Record<string, string>) {

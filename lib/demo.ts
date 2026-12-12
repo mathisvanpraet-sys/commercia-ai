@@ -41,9 +41,38 @@ export function demoResult(tool: string, fields: Record<string, string>) {
           "Inviter à passer en boutique",
           "Remercier les clients de la semaine",
         ];
-        return `${day} | ${ideas[index]} | Une phrase simple, à adapter avec les informations réelles de ${name}.`;
+        const channels = ["Instagram", "Facebook", "Story", "Instagram", "Facebook", "Vitrine", "Newsletter"];
+        return `${day} | ${ideas[index]} | Une phrase simple pour ${name}, canal suggéré : ${channels[index]}.`;
       })
       .join("\n");
+  }
+
+  if (tool === "assistant") {
+    return `## Diagnostic
+${name} (${fields.activite || "commerce local"}) vise « ${fields.objectif || "développer sa visibilité"} ». Priorité : des actions simples, régulières, adaptées à ${fields.temps || "un temps limité"}.
+
+## Stratégie sur 30 jours
+1. Visibilité locale régulière
+2. Preuve de savoir-faire
+3. Invitation claire à venir
+
+## Actions concrètes cette semaine
+1. Publier 2 posts Instagram sur ${subject} — résultat : présence
+2. Une story coulisses — résultat : proximité
+3. Mettre à jour la vitrine ou la fiche Google — résultat : passage
+4. Répondre aux messages sous 24 h — résultat : confiance
+5. Noter 3 retours clients — résultat : idées de contenus
+
+## Idées de contenus
+- Coulisses du jour
+- Produit du moment
+- Question fréquente
+- Invitation week-end
+
+## Mesure
+- Nombre de messages reçus
+- Passage estimé en boutique
+- Publications réellement publiées`;
   }
 
   return `${name} : exemple de texte pour ${subject}.`;

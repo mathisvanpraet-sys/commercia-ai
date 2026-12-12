@@ -1,7 +1,7 @@
 import { appOrigin } from "@/lib/site";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
+import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { accountFromAuthUser, authErrorMessage } from "@/lib/supabase/session-account";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
@@ -20,13 +20,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Le mot de passe doit contenir au moins 8 caractères." }, { status: 400 });
   }
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
+  const route = await createSupabaseRouteClient();
+  if (!route) {
     return NextResponse.json({ error: "L'inscription est indisponible pour le moment." }, { status: 503 });
   }
 
   const origin = appOrigin(request);
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await route.supabase.auth.signUp({
     email,
     password,
     options: {
@@ -36,28 +36,32 @@ export async function POST(request: Request) {
   });
   if (error || !data.user) {
     const status = error?.code === "user_already_exists" ? 409 : 400;
-    return NextResponse.json(
-      { error: authErrorMessage(error?.code, error?.message ?? "") },
-      { status }
+    return route.applyCookies(
+      NextResponse.json({ error: authErrorMessage(error?.code, error?.message ?? "") }, { status })
     );
   }
 
   if (!data.session) {
-    return NextResponse.json({
-      account: accountFromAuthUser(data.user),
-      confirmationRequired: true,
-    });
+    return route.applyCookies(
+      NextResponse.json({
+        account: accountFromAuthUser(data.user),
+        confirmationRequired: true,
+      })
+    );
   }
 
-  const loaded = await ensureSupabaseAccount(supabase, data.user);
+  const loaded = await ensureSupabaseAccount(route.supabase, data.user);
   if ("error" in loaded) {
-    return NextResponse.json({
-      account: accountFromAuthUser(data.user),
-      confirmationRequired: false,
-    });
+    await route.supabase.auth.signOut();
+    return route.applyCookies(
+      NextResponse.json({ error: loaded.error }, { status: loaded.status })
+    );
   }
-  return NextResponse.json({
-    account: loaded.account,
-    confirmationRequired: false,
-  });
+
+  return route.applyCookies(
+    NextResponse.json({
+      account: loaded.account,
+      confirmationRequired: false,
+    })
+  );
 }

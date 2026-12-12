@@ -2,7 +2,6 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { Account } from "@/lib/account";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { loadSupabaseAccount } from "@/lib/supabase/account-record";
-import { accountFromAuthUser } from "@/lib/supabase/session-account";
 
 function displayName(user: User) {
   const metadataName = user.user_metadata?.name;
@@ -57,8 +56,13 @@ export async function ensureSupabaseAccount(
 
     const again = await loadSupabaseAccount(supabase, user);
     if ("account" in again) return again;
+    if (again.status !== 404) return again;
   }
 
-  // Fallback UI : la session Auth est valide même si la base profil est incomplète.
-  return { account: accountFromAuthUser(user) };
+  // Sans profil lisible, on n'invente pas un compte « connecté ».
+  return {
+    error:
+      "Votre session Auth existe, mais le profil Commercia est introuvable. Vérifiez la base Supabase (trigger handle_new_user) ou SUPABASE_SERVICE_ROLE_KEY.",
+    status: 503,
+  };
 }

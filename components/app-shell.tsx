@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
 import { listedTools, planName } from "@/lib/catalog";
@@ -29,14 +29,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(true);
 
   useEffect(() => {
     let active = true;
-    setLoadingAccount(true);
     fetchAccount()
       .then((next) => {
         if (!active) return;
@@ -51,9 +49,11 @@ function Shell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   async function logout() {
-    await logoutAccount();
-    router.push("/");
-    router.refresh();
+    try {
+      await logoutAccount();
+    } finally {
+      window.location.assign("/");
+    }
   }
 
   const ratio = account ? Math.min(100, Math.round((account.used / account.limit) * 100)) : 0;
