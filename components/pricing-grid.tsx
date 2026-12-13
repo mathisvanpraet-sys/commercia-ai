@@ -1,19 +1,61 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { plans, type PlanId } from "@/lib/catalog";
 import { fetchAccount } from "@/lib/account";
 
+const paidPlans = new Set<PlanId>(["premium", "pro", "business"]);
+
 export function PricingGrid() {
   const router = useRouter();
+  const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
+  const [error, setError] = useState("");
 
-  async function choose(_plan: PlanId) {
+  async function choose(plan: PlanId) {
+    if (loadingPlan) return;
+    setError("");
+
     const account = await fetchAccount();
     if (!account) {
       router.push("/inscription");
       return;
     }
-    router.push("/dashboard");
+
+    if (plan === "free") {
+      router.push("/dashboard");
+      return;
+    }
+
+    if (!paidPlans.has(plan)) {
+      setError("Offre payante inconnue.");
+      return;
+    }
+
+    setLoadingPlan(plan);
+    try {
+      const response = await fetch("/api/billing/checkout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : "Le paiement n'a pas pu être préparé. Réessayez dans un instant.",
+        );
+      }
+      if (typeof data.url !== "string" || !data.url.startsWith("https://")) {
+        throw new Error("La page de paiement n'a pas pu être ouverte.");
+      }
+      window.location.assign(data.url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Le paiement n'a pas pu être préparé.");
+      setLoadingPlan(null);
+    }
   }
 
   return (
@@ -62,20 +104,31 @@ export function PricingGrid() {
             </ul>
             <button
               type="button"
+              disabled={loadingPlan !== null}
               onClick={() => choose(plan.id)}
-              className={`mt-8 rounded-full px-5 py-3 text-sm font-semibold transition ${
+              className={`mt-8 rounded-full px-5 py-3 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-70 ${
                 plan.highlighted
                   ? "bg-white text-accent-deep hover:bg-sand"
                   : "bg-accent text-white hover:bg-accent-deep"
               }`}
             >
-              {plan.id === "free" ? "Commencer gratuitement" : "Créer un compte"}
+              {plan.id === "free"
+                ? "Commencer gratuitement"
+                : loadingPlan === plan.id
+                  ? "Préparation du paiement…"
+                  : "Choisir cette offre"}
             </button>
           </article>
         ))}
       </div>
+      {error && (
+        <p className="mt-5 text-center text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      )}
       <p className="mt-5 text-center text-sm text-muted">
-        Aucun paiement n&apos;est encaissé. L&apos;offre du compte est attribuée par l&apos;administrateur.
+        Les offres payantes ouvrent une page de paiement Stripe. Votre abonnement n&apos;est mis à
+        jour qu&apos;après confirmation du paiement, pas au simple retour sur le site.
       </p>
     </div>
   );

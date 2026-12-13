@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BillingReturnNotice } from "@/components/billing-return-notice";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 import { PricingGrid } from "@/components/pricing-grid";
@@ -16,6 +18,9 @@ export default function TarifsPage() {
           Business offre les mêmes outils que Pro avec 1 000 générations. La gestion multi-établissements et les
           comptes multiples ne sont pas encore ouverts.
         </p>
+        <Suspense fallback={null}>
+          <BillingReturnNotice kind="cancel" />
+        </Suspense>
         <div className="mt-10">
           <PricingGrid />
         </div>

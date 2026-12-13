@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BillingReturnNotice } from "@/components/billing-return-notice";
 import { fetchAccount, logoutAccount, updateAccount, type Account } from "@/lib/account";
 import { planName } from "@/lib/catalog";
 import { useRouter } from "next/navigation";
@@ -116,6 +117,8 @@ export default function SettingsPage() {
           </section>
         )}
 
+        <BillingReturnNotice kind="success" />
+
         <section className="mt-6 rounded-3xl border border-line bg-card p-6">
           <h2 className="font-display text-2xl">Abonnement</h2>
           <p className="mt-2 text-sm text-muted">
@@ -125,7 +128,7 @@ export default function SettingsPage() {
                 ? `quota client inchangé · test admin ${account.used} / ${account.limit} utilisées · ${account.remaining} restantes`
                 : `${account.used} / ${account.limit} utilisées · ${account.remaining} restantes`
               : "—"}{" "}
-            ce mois-ci. L&apos;offre est attribuée par l&apos;administrateur.
+            ce mois-ci. Les offres payantes sont confirmées uniquement après le webhook Stripe.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link href="/creations" className="rounded-full border border-line px-5 py-2.5 text-sm">

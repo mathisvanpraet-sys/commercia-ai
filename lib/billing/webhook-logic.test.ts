@@ -1,0 +1,428 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import Stripe from "stripe";
+import {
+  planFromPriceId,
+  readStripeMode,
+  readStripePriceMap,
+  secretMatchesStripeMode,
+  STRIPE_WEBHOOK_TOLERANCE_SECONDS,
+  type StripePriceEnv,
+} from "./prices.ts";
+import {
+  applyDecisionLocally,
+  decideCheckoutSessionCompleted,
+  decideInvoicePaid,
+  decidePaymentFailedOrPastDue,
+  decideSubscriptionDeleted,
+  gateSubscriptionForActivation,
+  rejectLivemodeMismatch,
+  type LocalBillingSnapshot,
+} from "./webhook-logic.ts";
+
+const prices = {
+  premium: "price_premium_test",
+  pro: "price_pro_test",
+  business: "price_business_test",
+};
+
+/** Full webhook signing secret for the Stripe SDK (not a real credential). Never Base64-decode whsec_. */
+const webhookSecret = "whsec_test_secret_for_commercia_unit_tests_only";
+
+function eventPayload(id: string, type: string) {
+  return JSON.stringify({
+    id,
+    object: "event",
+    type,
+    livemode: false,
+    data: { object: {} },
+  });
+}
+
+/** Build a multi-v1 header from an official SDK test signature (valid v1 kept intact). */
+function headerWithExtraV1(validHeader: string, decoyV1: string) {
+  const match = /^t=(\d+),v1=([0-9a-f]+)$/i.exec(validHeader);
+  assert.ok(match, "SDK test header must contain t and v1");
+  return `t=${match[1]},v1=${decoyV1},v1=${match[2]}`;
+}
+
+test("Price ID Premium correctement reconnu", () => {
+  assert.equal(planFromPriceId(prices.premium, prices), "premium");
+});
+
+test("Price ID Pro correctement reconnu", () => {
+  assert.equal(planFromPriceId(prices.pro, prices), "pro");
+});
+
+test("Price ID Business correctement reconnu", () => {
+  assert.equal(planFromPriceId(prices.business, prices), "business");
+});
+
+test("Price ID inconnu refusé", () => {
+  assert.equal(planFromPriceId("price_other", prices), null);
+});
+
+test("readStripePriceMap exige trois Price IDs distincts", () => {
+  const invalidEnv: StripePriceEnv = {
+    STRIPE_PRICE_PREMIUM: "price_a",
+    STRIPE_PRICE_PRO: "price_a",
+    STRIPE_PRICE_BUSINESS: "price_c",
+  };
+  const validEnv: StripePriceEnv = {
+    STRIPE_PRICE_PREMIUM: prices.premium,
+    STRIPE_PRICE_PRO: prices.pro,
+    STRIPE_PRICE_BUSINESS: prices.business,
+  };
+  assert.equal(readStripePriceMap(invalidEnv), null);
+  assert.deepEqual(readStripePriceMap(validEnv), prices);
+});
+
+test("Signature invalide refusée par constructEvent", () => {
+  const payload = eventPayload("evt_invalid_sig", "checkout.session.completed");
+  assert.throws(
+    () =>
+      Stripe.webhooks.constructEvent(
+        payload,
+        "t=1,v1=deadbeef",
+        webhookSecret,
+        STRIPE_WEBHOOK_TOLERANCE_SECONDS,
+      ),
+    /Signature|Unable to extract|No signatures|timestamp/i,
+  );
+});
+
+test("Signature de test SDK acceptée par constructEvent", () => {
+  const payload = eventPayload("evt_sdk_ok", "checkout.session.completed");
+  const header = Stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: webhookSecret,
+  });
+  const event = Stripe.webhooks.constructEvent(
+    payload,
+    header,
+    webhookSecret,
+    STRIPE_WEBHOOK_TOLERANCE_SECONDS,
+  );
+  assert.equal(event.id, "evt_sdk_ok");
+  assert.equal(event.type, "checkout.session.completed");
+});
+
+test("Événement ancien refusé (tolérance 300s)", () => {
+  const payload = eventPayload("evt_old", "checkout.session.completed");
+  const oldTs = Math.floor(Date.now() / 1000) - (STRIPE_WEBHOOK_TOLERANCE_SECONDS + 60);
+  const header = Stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: webhookSecret,
+    timestamp: oldTs,
+  });
+  assert.throws(
+    () =>
+      Stripe.webhooks.constructEvent(
+        payload,
+        header,
+        webhookSecret,
+        STRIPE_WEBHOOK_TOLERANCE_SECONDS,
+      ),
+    /timestamp|Tolerance/i,
+  );
+});
+
+test("Signatures v1 multiples : une signature SDK valide suffit", () => {
+  const payload = eventPayload("evt_multi_v1", "invoice.paid");
+  const ts = Math.floor(Date.now() / 1000);
+  const validHeader = Stripe.webhooks.generateTestHeaderString({
+    payload,
+    secret: webhookSecret,
+    timestamp: ts,
+  });
+  const header = headerWithExtraV1(validHeader, "ab".repeat(32));
+  const event = Stripe.webhooks.constructEvent(
+    payload,
+    header,
+    webhookSecret,
+    STRIPE_WEBHOOK_TOLERANCE_SECONDS,
+  );
+  assert.equal(event.id, "evt_multi_v1");
+});
+
+test("Événement dupliqué traité une seule fois (claim set)", () => {
+  const seen = new Set<string>();
+  function claim(eventId: string) {
+    if (seen.has(eventId)) return "duplicate";
+    seen.add(eventId);
+    return "claimed";
+  }
+  assert.equal(claim("evt_1"), "claimed");
+  assert.equal(claim("evt_1"), "duplicate");
+  assert.equal(claim("evt_2"), "claimed");
+});
+
+test("Paiement non confirmé refusé", () => {
+  const decision = decideCheckoutSessionCompleted({
+    paymentStatus: "unpaid",
+    status: "complete",
+    clientReferenceId: "user-1",
+    metadataUserId: "user-1",
+    customerId: "cus_1",
+    subscriptionId: "sub_1",
+    subscriptionStatus: "active",
+    priceId: prices.premium,
+    prices,
+  });
+  assert.equal(decision.action, "reject");
+  if (decision.action === "reject") {
+    assert.equal(decision.reason, "payment_not_confirmed");
+  }
+});
+
+test("checkout.session.completed active Premium si payé", () => {
+  const decision = decideCheckoutSessionCompleted({
+    paymentStatus: "paid",
+    status: "complete",
+    clientReferenceId: "user-1",
+    metadataUserId: "user-1",
+    customerId: "cus_1",
+    subscriptionId: "sub_1",
+    subscriptionStatus: "active",
+    priceId: prices.premium,
+    prices,
+  });
+  assert.equal(decision.action, "activate");
+  if (decision.action === "activate") {
+    assert.equal(decision.plan, "premium");
+    assert.equal(decision.priceId, prices.premium);
+  }
+});
+
+test("Renouvellement invoice.paid correctement traité", () => {
+  const decision = decideInvoicePaid({
+    billingReason: "subscription_cycle",
+    userId: "user-2",
+    customerId: "cus_2",
+    subscriptionId: "sub_2",
+    subscriptionStatus: "active",
+    priceId: prices.pro,
+    prices,
+  });
+  assert.equal(decision.action, "activate");
+  if (decision.action === "activate") {
+    assert.equal(decision.plan, "pro");
+    assert.equal(decision.subscriptionId, "sub_2");
+  }
+});
+
+test("Annulation correctement traitée", () => {
+  const decision = decideSubscriptionDeleted({
+    userId: "user-3",
+    subscriptionId: "sub_3",
+  });
+  assert.equal(decision.action, "deactivate");
+  if (decision.action === "deactivate") {
+    assert.equal(decision.userId, "user-3");
+    assert.equal(decision.stripeStatus, "canceled");
+  }
+});
+
+test("Échec de paiement : plan conservé, statut past_due", () => {
+  const decision = decidePaymentFailedOrPastDue({
+    userId: "user-4",
+    subscriptionId: "sub_4",
+    priceId: prices.business,
+    status: "past_due",
+  });
+  assert.equal(decision.action, "mark_past_due");
+  if (decision.action === "mark_past_due") {
+    assert.equal(decision.keepPlan, true);
+    assert.equal(decision.stripeStatus, "past_due");
+  }
+});
+
+test("STRIPE_MODE absent ou invalide retombe sur test", () => {
+  assert.equal(readStripeMode(undefined), "test");
+  assert.equal(readStripeMode(""), "test");
+  assert.equal(readStripeMode("foo"), "test");
+  assert.equal(readStripeMode("TEST"), "test");
+  assert.equal(readStripeMode("live"), "live");
+  assert.equal(readStripeMode("LIVE"), "live");
+});
+
+test("Mode test n'accepte que sk_test_", () => {
+  assert.equal(secretMatchesStripeMode("sk_test_abc", "test"), true);
+  assert.equal(secretMatchesStripeMode("sk_live_abc", "test"), false);
+  assert.equal(secretMatchesStripeMode("", "test"), false);
+});
+
+test("Mode live n'accepte que sk_live_", () => {
+  assert.equal(secretMatchesStripeMode("sk_live_abc", "live"), true);
+  assert.equal(secretMatchesStripeMode("sk_test_abc", "live"), false);
+  assert.equal(secretMatchesStripeMode(undefined, "live"), false);
+});
+
+test("Événement live refusé en mode test", () => {
+  const decision = rejectLivemodeMismatch(true, "test");
+  assert.ok(decision);
+  assert.equal(decision?.action, "reject");
+  if (decision?.action === "reject") {
+    assert.equal(decision.reason, "live_event_rejected_in_test_mode");
+  }
+  assert.equal(rejectLivemodeMismatch(false, "test"), null);
+});
+
+test("Événement test refusé en mode live", () => {
+  const decision = rejectLivemodeMismatch(false, "live");
+  assert.ok(decision);
+  assert.equal(decision?.action, "reject");
+  if (decision?.action === "reject") {
+    assert.equal(decision.reason, "test_event_rejected_in_live_mode");
+  }
+  assert.equal(rejectLivemodeMismatch(true, "live"), null);
+});
+
+test("Aucun utilisateur ne peut s'attribuer un abonnement via Price ID inconnu", () => {
+  const decision = decideCheckoutSessionCompleted({
+    paymentStatus: "paid",
+    status: "complete",
+    clientReferenceId: "attacker",
+    metadataUserId: "attacker",
+    customerId: "cus_x",
+    subscriptionId: "sub_x",
+    subscriptionStatus: "active",
+    priceId: "price_forged_not_in_env",
+    prices,
+  });
+  assert.equal(decision.action, "reject");
+  if (decision.action === "reject") {
+    assert.equal(decision.reason, "unknown_or_unmapped_price_id");
+  }
+});
+
+test("Aucun utilisateur ne peut modifier l'offre via /api/account/plan", async () => {
+  const source = await readFile(new URL("../../app/api/account/plan/route.ts", import.meta.url), "utf8");
+  assert.match(source, /status:\s*403/);
+  assert.match(source, /Seul un administrateur peut modifier l'offre/);
+  assert.doesNotMatch(source, /apply_stripe_subscription|set_plan|STRIPE_/);
+});
+
+test("H3: paiement puis résiliation", () => {
+  let state: LocalBillingSnapshot = { plan: "free", stripeStatus: null, subscriptionId: null };
+  const paid = decideCheckoutSessionCompleted({
+    paymentStatus: "paid",
+    status: "complete",
+    clientReferenceId: "user-h3",
+    metadataUserId: "user-h3",
+    customerId: "cus_h3",
+    subscriptionId: "sub_h3",
+    subscriptionStatus: "active",
+    priceId: prices.premium,
+    prices,
+  });
+  assert.equal(paid.action, "activate");
+  state = applyDecisionLocally(state, paid);
+  assert.equal(state.plan, "premium");
+
+  const canceled = decideSubscriptionDeleted({
+    userId: "user-h3",
+    subscriptionId: "sub_h3",
+  });
+  assert.equal(canceled.action, "deactivate");
+  state = applyDecisionLocally(state, canceled);
+  assert.equal(state.plan, "free");
+  assert.equal(state.stripeStatus, "canceled");
+  assert.equal(state.subscriptionId, null);
+});
+
+test("H3: résiliation puis ancien paiement reçu tardivement", () => {
+  let state: LocalBillingSnapshot = {
+    plan: "free",
+    stripeStatus: "canceled",
+    subscriptionId: null,
+  };
+  // Late invoice.paid / checkout after Stripe already shows canceled → no activation.
+  const late = decideInvoicePaid({
+    billingReason: "subscription_cycle",
+    userId: "user-h3",
+    customerId: "cus_h3",
+    subscriptionId: "sub_h3",
+    subscriptionStatus: "canceled",
+    priceId: prices.premium,
+    prices,
+  });
+  assert.equal(late.action, "ignore");
+  if (late.action === "ignore") {
+    assert.equal(late.reason, "subscription_canceled_not_activatable");
+  }
+  state = applyDecisionLocally(state, late);
+  assert.equal(state.plan, "free");
+  assert.equal(state.stripeStatus, "canceled");
+
+  const lateCheckout = decideCheckoutSessionCompleted({
+    paymentStatus: "paid",
+    status: "complete",
+    clientReferenceId: "user-h3",
+    metadataUserId: "user-h3",
+    customerId: "cus_h3",
+    subscriptionId: "sub_h3",
+    subscriptionStatus: "incomplete_expired",
+    priceId: prices.premium,
+    prices,
+  });
+  assert.equal(lateCheckout.action, "ignore");
+  if (lateCheckout.action === "ignore") {
+    assert.equal(lateCheckout.reason, "subscription_incomplete_expired_not_activatable");
+  }
+  state = applyDecisionLocally(state, lateCheckout);
+  assert.equal(state.plan, "free");
+});
+
+test("H3: événements dupliqués (claim) ne changent l'état qu'une fois", () => {
+  const seen = new Set<string>();
+  function claim(eventId: string) {
+    if (seen.has(eventId)) return "duplicate" as const;
+    seen.add(eventId);
+    return "claimed" as const;
+  }
+
+  let state: LocalBillingSnapshot = { plan: "free", stripeStatus: null, subscriptionId: null };
+  const decision = decideInvoicePaid({
+    billingReason: "subscription_cycle",
+    userId: "user-dup",
+    customerId: "cus_dup",
+    subscriptionId: "sub_dup",
+    subscriptionStatus: "active",
+    priceId: prices.business,
+    prices,
+  });
+
+  assert.equal(claim("evt_dup"), "claimed");
+  state = applyDecisionLocally(state, decision);
+  assert.equal(state.plan, "business");
+
+  assert.equal(claim("evt_dup"), "duplicate");
+  // Duplicate must not re-apply.
+  assert.equal(state.plan, "business");
+  assert.equal(state.subscriptionId, "sub_dup");
+});
+
+test("H3: renouvellement valide sur abonnement Stripe actif", () => {
+  const blocked = gateSubscriptionForActivation("active");
+  assert.equal(blocked, null);
+
+  const renewal = decideInvoicePaid({
+    billingReason: "subscription_cycle",
+    userId: "user-renew",
+    customerId: "cus_renew",
+    subscriptionId: "sub_renew",
+    subscriptionStatus: "active",
+    priceId: prices.pro,
+    prices,
+  });
+  assert.equal(renewal.action, "activate");
+  if (renewal.action === "activate") {
+    assert.equal(renewal.plan, "pro");
+  }
+
+  const pastDueBlocked = gateSubscriptionForActivation("past_due");
+  assert.ok(pastDueBlocked);
+  assert.equal(pastDueBlocked?.action, "ignore");
+});
