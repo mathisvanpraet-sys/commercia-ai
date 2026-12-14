@@ -14,12 +14,15 @@ const now = new Date("2026-12-14T16:00:00.000Z");
 const graceFuture = "2026-12-21T15:42:02.000Z";
 const gracePast = "2026-12-13T15:42:02.000Z";
 
-test("Free — Instagram OK, promotions/visuels/calendrier/vidéos/shopify refusés", () => {
+test("Free — Instagram OK, promotions/visuels/plv/calendrier/vidéos/shopify refusés", () => {
   assert.equal(assertToolCallable("free", "instagram").ok, true);
   assert.equal(assertToolCallable("free", "promotions").ok, false);
   const visuelsFree = assertToolCallable("free", "visuels");
   assert.equal(visuelsFree.ok, false);
   if (!visuelsFree.ok) assert.equal(visuelsFree.reason, "plan");
+  const plvFree = assertToolCallable("free", "plv");
+  assert.equal(plvFree.ok, false);
+  if (!plvFree.ok) assert.equal(plvFree.reason, "plan");
   assert.equal(assertToolCallable("free", "calendrier").ok, false);
   assert.equal(assertToolCallable("free", "videos").ok, false);
   assert.equal(assertToolCallable("free", "shopify").ok, false);
@@ -28,12 +31,15 @@ test("Free — Instagram OK, promotions/visuels/calendrier/vidéos/shopify refus
   assert.equal(VIDEO_QUOTAS.free, 0);
 });
 
-test("Premium — promotions OK ; visuels OK ; avis gated ops ; calendrier/vidéos/shopify refusés ; images 20", () => {
+test("Premium — promotions OK ; visuels OK ; plv OK ; avis gated ops ; calendrier/vidéos/shopify refusés ; images 20", () => {
   assert.equal(assertToolCallable("premium", "promotions").ok, true);
   assert.equal(assertToolCallable("premium", "tiktok").ok, true);
   const visuels = assertToolCallable("premium", "visuels");
   assert.equal(visuels.ok, true);
   if (visuels.ok) assert.equal(visuels.access.kind, "image");
+  const plv = assertToolCallable("premium", "plv");
+  assert.equal(plv.ok, true);
+  if (plv.ok) assert.equal(plv.access.kind, "image");
   const avis = assertToolCallable("premium", "avis");
   assert.equal(avis.ok, false);
   if (!avis.ok) assert.equal(avis.reason, "not_operational");
@@ -87,11 +93,19 @@ test("Grâce expirée — free", () => {
 
 test("operational false → assertToolCallable refuse même avec le bon plan", () => {
   assert.equal(TOOL_ACCESS.visuels.operational, true);
-  for (const slug of ["plv", "avis", "videos", "shopify"] as const) {
+  assert.equal(TOOL_ACCESS.plv.operational, true);
+  for (const slug of ["avis", "videos", "shopify"] as const) {
     const access = TOOL_ACCESS[slug];
     assert.equal(access.operational, false);
     const result = assertToolCallable(access.minPlan, slug);
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.reason, "not_operational");
   }
+});
+
+test("Pro et Business — plv autorisé avec quotas image du plan", () => {
+  assert.equal(assertToolCallable("pro", "plv").ok, true);
+  assert.equal(assertToolCallable("business", "plv").ok, true);
+  assert.equal(IMAGE_QUOTAS.pro, 50);
+  assert.equal(IMAGE_QUOTAS.business, 150);
 });

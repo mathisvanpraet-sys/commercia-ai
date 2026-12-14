@@ -96,6 +96,9 @@ export default function Dashboard() {
             <Link href="/outils/visuels" className="btn-secondary">
               Créer un visuel
             </Link>
+            <Link href="/outils/plv" className="btn-secondary">
+              Affiches & PLV
+            </Link>
             <Link href="/outils/instagram" className="btn-primary">
               Nouvelle publication
             </Link>

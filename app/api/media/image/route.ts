@@ -123,6 +123,12 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
     const tool = typeof body?.tool === "string" ? body.tool.trim() : "visuels";
+    if (tool === "plv") {
+      return NextResponse.json(
+        { error: "Utilisez /api/media/plv pour les affiches et la PLV." },
+        { status: 400 },
+      );
+    }
 
     if (!isImageProviderConfigured()) {
       return NextResponse.json(

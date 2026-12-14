@@ -8,6 +8,7 @@ import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/ca
 import { parseImageContent } from "@/lib/media/image-content";
 import { AppShell } from "@/components/app-shell";
 import { PlanGate } from "@/components/plan-gate";
+import { PlvWorkspace } from "@/components/plv/plv-workspace";
 import { ToolIcon } from "@/components/tool-icon";
 
 const inputClass = "field mt-2 text-sm";
@@ -58,7 +59,7 @@ export function ToolScreen({ slug }: { slug: string }) {
 
   return (
     <AppShell>
-      <Workspace tool={tool} />
+      {tool.slug === "plv" ? <PlvWorkspace /> : <Workspace tool={tool} />}
     </AppShell>
   );
 }
