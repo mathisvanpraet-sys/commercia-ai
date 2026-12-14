@@ -50,6 +50,24 @@ function Shell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname]);
 
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    document.body.classList.toggle("nav-open", open);
+    return () => document.body.classList.remove("nav-open");
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   async function logout() {
     try {
       await logoutAccount();
@@ -64,7 +82,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   const nav = (
     <>
-      <nav className="mt-8 flex flex-col gap-1">
+      <nav className="mt-6 flex flex-col gap-1" aria-label="Principal">
         {primaryLinks.map((link) => {
           const active = pathname === link.href;
           return (
@@ -72,7 +90,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
-              className={`rounded-2xl px-3 py-2.5 text-sm transition ${
+              className={`min-h-11 rounded-2xl px-3 py-3 text-sm transition ${
                 active
                   ? "bg-accent-soft font-semibold text-electric"
                   : "text-muted hover:bg-white/5 hover:text-ink"
@@ -84,8 +102,10 @@ function Shell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      <p className="mt-6 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Outils</p>
-      <nav className="mt-2 flex flex-col gap-1">
+      <p className="mt-6 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+        Outils
+      </p>
+      <nav className="mt-2 flex flex-col gap-1" aria-label="Outils">
         {toolLinks.map((link) => {
           const active = pathname === link.href;
           const tool = getTool(link.slug);
@@ -98,7 +118,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
-              className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition ${
+              className={`flex min-h-11 items-center gap-3 rounded-2xl px-3 py-3 text-sm transition ${
                 active
                   ? "bg-accent-soft font-semibold text-electric"
                   : "text-muted hover:bg-white/5 hover:text-ink"
@@ -116,7 +136,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      <nav className="mt-6 flex flex-col gap-1">
+      <nav className="mt-6 flex flex-col gap-1" aria-label="Compte">
         {[
           { href: "/tarifs", label: "Abonnements" },
           { href: "/parametres", label: "Paramètres" },
@@ -127,7 +147,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
-              className={`rounded-2xl px-3 py-2.5 text-sm transition ${
+              className={`min-h-11 rounded-2xl px-3 py-3 text-sm transition ${
                 active
                   ? "bg-accent-soft font-semibold text-electric"
                   : "text-muted hover:bg-white/5 hover:text-ink"
@@ -142,24 +162,36 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[280px_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[280px_minmax(0,1fr)]">
       {open && (
         <button
           type="button"
           aria-label="Fermer le menu"
-          className="fixed inset-0 z-20 bg-black/50 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-20 bg-black/55 backdrop-blur-sm md:hidden"
           onClick={() => setOpen(false)}
         />
       )}
 
       <aside
-        className={`shell-aside fixed inset-y-0 left-0 z-30 flex w-[280px] flex-col overflow-y-auto px-4 py-5 transition duration-300 md:static md:translate-x-0 ${
+        id="app-navigation"
+        className={`shell-aside fixed inset-y-0 left-0 z-30 flex w-[min(100vw-3rem,280px)] max-w-full flex-col overflow-y-auto px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition duration-300 md:static md:w-auto md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
+        aria-hidden={!open ? undefined : undefined}
       >
-        <Link href="/dashboard" onClick={() => setOpen(false)}>
-          <Logo />
-        </Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link href="/dashboard" onClick={() => setOpen(false)} className="min-w-0">
+            <Logo />
+          </Link>
+          <button
+            type="button"
+            className="chip md:hidden"
+            aria-label="Fermer le menu"
+            onClick={() => setOpen(false)}
+          >
+            Fermer
+          </button>
+        </div>
         <div className="flex flex-1 flex-col">{nav}</div>
 
         <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white/10 to-violet/10 p-4">
@@ -168,7 +200,9 @@ function Shell({ children }: { children: React.ReactNode }) {
               ? "Mode test admin"
               : `Offre ${account ? planName(account.plan) : loadingAccount ? "…" : "—"}`}
           </p>
-          <p className="mt-2 text-sm font-semibold">{account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}</p>
+          <p className="mt-2 text-sm font-semibold">
+            {account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}
+          </p>
           <p className="mt-1 truncate text-xs text-muted">{account?.email ?? ""}</p>
           {account && (
             <div className="mt-3">
@@ -192,13 +226,16 @@ function Shell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={logout}
-              className="mt-3 text-sm font-medium text-electric hover:text-violet"
+              className="mt-3 min-h-10 text-sm font-medium text-electric hover:text-violet"
             >
               Se déconnecter
             </button>
           ) : (
             !loadingAccount && (
-              <Link href="/connexion" className="mt-3 inline-block text-sm font-medium text-electric">
+              <Link
+                href="/connexion"
+                className="mt-3 inline-flex min-h-10 items-center text-sm font-medium text-electric"
+              >
                 Se connecter
               </Link>
             )
@@ -207,17 +244,25 @@ function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        <div className="flex items-center justify-between border-b border-line bg-black/20 px-4 py-3 backdrop-blur md:hidden">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-canvas/85 px-4 py-3 backdrop-blur-xl pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="rounded-full border border-line bg-card px-4 py-2 text-sm font-medium"
+            className="chip min-w-11"
+            aria-expanded={open}
+            aria-controls="app-navigation"
+            aria-label="Ouvrir le menu"
           >
+            <span aria-hidden className="mr-2 inline-flex flex-col gap-1">
+              <span className="block h-0.5 w-4 rounded bg-current" />
+              <span className="block h-0.5 w-4 rounded bg-current" />
+              <span className="block h-0.5 w-4 rounded bg-current" />
+            </span>
             Menu
           </button>
           <Logo />
         </div>
-        <div className="px-4 py-6 md:px-8 md:py-8">
+        <div className="px-4 py-5 sm:px-5 md:px-8 md:py-8">
           <BillingGraceBanner account={account} />
           {children}
         </div>

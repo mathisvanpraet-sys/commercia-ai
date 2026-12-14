@@ -48,6 +48,10 @@
   --font-display: var(--font-sora);
 }
 
+html {
+  overflow-x: clip;
+}
+
 body {
   background:
     radial-gradient(1100px 700px at 8% -8%, rgba(59, 130, 246, 0.28), transparent 55%),
@@ -57,6 +61,13 @@ body {
   color: var(--ink);
   font-family: var(--font-manrope), sans-serif;
   min-height: 100%;
+  overflow-x: clip;
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
+}
+
+body.nav-open {
+  overflow: hidden;
 }
 
 ::selection {
@@ -83,12 +94,14 @@ body {
     border-color 240ms ease;
 }
 
-.surface-card-hover:hover {
-  transform: translateY(-4px);
-  border-color: color-mix(in oklab, var(--turquoise) 35%, var(--line));
-  box-shadow:
-    0 28px 70px rgba(2, 6, 23, 0.55),
-    0 0 0 1px rgba(56, 189, 248, 0.12);
+@media (hover: hover) and (pointer: fine) {
+  .surface-card-hover:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in oklab, var(--turquoise) 35%, var(--line));
+    box-shadow:
+      0 28px 70px rgba(2, 6, 23, 0.55),
+      0 0 0 1px rgba(56, 189, 248, 0.12);
+  }
 }
 
 .btn-primary {
@@ -96,6 +109,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 2.75rem;
   border-radius: 9999px;
   background: linear-gradient(135deg, #38bdf8 0%, #3b82f6 40%, #7c3aed 100%);
   padding: 0.85rem 1.45rem;
@@ -111,12 +125,14 @@ body {
     filter 180ms ease;
 }
 
-.btn-primary:hover {
-  transform: translateY(-2px) scale(1.01);
-  filter: brightness(1.06);
-  box-shadow:
-    0 18px 40px var(--glow-violet),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover {
+    transform: translateY(-2px) scale(1.01);
+    filter: brightness(1.06);
+    box-shadow:
+      0 18px 40px var(--glow-violet),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
 }
 
 .btn-secondary {
@@ -124,6 +140,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 2.75rem;
   border-radius: 9999px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.05);
@@ -137,14 +154,41 @@ body {
     border-color 180ms ease;
 }
 
-.btn-secondary:hover {
-  transform: translateY(-1px);
-  background: rgba(255, 255, 255, 0.1);
-  border-color: color-mix(in oklab, var(--violet) 40%, var(--line));
+@media (hover: hover) and (pointer: fine) {
+  .btn-secondary:hover {
+    transform: translateY(-1px);
+    background: rgba(255, 255, 255, 0.1);
+    border-color: color-mix(in oklab, var(--violet) 40%, var(--line));
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0.55rem 0.95rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.chip-active {
+  border-color: color-mix(in oklab, var(--electric) 45%, var(--line));
+  background: var(--accent-soft);
+  color: var(--electric);
 }
 
 .field {
   width: 100%;
+  min-height: 2.75rem;
   border-radius: 1rem;
   border: 1px solid var(--line);
   background: rgba(7, 11, 26, 0.55);
@@ -154,6 +198,23 @@ body {
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease;
+}
+
+.page-title {
+  font-size: clamp(1.85rem, 6vw, 3rem);
+  line-height: 1.05;
+}
+
+.mobile-actions {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .mobile-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
 }
 
 .field::placeholder {
@@ -269,9 +330,9 @@ body {
     transition: none;
   }
 
-  .btn-primary:hover,
-  .btn-secondary:hover,
-  .surface-card-hover:hover {
-    transform: none;
+  .btn-primary,
+  .btn-secondary,
+  .surface-card-hover {
+    transform: none !important;
   }
 }

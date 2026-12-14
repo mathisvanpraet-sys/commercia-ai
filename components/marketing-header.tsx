@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
 
 const nav = [
@@ -14,10 +14,15 @@ const nav = [
 export function MarketingHeader() {
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    document.body.classList.toggle("nav-open", open);
+    return () => document.body.classList.remove("nav-open");
+  }, [open]);
+
   return (
-    <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/80 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
-        <Link href="/" aria-label="Commercia AI, accueil" onClick={() => setOpen(false)}>
+    <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/85 backdrop-blur-xl pt-[env(safe-area-inset-top,0)]">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4">
+        <Link href="/" aria-label="Commercia AI, accueil" onClick={() => setOpen(false)} className="min-w-0">
           <Logo />
         </Link>
         <nav className="hidden items-center gap-8 text-sm text-muted md:flex">
@@ -27,32 +32,32 @@ export function MarketingHeader() {
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Link href="/connexion" className="btn-secondary hidden px-4 py-2.5 sm:inline-flex">
             Connexion
           </Link>
-          <Link href="/inscription" className="btn-primary px-4 py-2.5">
+          <Link href="/inscription" className="btn-primary px-3 py-2.5 text-sm sm:px-4">
             S&apos;inscrire
           </Link>
           <button
             type="button"
-            className="rounded-full border border-line bg-card px-3 py-2 text-sm font-medium md:hidden"
+            className="chip md:hidden"
             aria-expanded={open}
-            aria-label="Ouvrir le menu"
+            aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
             onClick={() => setOpen((value) => !value)}
           >
-            Menu
+            {open ? "Fermer" : "Menu"}
           </button>
         </div>
       </div>
       {open && (
-        <div className="border-t border-line bg-white/95 px-5 py-4 md:hidden">
-          <nav className="flex flex-col gap-3 text-sm">
+        <div className="border-t border-line bg-canvas/95 px-4 py-4 backdrop-blur-xl md:hidden">
+          <nav className="flex flex-col gap-1 text-sm">
             {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="rounded-xl px-3 py-2 text-muted hover:bg-sand hover:text-ink"
+                className="min-h-11 rounded-xl px-3 py-3 text-muted hover:bg-white/5 hover:text-ink"
                 onClick={() => setOpen(false)}
               >
                 {item.label}
@@ -60,7 +65,7 @@ export function MarketingHeader() {
             ))}
             <Link
               href="/connexion"
-              className="rounded-xl px-3 py-2 font-medium text-ink hover:bg-sand"
+              className="min-h-11 rounded-xl px-3 py-3 font-medium text-ink hover:bg-white/5 sm:hidden"
               onClick={() => setOpen(false)}
             >
               Connexion

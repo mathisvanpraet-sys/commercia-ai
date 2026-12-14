@@ -301,7 +301,7 @@ function Workspace({ tool }: { tool: Tool }) {
           <ToolIcon slug={tool.slug} />
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-warm">Outil</p>
-            <h1 className="mt-1 font-display text-4xl tracking-tight">{tool.title}</h1>
+            <h1 className="page-title mt-1 font-display tracking-tight">{tool.title}</h1>
           </div>
         </div>
         <p className="mt-4 text-sm leading-6 text-muted">{tool.description}</p>

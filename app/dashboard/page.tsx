@@ -80,10 +80,10 @@ export default function Dashboard() {
   return (
     <AppShell>
       <div className="mx-auto max-w-6xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
+        <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-turquoise">Tableau de bord</p>
-            <h1 className="mt-2 font-display text-4xl tracking-tight md:text-5xl">
+            <h1 className="page-title mt-2 font-display tracking-tight">
               {account ? (
                 <>
                   Bonjour, <span className="gradient-text">{account.name}</span>
@@ -100,18 +100,18 @@ export default function Dashboard() {
                 : "Chargement de votre offre…"}
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/outils/visuels" className="btn-secondary">
+          <div className="mobile-actions w-full lg:w-auto">
+            <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
+              Nouvelle publication
+            </Link>
+            <Link href="/outils/visuels" className="btn-secondary w-full sm:w-auto">
               Créer un visuel
             </Link>
-            <Link href="/outils/plv" className="btn-secondary">
+            <Link href="/outils/plv" className="btn-secondary w-full sm:w-auto">
               Affiches & PLV
             </Link>
-            <Link href="/outils/avis" className="btn-secondary">
+            <Link href="/outils/avis" className="btn-secondary w-full sm:w-auto">
               Avis clients
-            </Link>
-            <Link href="/outils/instagram" className="btn-primary">
-              Nouvelle publication
             </Link>
           </div>
         </header>

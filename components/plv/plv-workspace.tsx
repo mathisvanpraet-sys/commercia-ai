@@ -1475,36 +1475,36 @@ export function PlvWorkspace() {
             . La résolution d&apos;impression réelle dépend de l&apos;imprimante et du papier.
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <button
-              type="button"
-              onClick={regenerateBackground}
-              disabled={loading}
-              className="btn-secondary disabled:opacity-60"
-            >
-              {loading ? "Régénération…" : "Régénérer le fond (coût OpenAI)"}
-            </button>
-            <button type="button" onClick={prepareExportPreview} className="btn-secondary">
-              Aperçu avant téléchargement
-            </button>
-            <button type="button" onClick={exportPng} className="btn-secondary">
-              PNG
-            </button>
-            <button type="button" onClick={exportJpeg} className="btn-secondary">
-              JPEG
-            </button>
-            <button type="button" onClick={exportPdf} className="btn-secondary">
-              PDF
-            </button>
+          <div className="mobile-actions">
             <button
               type="button"
               onClick={saveCreation}
               disabled={saving || !backgroundUrl}
-              className="btn-primary flex-1 disabled:opacity-60"
+              className="btn-primary w-full disabled:opacity-60 sm:flex-1 sm:w-auto"
             >
               {saving ? "Enregistrement…" : savedId ? "Enregistré ✓" : "Enregistrer (1 crédit image)"}
             </button>
-            <button type="button" onClick={restart} className="btn-secondary">
+            <button
+              type="button"
+              onClick={regenerateBackground}
+              disabled={loading}
+              className="btn-secondary w-full disabled:opacity-60 sm:w-auto"
+            >
+              {loading ? "Régénération…" : "Régénérer le fond"}
+            </button>
+            <button type="button" onClick={prepareExportPreview} className="btn-secondary w-full sm:w-auto">
+              Aperçu export
+            </button>
+            <button type="button" onClick={exportPng} className="btn-secondary w-full sm:w-auto">
+              PNG
+            </button>
+            <button type="button" onClick={exportJpeg} className="btn-secondary w-full sm:w-auto">
+              JPEG
+            </button>
+            <button type="button" onClick={exportPdf} className="btn-secondary w-full sm:w-auto">
+              PDF
+            </button>
+            <button type="button" onClick={restart} className="btn-secondary w-full sm:w-auto">
               Recommencer
             </button>
           </div>
@@ -1520,7 +1520,7 @@ export function PlvWorkspace() {
           <ToolIcon slug="plv" />
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Outil</p>
-            <h1 className="mt-1 font-display text-3xl tracking-tight md:text-4xl">Affiches &amp; PLV IA</h1>
+            <h1 className="page-title mt-1 font-display tracking-tight">Affiches &amp; PLV IA</h1>
           </div>
         </div>
         <p className="mt-4 text-sm leading-6 text-muted">

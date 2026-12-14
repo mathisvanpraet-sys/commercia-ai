@@ -345,9 +345,7 @@ export function CalendarWorkspace() {
               <button
                 key={network}
                 type="button"
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                  active ? "bg-accent text-white" : "bg-white/5 text-muted"
-                }`}
+                className={`chip ${active ? "chip-active" : ""}`}
                 onClick={() =>
                   setBrief((current) => ({
                     ...current,
@@ -441,7 +439,7 @@ export function CalendarWorkspace() {
           <ToolIcon slug="calendrier" />
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet">Outil</p>
-            <h1 className="mt-1 font-display text-3xl tracking-tight md:text-4xl">
+            <h1 className="page-title mt-1 font-display tracking-tight">
               Calendrier marketing IA
             </h1>
           </div>
@@ -478,9 +476,7 @@ export function CalendarWorkspace() {
                   key={mode}
                   type="button"
                   onClick={() => setView(mode)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                    view === mode ? "bg-accent text-white" : "bg-white/5 text-muted"
-                  }`}
+                  className={`chip ${view === mode ? "chip-active" : ""}`}
                 >
                   {mode === "month"
                     ? "Mensuelle"
@@ -491,18 +487,20 @@ export function CalendarWorkspace() {
                         : "Liste"}
                 </button>
               ))}
-              <button type="button" onClick={exportCsv} className="btn-secondary text-xs">
+            </div>
+            <div className="mt-3 mobile-actions">
+              <button type="button" onClick={exportCsv} className="btn-secondary w-full sm:w-auto">
                 CSV
               </button>
-              <button type="button" onClick={exportPdf} className="btn-secondary text-xs">
+              <button type="button" onClick={exportPdf} className="btn-secondary w-full sm:w-auto">
                 PDF / Imprimer
               </button>
-              <button type="button" onClick={runAudit} className="btn-secondary text-xs">
+              <button type="button" onClick={runAudit} className="btn-secondary w-full sm:w-auto">
                 Audit IA
               </button>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
               <select
                 className="field text-sm"
                 value={filterNetwork}
@@ -529,7 +527,7 @@ export function CalendarWorkspace() {
               </select>
             </div>
 
-            <div className="mt-4 grid max-h-[34rem] gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-4 grid max-h-[min(34rem,60vh)] gap-2 overflow-auto overscroll-contain sm:grid-cols-2 xl:grid-cols-3">
               {(view === "week" ? weekPosts : view === "day" ? filteredPosts.slice(0, 1) : filteredPosts).map(
                 (post) => (
                   <button
@@ -574,14 +572,14 @@ export function CalendarWorkspace() {
 
             <div className="mt-4 rounded-2xl border border-line bg-white/5 p-4">
               <p className="text-sm font-medium">Campagnes</p>
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                 <input
-                  className="field text-sm"
+                  className="field min-w-0 flex-1 text-sm"
                   value={campaignName}
                   onChange={(event) => setCampaignName(event.target.value)}
                   placeholder="Soldes d'hiver"
                 />
-                <button type="button" className="btn-secondary" onClick={createCampaign}>
+                <button type="button" className="btn-secondary w-full sm:w-auto" onClick={createCampaign}>
                   Créer
                 </button>
               </div>
@@ -733,10 +731,10 @@ export function CalendarWorkspace() {
                 <p className="text-xs text-muted">
                   « Programmé » ne publie pas automatiquement sur Instagram, Facebook ou TikTok.
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="mobile-actions">
                   <button
                     type="button"
-                    className="btn-primary"
+                    className="btn-primary w-full sm:w-auto"
                     disabled={saving}
                     onClick={() =>
                       savePost({
@@ -757,21 +755,21 @@ export function CalendarWorkspace() {
                   >
                     {saving ? "Enregistrement…" : "Enregistrer"}
                   </button>
-                  <button type="button" className="btn-secondary" onClick={duplicatePost}>
+                  <button type="button" className="btn-secondary w-full sm:w-auto" onClick={duplicatePost}>
                     Dupliquer
                   </button>
-                  <button type="button" className="btn-secondary" onClick={deletePost}>
+                  <button type="button" className="btn-secondary w-full sm:w-auto" onClick={deletePost}>
                     Supprimer
                   </button>
-                  <button type="button" className="btn-secondary" onClick={improveSelected}>
+                  <button type="button" className="btn-secondary w-full sm:w-auto" onClick={improveSelected}>
                     Améliorer avec l&apos;IA
                   </button>
                 </div>
                 <div className="mt-2 space-y-2">
                   <p className="text-sm font-medium">Outils liés</p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="mobile-actions">
                     {toolLinkForPost(selected, calendar.brief.companyName).map((link) => (
-                      <Link key={link.href} href={link.href} className="btn-secondary text-xs">
+                      <Link key={link.href} href={link.href} className="btn-secondary w-full sm:w-auto">
                         {link.label}
                       </Link>
                     ))}

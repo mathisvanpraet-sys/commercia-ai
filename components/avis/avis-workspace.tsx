@@ -450,7 +450,7 @@ export function AvisWorkspace() {
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">
               Assistant
             </p>
-            <h1 className="mt-1 font-display text-4xl tracking-tight">Assistant Avis Clients IA</h1>
+            <h1 className="page-title mt-1 font-display tracking-tight">Assistant Avis Clients IA</h1>
           </div>
         </div>
         <p className="mt-4 text-sm leading-6 text-muted">
@@ -660,18 +660,18 @@ export function AvisWorkspace() {
                     type="button"
                     disabled={assisting}
                     onClick={() => runAssist(action)}
-                    className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-electric/40 hover:text-ink disabled:opacity-50"
+                    className="chip disabled:opacity-50"
                   >
                     {ASSIST_LABELS[action]}
                   </button>
                 ))}
               </div>
-              <label className="mt-3 inline-flex items-center gap-2 text-xs text-muted">
+              <label className="mt-3 flex flex-col gap-2 text-sm text-muted sm:flex-row sm:items-center">
                 Langue de traduction
                 <select
                   value={translateLang}
                   onChange={(event) => setTranslateLang(event.target.value)}
-                  className="rounded-xl border border-line bg-transparent px-2 py-1"
+                  className="field sm:w-auto"
                 >
                   {["anglais", "espagnol", "allemand", "italien", "portugais"].map((lang) => (
                     <option key={lang}>{lang}</option>
@@ -737,12 +737,12 @@ export function AvisWorkspace() {
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 md:grid-cols-4">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <input
             value={filters.query}
             onChange={(event) => setFilters({ ...filters, query: event.target.value })}
             placeholder="Rechercher un avis…"
-            className="field text-sm md:col-span-2"
+            className="field text-sm sm:col-span-2"
           />
           <select
             value={filters.sentiment}
@@ -775,7 +775,7 @@ export function AvisWorkspace() {
             type="date"
             value={filters.date}
             onChange={(event) => setFilters({ ...filters, date: event.target.value })}
-            className="field text-sm md:col-span-2"
+            className="field text-sm sm:col-span-2 lg:col-span-2"
           />
         </div>
 
@@ -823,12 +823,8 @@ export function AvisWorkspace() {
                   <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted">
                     {parsed?.input.review || creation.content}
                   </p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => loadCreation(creation)}
-                      className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold"
-                    >
+                  <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    <button type="button" onClick={() => loadCreation(creation)} className="chip">
                       Rouvrir
                     </button>
                     {reply && (
@@ -838,15 +834,15 @@ export function AvisWorkspace() {
                           await navigator.clipboard.writeText(reply);
                           setInfo("Réponse de l'historique copiée.");
                         }}
-                        className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold"
+                        className="chip"
                       >
-                        Copier la réponse
+                        Copier
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => removeEntry(creation.id)}
-                      className="rounded-full border border-rose-400/40 px-3 py-1.5 text-xs font-semibold text-rose-200"
+                      className="chip border-rose-400/40 text-rose-200"
                     >
                       Supprimer
                     </button>

@@ -112,14 +112,14 @@ export default function CreationsPage() {
     <AppShell>
       <div className="mx-auto max-w-5xl">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-turquoise">Bibliothèque</p>
-        <h1 className="mt-2 font-display text-4xl tracking-tight md:text-5xl">
+        <h1 className="page-title mt-2 font-display tracking-tight">
           Mes <span className="gradient-text">créations</span>
         </h1>
         <p className="mt-3 text-sm leading-6 text-muted">
           Recherchez, filtrez et organisez vos textes et visuels. Les favoris sont enregistrés sur cet appareil.
         </p>
 
-        <div className="mt-6 grid gap-3 md:grid-cols-[1.4fr_auto]">
+        <div className="mt-6 grid gap-3 sm:grid-cols-[1.4fr_auto]">
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -129,7 +129,7 @@ export default function CreationsPage() {
           <select
             value={toolFilter}
             onChange={(event) => setToolFilter(event.target.value)}
-            className="field md:min-w-[220px]"
+            className="field sm:min-w-[220px]"
           >
             <option value="all">Toutes les catégories</option>
             {listedTools().map((tool) => (
@@ -153,10 +153,10 @@ export default function CreationsPage() {
               key={value}
               type="button"
               onClick={() => setMode(value)}
-              className={`rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition ${
+              className={`chip ${
                 mode === value
-                  ? "bg-gradient-to-r from-electric to-accent-deep text-white"
-                  : "badge-glow text-muted hover:text-ink"
+                  ? "border-transparent bg-gradient-to-r from-electric to-accent-deep text-white"
+                  : ""
               }`}
             >
               {label}
@@ -171,11 +171,7 @@ export default function CreationsPage() {
                 key={category.slug}
                 type="button"
                 onClick={() => setToolFilter(category.slug)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  toolFilter === category.slug
-                    ? "border-electric/50 bg-accent-soft text-electric"
-                    : "border-line bg-white/5 text-muted hover:text-ink"
-                }`}
+                className={`chip ${toolFilter === category.slug ? "chip-active" : ""}`}
               >
                 {category.label} · {category.count}
               </button>
@@ -209,17 +205,19 @@ export default function CreationsPage() {
               const isImage = creation.kind === "image" || Boolean(creation.imageUrl);
               const fav = favorites.includes(creation.id);
               return (
-                <article key={creation.id} className="surface-card rise p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                <article key={creation.id} className="surface-card rise p-4 sm:p-6">
+                  <div className="flex flex-col gap-4">
                     <div className="flex gap-3">
                       <ToolIcon slug={creation.tool} size="sm" />
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-violet">
                           {getTool(creation.tool)?.menu ?? creation.tool}
                           {creation.demo ? " · Démonstration" : ""}
                           {isImage ? " · Visuel" : ""}
                         </p>
-                        <h2 className="mt-1 font-display text-2xl">{creation.title}</h2>
+                        <h2 className="mt-1 break-words font-display text-xl sm:text-2xl">
+                          {creation.title}
+                        </h2>
                         <p className="mt-1 text-xs text-muted">
                           {new Date(creation.createdAt).toLocaleString("fr-FR", {
                             dateStyle: "medium",
@@ -228,11 +226,11 @@ export default function CreationsPage() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-3 text-sm">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                       <button
                         type="button"
                         onClick={() => toggleFavorite(creation.id)}
-                        className={fav ? "font-semibold text-warm" : "font-semibold text-muted hover:text-warm"}
+                        className={`chip ${fav ? "border-warm/40 text-warm" : ""}`}
                       >
                         {fav ? "★ Favori" : "☆ Favori"}
                       </button>
@@ -240,7 +238,7 @@ export default function CreationsPage() {
                         type="button"
                         disabled={busyId === creation.id}
                         onClick={() => duplicate(creation.id)}
-                        className="font-semibold text-electric disabled:opacity-50"
+                        className="chip disabled:opacity-50"
                       >
                         Dupliquer
                       </button>
@@ -248,7 +246,7 @@ export default function CreationsPage() {
                         <button
                           type="button"
                           onClick={() => downloadImage(creation)}
-                          className="font-semibold text-turquoise"
+                          className="chip"
                         >
                           Télécharger
                         </button>
@@ -259,7 +257,7 @@ export default function CreationsPage() {
                             await navigator.clipboard.writeText(creation.content);
                             setCopied(creation.id);
                           }}
-                          className="font-semibold text-turquoise"
+                          className="chip"
                         >
                           {copied === creation.id ? "Copié" : "Copier"}
                         </button>
@@ -268,7 +266,7 @@ export default function CreationsPage() {
                         type="button"
                         disabled={busyId === creation.id}
                         onClick={() => remove(creation.id)}
-                        className="text-muted transition hover:text-warm disabled:opacity-50"
+                        className="chip border-rose-400/30 text-rose-200 disabled:opacity-50"
                       >
                         Supprimer
                       </button>

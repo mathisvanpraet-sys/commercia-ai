@@ -62,7 +62,7 @@ export default function Home() {
               <p className="inline-flex items-center gap-2 rounded-full border border-line bg-white/70 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-accent">
                 Pour les commerces indépendants
               </p>
-              <h1 className="mt-5 font-display text-5xl leading-[1.02] tracking-tight text-ink md:text-6xl lg:text-7xl">
+              <h1 className="mt-5 font-display text-[2.35rem] leading-[1.05] tracking-tight text-ink sm:text-5xl md:text-6xl lg:text-7xl">
                 Le marketing de votre boutique,
                 <span className="bg-gradient-to-r from-accent to-warm bg-clip-text text-transparent">
                   {" "}
