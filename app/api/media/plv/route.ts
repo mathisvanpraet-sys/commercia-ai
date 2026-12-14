@@ -13,6 +13,11 @@ import {
 } from "@/lib/plv/validate";
 import { accountContext } from "@/lib/server/account-source";
 import {
+  assertCanGenerateWithOrgRole,
+  loadEstablishmentForUser,
+  parseEstablishmentId,
+} from "@/lib/server/establishment-context";
+import {
   assertPlvBackgroundAllowed,
   createRequestGuard,
   PLV_BACKGROUND_EVENT,
@@ -25,6 +30,7 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -227,7 +233,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: cap.error }, { status: 429 });
       }
 
-      const fields = parsePlvFields(body?.fields);
+      let fields = parsePlvFields(body?.fields);
       if (!fields) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
@@ -237,6 +243,36 @@ export async function POST(request: Request) {
           },
           { status: 400 },
         );
+      }
+      if (gated.mode === "supabase") {
+        const adminClient = createSupabaseAdminClient();
+        if (adminClient) {
+          const loadedEst = await loadEstablishmentForUser(
+            adminClient,
+            userId,
+            parseEstablishmentId(body),
+          );
+          if (!loadedEst.ok) {
+            if (idemKey) await guard.failIdempotent(idemKey);
+            return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
+          }
+          const roleGate = assertCanGenerateWithOrgRole(
+            loadedEst.role ?? gated.account?.organization?.role ?? null,
+          );
+          if (!roleGate.ok) {
+            if (idemKey) await guard.failIdempotent(idemKey);
+            return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
+          }
+          if (loadedEst.establishment) {
+            fields = {
+              ...fields,
+              storeName: fields.storeName || loadedEst.establishment.name,
+              companyName: fields.companyName || loadedEst.establishment.name,
+              primaryColor: fields.primaryColor || loadedEst.establishment.brandPrimary,
+              secondaryColor: fields.secondaryColor || loadedEst.establishment.brandSecondary,
+            };
+          }
+        }
       }
       const format = resolvePlvFormat(fields.format)!;
       const layout = buildDefaultPlvLayout(fields);
@@ -294,10 +330,38 @@ export async function POST(request: Request) {
     }
 
     // action === "save"
-    const fields = parsePlvFields(body?.fields);
+    let fields = parsePlvFields(body?.fields);
     if (!fields) {
       if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: "Champs affiche invalides." }, { status: 400 });
+    }
+    let establishmentId: string | null = parseEstablishmentId(body);
+    if (gated.mode === "supabase") {
+      const adminClient = createSupabaseAdminClient();
+      if (adminClient) {
+        const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
+        if (!loadedEst.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
+        }
+        const roleGate = assertCanGenerateWithOrgRole(
+          loadedEst.role ?? gated.account?.organization?.role ?? null,
+        );
+        if (!roleGate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
+        }
+        establishmentId = loadedEst.establishment?.id ?? null;
+        if (loadedEst.establishment) {
+          fields = {
+            ...fields,
+            storeName: fields.storeName || loadedEst.establishment.name,
+            companyName: fields.companyName || loadedEst.establishment.name,
+            primaryColor: fields.primaryColor || loadedEst.establishment.brandPrimary,
+            secondaryColor: fields.secondaryColor || loadedEst.establishment.brandSecondary,
+          };
+        }
+      }
     }
     const format = resolvePlvFormat(fields.format)!;
     const layoutPatch = parsePlvLayoutPatch(body?.layout);
@@ -380,12 +444,14 @@ export async function POST(request: Request) {
         );
       }
 
-      const { data, error } = await gated.context.supabase.rpc("record_image_creation", {
+      const rpcArgs: Record<string, unknown> = {
         p_tool: TOOL,
         p_title: title,
         p_content: content,
         p_demo: false,
-      });
+      };
+      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      const { data, error } = await gated.context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return recordImageErrorResponse(error, {

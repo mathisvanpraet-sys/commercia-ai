@@ -22,6 +22,7 @@ import {
 } from "@/lib/calendar/types";
 import { PlanGate } from "@/components/plan-gate";
 import { ToolIcon } from "@/components/tool-icon";
+import { readActiveEstablishment } from "@/lib/org/establishment-context";
 
 type ViewMode = "month" | "week" | "day" | "list";
 
@@ -144,11 +145,15 @@ export function CalendarWorkspace() {
     setError("");
     setInfo("");
     try {
+      const establishmentId = readActiveEstablishment()?.id ?? null;
       const response = await fetch("/api/calendrier", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brief }),
+        body: JSON.stringify({
+          brief,
+          ...(establishmentId ? { establishmentId } : {}),
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Génération impossible.");

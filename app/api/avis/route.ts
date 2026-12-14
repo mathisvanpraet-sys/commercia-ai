@@ -10,6 +10,11 @@ import { buildAvisGeneratePrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { parseAvisInput } from "@/lib/avis/validate";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  assertCanGenerateWithOrgRole,
+  loadEstablishmentForUser,
+  parseEstablishmentId,
+} from "@/lib/server/establishment-context";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
@@ -17,6 +22,7 @@ import {
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -157,6 +163,28 @@ export async function POST(request: Request) {
         }
       }
 
+      const adminClient = createSupabaseAdminClient();
+      let establishmentId: string | null = parseEstablishmentId(body);
+      let workingInput = { ...input };
+      if (adminClient) {
+        const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
+        if (!loadedEst.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
+        }
+        const roleGate = assertCanGenerateWithOrgRole(
+          loadedEst.role ?? account.organization?.role ?? null,
+        );
+        if (!roleGate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
+        }
+        establishmentId = loadedEst.establishment?.id ?? null;
+        if (loadedEst.establishment && !workingInput.companyName?.trim()) {
+          workingInput = { ...workingInput, companyName: loadedEst.establishment.name };
+        }
+      }
+
       const used = account.used ?? 0;
       const limit = account.limit ?? TEXT_QUOTAS[account.plan];
       if (used >= limit) {
@@ -168,12 +196,12 @@ export async function POST(request: Request) {
       }
 
       const demo = forceDemo || account.mode === "demo";
-      const shopName = input.companyName || account.shopName || "";
+      const shopName = workingInput.companyName || account.shopName || "";
       const fallback = buildFallbackAvisResult({
-        review: input.review,
+        review: workingInput.review,
         companyName: shopName,
-        rating: input.rating,
-        customerName: input.customerName,
+        rating: workingInput.rating,
+        customerName: workingInput.customerName,
         sensitive: sensitive.sensitive,
         sensitiveReasons: sensitive.reasons,
       });
@@ -182,7 +210,7 @@ export async function POST(request: Request) {
       let usedFallback = true;
 
       if (!demo) {
-        const ai = await callOpenAi(buildAvisGeneratePrompt(input, sensitive.reasons));
+        const ai = await callOpenAi(buildAvisGeneratePrompt(workingInput, sensitive.reasons));
         if (!ai.ok) {
           if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json({ error: ai.error }, { status: ai.status });
@@ -190,10 +218,10 @@ export async function POST(request: Request) {
         const parsed = parseAvisGenerateResponse(ai.text);
         if (parsed) {
           const finalized = finalizeAvisGeneration({
-            review: input.review,
+            review: workingInput.review,
             companyName: shopName,
-            rating: input.rating,
-            customerName: input.customerName,
+            rating: workingInput.rating,
+            customerName: workingInput.customerName,
             analysis: {
               ...parsed.analysis,
               sensitive: parsed.analysis.sensitive || sensitive.sensitive,
@@ -211,13 +239,13 @@ export async function POST(request: Request) {
         }
       }
 
-      const title = `Avis ${input.platform} — ${analysis.sentiment}`.slice(0, 400);
+      const title = `Avis ${workingInput.platform} — ${analysis.sentiment}`.slice(0, 400);
       const content = serializeAvisContent({
         kind: "avis-assistant",
         version: 1,
         input: {
-          ...input,
-          companyName: input.companyName || account.shopName || "",
+          ...workingInput,
+          companyName: workingInput.companyName || account.shopName || "",
         },
         analysis,
         responses,
@@ -230,12 +258,14 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Résultat trop volumineux." }, { status: 400 });
       }
 
-      const { data, error } = await context.supabase.rpc("record_generation", {
+      const rpcArgs: Record<string, unknown> = {
         p_tool: TOOL,
         p_title: title,
         p_content: content,
         p_demo: demo,
-      });
+      };
+      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      const { data, error } = await context.supabase.rpc("record_generation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
@@ -249,7 +279,7 @@ export async function POST(request: Request) {
         kind: "avis" as const,
         id: recorded?.id ?? null,
         title,
-        input,
+        input: workingInput,
         analysis,
         responses,
         usedFallback,

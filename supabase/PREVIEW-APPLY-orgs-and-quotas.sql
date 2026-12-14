@@ -1,0 +1,32 @@
+-- =============================================================================
+-- PREVIEW APPLY CHECKLIST — Wave 7 (organizations + shared quotas)
+-- Project: livffvwtlwlyrfqetbwz.supabase.co
+-- NEVER run on Production (syptbvgoahwbhxqotmdr).
+-- =============================================================================
+--
+-- Owner procedure (SQL Editor → Preview project):
+--
+-- 1) Confirm project ref in dashboard URL / Settings → General = livffvwtlwlyrfqetbwz
+-- 2) Open SQL Editor on that Preview project
+-- 3) Paste and Run the FULL contents of:
+--      supabase/add-organizations-v1.sql
+-- 4) Then paste and Run the FULL contents of:
+--      supabase/add-org-shared-quotas-v1.sql
+-- 5) Verification queries (expect true / non-null):
+--
+-- select to_regclass('public.organizations') is not null as organizations_ok;
+-- select to_regclass('public.establishments') is not null as establishments_ok;
+-- select to_regprocedure('public.org_billing_for_user(uuid)') is not null as org_billing_ok;
+-- select to_regprocedure('public.record_generation(text, text, text, boolean, uuid)') is not null
+--   as record_generation_v7_ok;
+-- select to_regprocedure('public.record_image_creation(text, text, text, boolean, uuid)') is not null
+--   as record_image_v7_ok;
+--
+-- 6) Reply to the agent with: "Migrations Preview appliquées" when both succeed.
+--
+-- Until step 6, shared org debit + establishment_id RPC params are NOT live on Preview.
+-- Application code is forward-compatible (omits p_establishment_id when null;
+-- 4-arg PostgREST calls still work once the 5-arg defaulted function exists).
+-- =============================================================================
+
+select 'Open add-organizations-v1.sql then add-org-shared-quotas-v1.sql on Preview only' as instruction;

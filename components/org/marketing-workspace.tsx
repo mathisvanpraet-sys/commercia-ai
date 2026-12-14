@@ -52,7 +52,9 @@ export function MarketingWorkspace() {
     establishmentId: "",
     startsOn: "",
     endsOn: "",
+    status: "draft",
   });
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [strategy, setStrategy] = useState<Record<string, unknown> | null>(null);
 
   const load = useCallback(async () => {
@@ -86,26 +88,60 @@ export function MarketingWorkspace() {
     });
   }, [campaigns, filterStatus, filterEstablishment]);
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    const response = await fetch("/api/marketing/campaigns", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        establishmentId: form.establishmentId || null,
-        startsOn: form.startsOn || null,
-        endsOn: form.endsOn || null,
-      }),
+  function resetForm() {
+    setEditingId(null);
+    setForm({
+      name: "",
+      objective: "",
+      description: "",
+      establishmentId: "",
+      startsOn: "",
+      endsOn: "",
+      status: "draft",
     });
+  }
+
+  function startEdit(campaign: Campaign) {
+    setEditingId(campaign.id);
+    setForm({
+      name: campaign.name,
+      objective: campaign.objective,
+      description: campaign.description,
+      establishmentId: campaign.establishmentId ?? "",
+      startsOn: campaign.startsOn ?? "",
+      endsOn: campaign.endsOn ?? "",
+      status: campaign.status === "archived" ? "draft" : campaign.status,
+    });
+    setInfo(`Modification de « ${campaign.name} »`);
+  }
+
+  async function saveCampaign(event: FormEvent) {
+    event.preventDefault();
+    const payload = {
+      name: form.name,
+      objective: form.objective,
+      description: form.description,
+      establishmentId: form.establishmentId || null,
+      startsOn: form.startsOn || null,
+      endsOn: form.endsOn || null,
+      status: form.status,
+    };
+    const response = await fetch(
+      editingId ? `/api/marketing/campaigns/${editingId}` : "/api/marketing/campaigns",
+      {
+        method: editingId ? "PATCH" : "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
     const data = await response.json();
     if (!response.ok) {
-      setError(data.error || "Création impossible.");
+      setError(data.error || (editingId ? "Modification impossible." : "Création impossible."));
       return;
     }
-    setForm({ name: "", objective: "", description: "", establishmentId: "", startsOn: "", endsOn: "" });
-    setInfo("Campagne créée.");
+    resetForm();
+    setInfo(editingId ? "Campagne mise à jour." : "Campagne créée.");
     await load();
   }
 
@@ -237,6 +273,11 @@ export function MarketingWorkspace() {
                   <p className="mt-2 text-sm text-muted">{campaign.objective || campaign.description}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {campaign.status !== "archived" ? (
+                    <button type="button" className="btn-secondary text-xs" onClick={() => startEdit(campaign)}>
+                      Modifier
+                    </button>
+                  ) : null}
                   <button type="button" className="btn-secondary text-xs" onClick={() => void duplicate(campaign.id)}>
                     Dupliquer
                   </button>
@@ -253,8 +294,10 @@ export function MarketingWorkspace() {
       </section>
 
       <section className="surface-card p-5 md:p-6">
-        <h2 className="font-display text-xl">Nouvelle campagne</h2>
-        <form onSubmit={create} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <h2 className="font-display text-xl">
+          {editingId ? "Modifier la campagne" : "Nouvelle campagne"}
+        </h2>
+        <form onSubmit={saveCampaign} className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-sm sm:col-span-2">
             Nom
             <input
@@ -288,6 +331,22 @@ export function MarketingWorkspace() {
             </select>
           </label>
           <label className="text-sm">
+            Statut
+            <select
+              className="field mt-1 text-sm"
+              value={form.status}
+              onChange={(event) => setForm({ ...form, status: event.target.value })}
+            >
+              {Object.entries(STATUS_LABEL)
+                .filter(([value]) => value !== "archived")
+                .map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="text-sm">
             Début
             <input
               type="date"
@@ -316,8 +375,13 @@ export function MarketingWorkspace() {
           </label>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
             <button type="submit" className="btn-primary">
-              Créer
+              {editingId ? "Enregistrer" : "Créer"}
             </button>
+            {editingId ? (
+              <button type="button" className="btn-secondary" onClick={resetForm}>
+                Annuler
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn-secondary"

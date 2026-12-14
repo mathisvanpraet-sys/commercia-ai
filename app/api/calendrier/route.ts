@@ -16,6 +16,11 @@ import {
 } from "@/lib/calendar/repository";
 import { parseCalendarBrief } from "@/lib/calendar/validate";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  assertCanGenerateWithOrgRole,
+  loadEstablishmentForUser,
+  parseEstablishmentId,
+} from "@/lib/server/establishment-context";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
@@ -23,6 +28,7 @@ import {
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
@@ -207,6 +213,33 @@ export async function POST(request: Request) {
         }
       }
 
+      const adminClient = createSupabaseAdminClient();
+      let establishmentId: string | null = parseEstablishmentId(body);
+      let workingBrief = { ...brief };
+      if (adminClient) {
+        const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
+        if (!loadedEst.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
+        }
+        const roleGate = assertCanGenerateWithOrgRole(
+          loadedEst.role ?? account.organization?.role ?? null,
+        );
+        if (!roleGate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
+        }
+        establishmentId = loadedEst.establishment?.id ?? null;
+        if (loadedEst.establishment) {
+          if (!workingBrief.companyName?.trim()) {
+            workingBrief = { ...workingBrief, companyName: loadedEst.establishment.name };
+          }
+          if (!workingBrief.sector?.trim() && loadedEst.establishment.sector) {
+            workingBrief = { ...workingBrief, sector: loadedEst.establishment.sector };
+          }
+        }
+      }
+
       const used = account.used ?? 0;
       const limit = account.limit ?? TEXT_QUOTAS[account.plan];
       if (used >= limit) {
@@ -218,27 +251,27 @@ export async function POST(request: Request) {
       }
 
       const demo = forceDemo || account.mode === "demo";
-      let posts = buildFallbackCalendarPosts(brief);
+      let posts = buildFallbackCalendarPosts(workingBrief);
       let usedFallback = true;
       if (!demo) {
-        const ai = await callOpenAiCalendar(buildCalendarPrompt(brief));
+        const ai = await callOpenAiCalendar(buildCalendarPrompt(workingBrief));
         if (!ai.ok) {
           if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json({ error: ai.error }, { status: ai.status });
         }
-        const parsed = parseCalendarAiResponse(ai.text, brief);
+        const parsed = parseCalendarAiResponse(ai.text, workingBrief);
         if (parsed) {
           posts = parsed;
           usedFallback = false;
         }
       }
 
-      const title = `Calendrier 30 j — ${brief.companyName}`.slice(0, 400);
+      const title = `Calendrier 30 j — ${workingBrief.companyName}`.slice(0, 400);
       const tempCalendar = {
         id: randomUUID(),
         creationId: null as string | null,
         title,
-        brief,
+        brief: workingBrief,
         posts,
         campaigns: [],
         demo,
@@ -247,12 +280,17 @@ export async function POST(request: Request) {
       };
 
       const summaryContent = serializeCalendarSummary(tempCalendar);
-      const { data: recorded, error: recordError } = await context.supabase.rpc("record_generation", {
+      const rpcArgs: Record<string, unknown> = {
         p_tool: TOOL,
         p_title: title,
         p_content: summaryContent,
         p_demo: demo,
-      });
+      };
+      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      const { data: recorded, error: recordError } = await context.supabase.rpc(
+        "record_generation",
+        rpcArgs,
+      );
       if (recordError) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
@@ -268,7 +306,7 @@ export async function POST(request: Request) {
       const inserted = await insertCalendarWithPosts({
         supabase: context.supabase,
         userId,
-        brief,
+        brief: workingBrief,
         posts,
         title,
         creationId,

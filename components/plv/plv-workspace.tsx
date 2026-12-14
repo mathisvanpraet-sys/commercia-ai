@@ -8,6 +8,7 @@ import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { PlanGate } from "@/components/plan-gate";
 import { ToolIcon } from "@/components/tool-icon";
+import { readActiveEstablishment } from "@/lib/org/establishment-context";
 import { PLV_COMPOSITIONS, PLV_FONTS, type PlvCompositionId } from "@/lib/plv/compositions";
 import { frenchToIsoDate, isoToFrenchDate, validatePromotionDates } from "@/lib/plv/dates";
 import { formatsForSupport, resolvePlvFormat, PLV_FORMAT_OPTIONS } from "@/lib/plv/formats";
@@ -437,11 +438,16 @@ export function PlvWorkspace() {
     setInfo("");
     setSavedId(null);
     try {
+      const establishmentId = readActiveEstablishment()?.id ?? null;
       const response = await fetch("/api/media/plv", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "background", fields }),
+        body: JSON.stringify({
+          action: "background",
+          fields,
+          ...(establishmentId ? { establishmentId } : {}),
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Génération du fond impossible.");
@@ -496,6 +502,7 @@ export function PlvWorkspace() {
         throw new Error("Fichier trop volumineux pour le stockage (max 5 Mo). Réduisez le format.");
       }
       const imageDataUrl = await blobToDataUrl(blob);
+      const establishmentId = readActiveEstablishment()?.id ?? null;
       const response = await fetch("/api/media/plv", {
         method: "POST",
         credentials: "same-origin",
@@ -507,6 +514,7 @@ export function PlvWorkspace() {
           imageDataUrl,
           backgroundPath,
           templateId,
+          ...(establishmentId ? { establishmentId } : {}),
         }),
       });
       const data = await response.json();

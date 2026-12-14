@@ -14,7 +14,19 @@ export async function PATCH(request: Request, { params }: Params) {
   if (typeof body?.description === "string") patch.description = body.description.slice(0, 4000);
   if (typeof body?.status === "string") patch.status = body.status;
   if (body?.establishmentId === null) patch.establishment_id = null;
-  if (typeof body?.establishmentId === "string") patch.establishment_id = body.establishmentId;
+  if (typeof body?.establishmentId === "string") {
+    const { data: est } = await ctx.admin
+      .from("establishments")
+      .select("id")
+      .eq("id", body.establishmentId)
+      .eq("organization_id", ctx.membership.organizationId)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (!est) {
+      return NextResponse.json({ error: "Établissement invalide pour cette organisation." }, { status: 400 });
+    }
+    patch.establishment_id = body.establishmentId;
+  }
   if (typeof body?.startsOn === "string" || body?.startsOn === null) patch.starts_on = body.startsOn;
   if (typeof body?.endsOn === "string" || body?.endsOn === null) patch.ends_on = body.endsOn;
 

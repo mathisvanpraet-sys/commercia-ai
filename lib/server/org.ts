@@ -446,6 +446,18 @@ export async function createCampaign(
   if (name.length < 2) {
     return { ok: false as const, status: 400, error: "Indiquez un nom de campagne." };
   }
+  if (input.establishmentId) {
+    const { data: est } = await admin
+      .from("establishments")
+      .select("id")
+      .eq("id", input.establishmentId)
+      .eq("organization_id", input.organizationId)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (!est) {
+      return { ok: false as const, status: 400, error: "Établissement invalide pour cette organisation." };
+    }
+  }
   const { count } = await admin
     .from("org_campaigns")
     .select("*", { count: "exact", head: true })

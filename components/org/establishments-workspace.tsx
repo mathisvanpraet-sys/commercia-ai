@@ -45,7 +45,10 @@ export function EstablishmentsWorkspace() {
     sector: "",
     description: "",
     commercialInfo: "",
+    brandPrimary: "#0f172a",
+    brandSecondary: "#38bdf8",
   });
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -94,20 +97,8 @@ export function EstablishmentsWorkspace() {
     setInfo(`Établissement actif : ${item.name}`);
   }
 
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    const response = await fetch("/api/establishments", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      setError(data.error || "Création impossible.");
-      return;
-    }
+  function resetForm() {
+    setEditingId(null);
     setForm({
       name: "",
       address: "",
@@ -118,8 +109,49 @@ export function EstablishmentsWorkspace() {
       sector: "",
       description: "",
       commercialInfo: "",
+      brandPrimary: "#0f172a",
+      brandSecondary: "#38bdf8",
     });
-    setInfo("Établissement créé.");
+  }
+
+  function startEdit(item: Establishment) {
+    setEditingId(item.id);
+    setForm({
+      name: item.name,
+      address: item.address,
+      postalCode: item.postalCode,
+      city: item.city,
+      phone: item.phone,
+      email: item.email,
+      sector: item.sector,
+      description: item.description,
+      commercialInfo: item.commercialInfo,
+      brandPrimary: item.brandPrimary || "#0f172a",
+      brandSecondary: item.brandSecondary || "#38bdf8",
+    });
+    setInfo(`Modification de « ${item.name} »`);
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  }
+
+  async function saveEstablishment(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const response = await fetch(editingId ? `/api/establishments/${editingId}` : "/api/establishments", {
+      method: editingId ? "PATCH" : "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      setError(data.error || (editingId ? "Modification impossible." : "Création impossible."));
+      return;
+    }
+    if (editingId && activeId === editingId && data.establishment) {
+      selectActive(data.establishment as Establishment);
+    }
+    resetForm();
+    setInfo(editingId ? "Établissement mis à jour." : "Établissement créé.");
     await load();
   }
 
@@ -213,6 +245,11 @@ export function EstablishmentsWorkspace() {
                       {activeId === item.id ? "Actif" : "Sélectionner"}
                     </button>
                   ) : null}
+                  {!item.archivedAt ? (
+                    <button type="button" className="btn-secondary text-xs" onClick={() => startEdit(item)}>
+                      Modifier
+                    </button>
+                  ) : null}
                   {!item.isPrimary && !item.archivedAt ? (
                     <button type="button" className="btn-secondary text-xs" onClick={() => void archive(item.id)}>
                       Archiver
@@ -226,8 +263,10 @@ export function EstablishmentsWorkspace() {
       </section>
 
       <section className="surface-card p-5 md:p-6">
-        <h2 className="font-display text-xl">Ajouter un établissement</h2>
-        <form onSubmit={create} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <h2 className="font-display text-xl">
+          {editingId ? "Modifier l'établissement" : "Ajouter un établissement"}
+        </h2>
+        <form onSubmit={saveEstablishment} className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-sm sm:col-span-2">
             Nom commercial
             <input
@@ -303,9 +342,34 @@ export function EstablishmentsWorkspace() {
               onChange={(event) => setForm({ ...form, commercialInfo: event.target.value })}
             />
           </label>
-          <button type="submit" className="btn-primary sm:col-span-2">
-            Créer l&apos;établissement
-          </button>
+          <label className="text-sm">
+            Couleur principale
+            <input
+              type="color"
+              className="field mt-1 h-10 w-full text-sm"
+              value={form.brandPrimary}
+              onChange={(event) => setForm({ ...form, brandPrimary: event.target.value })}
+            />
+          </label>
+          <label className="text-sm">
+            Couleur secondaire
+            <input
+              type="color"
+              className="field mt-1 h-10 w-full text-sm"
+              value={form.brandSecondary}
+              onChange={(event) => setForm({ ...form, brandSecondary: event.target.value })}
+            />
+          </label>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <button type="submit" className="btn-primary">
+              {editingId ? "Enregistrer" : "Créer l'établissement"}
+            </button>
+            {editingId ? (
+              <button type="button" className="btn-secondary" onClick={resetForm}>
+                Annuler
+              </button>
+            ) : null}
+          </div>
         </form>
       </section>
     </div>

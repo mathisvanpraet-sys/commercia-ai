@@ -3,7 +3,14 @@ import { getPlan, getTool, planName } from "@/lib/catalog";
 import { demoResult } from "@/lib/demo";
 import { buildPrompt } from "@/lib/prompts";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  assertCanGenerateWithOrgRole,
+  loadEstablishmentForUser,
+  mergeEstablishmentIntoFields,
+  parseEstablishmentId,
+} from "@/lib/server/establishment-context";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
@@ -83,6 +90,18 @@ function recordErrorResponse(
   }
   if (text.includes("admin required")) {
     return NextResponse.json({ error: "Accès administrateur refusé." }, { status: 403 });
+  }
+  if (text.includes("org role cannot generate")) {
+    return NextResponse.json(
+      { error: "Votre rôle dans l'organisation ne permet pas de générer du contenu." },
+      { status: 403 },
+    );
+  }
+  if (text.includes("establishment not in organization") || text.includes("establishment requires")) {
+    return NextResponse.json(
+      { error: "Établissement invalide pour cette organisation." },
+      { status: 400 },
+    );
   }
   if (text.includes("unknown tool")) {
     return NextResponse.json(
@@ -295,6 +314,32 @@ export async function POST(request: Request) {
           );
         }
       }
+
+      const adminClient = createSupabaseAdminClient();
+      let establishmentId: string | null = parseEstablishmentId(body);
+      let generationFields = cleaned.fields;
+      if (adminClient) {
+        const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
+        if (!loadedEst.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
+        }
+        const roleGate = assertCanGenerateWithOrgRole(loadedEst.role);
+        if (!roleGate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
+        }
+        if (account.organization?.role) {
+          const orgGate = assertCanGenerateWithOrgRole(account.organization.role);
+          if (!orgGate.ok) {
+            if (idemKey) await guard.failIdempotent(idemKey);
+            return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
+          }
+        }
+        establishmentId = loadedEst.establishment?.id ?? null;
+        generationFields = mergeEstablishmentIntoFields(cleaned.fields, loadedEst.establishment, tool);
+      }
+
       if (account.used >= account.limit) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
@@ -308,21 +353,25 @@ export async function POST(request: Request) {
       }
 
       // Admin test mode always calls OpenAI (never local demo placeholders).
-      const composed = await composeResult(admin ? false : account.mode === "demo", tool, cleaned.fields);
+      const composed = await composeResult(admin ? false : account.mode === "demo", tool, generationFields);
       if ("error" in composed) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: composed.error }, { status: composed.status });
       }
 
       const title = savedTitle(cleaned.fields, cleaned.definition.menu).slice(0, 400);
+      const rpcArgs: Record<string, unknown> = {
+        p_tool: tool,
+        p_title: title,
+        p_content: composed.result.slice(0, 20000),
+        p_demo: admin ? false : composed.demo,
+      };
+      if (!admin && establishmentId) {
+        rpcArgs.p_establishment_id = establishmentId;
+      }
       const { data, error } = await context.supabase.rpc(
         admin ? "record_admin_generation" : "record_generation",
-        {
-          p_tool: tool,
-          p_title: title,
-          p_content: composed.result.slice(0, 20000),
-          p_demo: admin ? false : composed.demo,
-        }
+        rpcArgs,
       );
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);

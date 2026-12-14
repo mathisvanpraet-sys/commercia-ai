@@ -41,6 +41,8 @@ export function TeamWorkspace() {
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "editor" | "viewer">("editor");
   const [acceptUrl, setAcceptUrl] = useState("");
+  const [acceptExpiresAt, setAcceptExpiresAt] = useState("");
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -101,6 +103,8 @@ export function TeamWorkspace() {
     setBusy(true);
     setError("");
     setAcceptUrl("");
+    setAcceptExpiresAt("");
+    setCopied(false);
     const response = await fetch("/api/org/invitations", {
       method: "POST",
       credentials: "same-origin",
@@ -114,9 +118,21 @@ export function TeamWorkspace() {
       return;
     }
     setAcceptUrl(data.invitation?.acceptUrl ?? "");
+    setAcceptExpiresAt(data.invitation?.expiresAt ?? "");
     setInfo(data.notice || "Invitation créée.");
     setEmail("");
     await load();
+  }
+
+  async function copyInviteLink() {
+    if (!acceptUrl) return;
+    try {
+      await navigator.clipboard.writeText(acceptUrl);
+      setCopied(true);
+      setInfo("Lien copié dans le presse-papiers.");
+    } catch {
+      setError("Impossible de copier automatiquement. Sélectionnez le lien manuellement.");
+    }
   }
 
   async function changeRole(userId: string, next: OrgRole) {
@@ -202,8 +218,18 @@ export function TeamWorkspace() {
         {info ? <p className="mt-4 text-sm text-turquoise">{info}</p> : null}
         {acceptUrl ? (
           <div className="mt-4 rounded-2xl border border-line bg-white/5 p-4 text-sm">
-            <p className="font-medium">Lien d&apos;invitation (à envoyer manuellement)</p>
-            <p className="mt-2 break-all text-xs text-muted">{acceptUrl}</p>
+            <p className="font-medium">Lien d&apos;invitation</p>
+            <p className="mt-1 text-xs text-muted">
+              Affiché une seule fois. Expire{" "}
+              {acceptExpiresAt
+                ? `le ${new Date(acceptExpiresAt).toLocaleDateString("fr-FR")}`
+                : `sous ${BUSINESS_ORG_LIMITS.invitationTtlDays} jours`}
+              .
+            </p>
+            <p className="mt-2 break-all rounded-xl bg-black/20 px-3 py-2 font-mono text-xs">{acceptUrl}</p>
+            <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => void copyInviteLink()}>
+              {copied ? "Copié" : "Copier le lien"}
+            </button>
           </div>
         ) : null}
         <p className="mt-4 text-sm">

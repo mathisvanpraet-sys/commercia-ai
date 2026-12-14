@@ -21,6 +21,14 @@ export type AccountQuotas = {
   videos: QuotaSlice;
 };
 
+export type AccountOrganization = {
+  id: string;
+  role: "owner" | "admin" | "editor" | "viewer";
+  billingUserId: string;
+  /** Quotas and plan are those of the billing owner (shared pool). */
+  sharedQuotas: true;
+};
+
 export type Account = {
   name: string;
   email: string;
@@ -35,6 +43,8 @@ export type Account = {
   isAdmin: boolean;
   billing?: AccountBilling;
   quotas?: AccountQuotas;
+  /** Present when the user belongs to a Business organization. */
+  organization?: AccountOrganization;
 };
 
 export type Creation = {

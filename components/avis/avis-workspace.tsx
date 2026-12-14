@@ -27,6 +27,7 @@ import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
 import { PlanGate } from "@/components/plan-gate";
 import { ToolIcon } from "@/components/tool-icon";
+import { readActiveEstablishment } from "@/lib/org/establishment-context";
 
 const inputClass = "field mt-2 text-sm";
 
@@ -209,11 +210,15 @@ export function AvisWorkspace() {
     setAssistProposal(null);
     setCopied(false);
     try {
+      const establishmentId = readActiveEstablishment()?.id ?? null;
       const response = await fetch("/api/avis", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fields: input }),
+        body: JSON.stringify({
+          fields: input,
+          ...(establishmentId ? { establishmentId } : {}),
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Analyse impossible.");

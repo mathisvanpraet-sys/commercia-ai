@@ -105,3 +105,32 @@ export function confirmationEmail(link: string) {
     { href: link, label: "Confirmer mon adresse" }
   );
 }
+
+export function organizationInviteEmail(input: {
+  organizationName: string;
+  roleLabel: string;
+  acceptUrl: string;
+  expiresAt: string;
+}) {
+  const expiresLabel = (() => {
+    try {
+      return new Date(input.expiresAt).toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+    } catch {
+      return "dans 7 jours";
+    }
+  })();
+  return layout(
+    "Invitation à rejoindre une équipe",
+    [
+      `Vous êtes invité(e) à rejoindre <strong style="font-weight:600">${escapeText(input.organizationName)}</strong> sur Commercia AI.`,
+      `Rôle proposé : ${escapeText(input.roleLabel)}.`,
+      `Ce lien expire le ${escapeText(expiresLabel)}. Après acceptation, vous partagerez les quotas IA du compte Business.`,
+      "Si vous n'attendiez pas cette invitation, ignorez ce message.",
+    ],
+    { href: input.acceptUrl, label: "Accepter l'invitation" },
+  );
+}

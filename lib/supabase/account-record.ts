@@ -1,12 +1,14 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import type { Account, AccountBilling, AccountQuotas } from "@/lib/account";
+import type { Account, AccountBilling, AccountOrganization, AccountQuotas } from "@/lib/account";
 import {
   billingPaymentIssue,
   effectivePlan,
 } from "@/lib/billing/entitlements";
 import { mediaLimitsForPlan, quotaSlice } from "@/lib/billing/plan-access";
 import { getPlan } from "@/lib/catalog";
+import type { OrgRole } from "@/lib/org/limits";
 import { ADMIN_TEST_LIMIT, isVerifiedAdmin } from "@/lib/server/admin";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 
 function currentPeriod() {
   return new Date().toISOString().slice(0, 7);
@@ -169,24 +171,108 @@ export async function loadSupabaseAccount(
     };
   }
 
-  const limit = getPlan(plan).generations;
-  const used = usageResult.data?.generation_count ?? 0;
-  const imageUsed = mediaMissing ? 0 : (mediaResult.data?.image_count ?? 0);
-  const videoUsed = mediaMissing ? 0 : (mediaResult.data?.video_count ?? 0);
+  let effective = {
+    plan,
+    billing,
+    used: usageResult.data?.generation_count ?? 0,
+    imageUsed: mediaMissing ? 0 : (mediaResult.data?.image_count ?? 0),
+    videoUsed: mediaMissing ? 0 : (mediaResult.data?.video_count ?? 0),
+    organization: undefined as AccountOrganization | undefined,
+  };
+
+  // Shared org quotas: collaborators inherit the billing owner's plan + usage pool.
+  const orgOverlay = await loadSharedOrgBilling(user.id, period);
+  if (orgOverlay) {
+    effective = {
+      plan: orgOverlay.plan,
+      billing: orgOverlay.billing,
+      used: orgOverlay.used,
+      imageUsed: orgOverlay.imageUsed,
+      videoUsed: orgOverlay.videoUsed,
+      organization: orgOverlay.organization,
+    };
+  }
+
+  const limit = getPlan(effective.plan).generations;
   return {
     account: {
       name: profile.name,
       email: user.email ?? "",
       shopName: profile.shop_name,
-      plan,
+      plan: effective.plan,
       mode: profile.mode,
-      used,
+      used: effective.used,
       limit,
-      remaining: Math.max(0, limit - used),
+      remaining: Math.max(0, limit - effective.used),
       emailVerified: Boolean(user.email_confirmed_at),
       isAdmin: false,
-      billing,
-      quotas: buildQuotas(plan, used, imageUsed, videoUsed),
+      billing: effective.billing,
+      quotas: buildQuotas(effective.plan, effective.used, effective.imageUsed, effective.videoUsed),
+      organization: effective.organization,
+    },
+  };
+}
+
+async function loadSharedOrgBilling(userId: string, period: string) {
+  const admin = createSupabaseAdminClient();
+  if (!admin) return null;
+
+  const { data: membership } = await admin
+    .from("organization_members")
+    .select("organization_id, role")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  if (!membership) return null;
+
+  const { data: org } = await admin
+    .from("organizations")
+    .select("id, billing_user_id")
+    .eq("id", membership.organization_id)
+    .maybeSingle();
+  if (!org?.billing_user_id) return null;
+
+  const billingUserId = org.billing_user_id as string;
+  const [{ data: subscription }, { data: usage }, { data: media }] = await Promise.all([
+    admin
+      .from("subscriptions")
+      .select("plan, stripe_status, stripe_grace_expires_at, stripe_customer_id")
+      .eq("user_id", billingUserId)
+      .maybeSingle(),
+    admin
+      .from("usage_months")
+      .select("generation_count")
+      .eq("user_id", billingUserId)
+      .eq("period", period)
+      .maybeSingle(),
+    admin
+      .from("usage_media_months")
+      .select("image_count, video_count")
+      .eq("user_id", billingUserId)
+      .eq("period", period)
+      .maybeSingle(),
+  ]);
+
+  if (!subscription || !isPlan(subscription.plan)) return null;
+
+  const billing = buildBilling(subscription);
+  const plan = effectivePlan({
+    plan: subscription.plan,
+    stripeStatus: billing.stripeStatus,
+    graceExpiresAt: billing.graceExpiresAt,
+  });
+
+  return {
+    plan,
+    billing,
+    used: usage?.generation_count ?? 0,
+    imageUsed: media?.image_count ?? 0,
+    videoUsed: media?.video_count ?? 0,
+    organization: {
+      id: org.id as string,
+      role: membership.role as OrgRole,
+      billingUserId,
+      sharedQuotas: true as const,
     },
   };
 }

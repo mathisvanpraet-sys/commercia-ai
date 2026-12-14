@@ -1,8 +1,15 @@
 import type { OrgRole } from "@/lib/org/limits";
 import { createInvitation } from "@/lib/server/org";
+import { mailConfig, organizationInviteEmail, sendMail } from "@/lib/server/mail";
 import { withBusinessOrg } from "@/lib/server/org-route";
 import { appOrigin } from "@/lib/site";
 import { NextResponse } from "next/server";
+
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Administrateur",
+  editor: "Éditeur",
+  viewer: "Lecteur",
+};
 
 export async function GET() {
   const ctx = await withBusinessOrg("members.read");
@@ -76,6 +83,21 @@ export async function POST(request: Request) {
   const origin = appOrigin(request);
   const acceptUrl = `${origin}/parametres/equipe?invite=${encodeURIComponent(created.invitation.acceptToken!)}`;
 
+  let emailSent = false;
+  if (mailConfig()) {
+    const mailed = await sendMail({
+      to: created.invitation.email,
+      subject: `Invitation Commercia AI — ${ctx.membership.orgName}`,
+      html: organizationInviteEmail({
+        organizationName: ctx.membership.orgName,
+        roleLabel: ROLE_LABEL[created.invitation.role] ?? created.invitation.role,
+        acceptUrl,
+        expiresAt: created.invitation.expiresAt,
+      }),
+    });
+    emailSent = mailed.ok;
+  }
+
   // Token only returned once to the inviter UI — never logged.
   return NextResponse.json({
     invitation: {
@@ -84,9 +106,11 @@ export async function POST(request: Request) {
       role: created.invitation.role,
       expiresAt: created.invitation.expiresAt,
       acceptUrl,
+      emailSent,
     },
-    notice:
-      "Copiez le lien d'invitation et envoyez-le au collaborateur. Le jeton n'est affiché qu'une seule fois.",
+    notice: emailSent
+      ? "Invitation envoyée par e-mail. Conservez aussi le lien ci-dessous (affiché une seule fois)."
+      : "Copiez le lien d'invitation et envoyez-le au collaborateur. Le jeton n'est affiché qu'une seule fois.",
   });
 }
 

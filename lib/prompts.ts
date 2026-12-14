@@ -130,5 +130,12 @@ Règles : concret, réaliste pour un commerçant seul, sans jargon inutile, sans
 export function buildPrompt(tool: string, fields: Record<string, string>) {
   const builder = prompts[tool];
   if (!builder) return null;
-  return builder(fields);
+  const base = builder(fields);
+  const context = fields.__establishment_context?.trim();
+  if (!context) return base;
+  return `${base}
+
+Contexte établissement (vérifié côté serveur — respectez-le, n'inventez rien d'absent) :
+${context}
+Si l'utilisateur a fourni des champs différents pour le commerce ou le ton, privilégiez les champs du formulaire.`;
 }

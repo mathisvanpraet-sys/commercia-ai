@@ -6,6 +6,12 @@ import { buildImageAdPrompt } from "@/lib/media/image-prompt";
 import { generateOpenAIImage, isImageProviderConfigured } from "@/lib/media/openai-image";
 import { signCreationImageUrl, uploadCreationImage } from "@/lib/media/image-storage";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  assertCanGenerateWithOrgRole,
+  loadEstablishmentForUser,
+  mergeEstablishmentIntoFields,
+  parseEstablishmentId,
+} from "@/lib/server/establishment-context";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
@@ -14,6 +20,7 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -87,6 +94,18 @@ function recordImageErrorResponse(
   }
   if (text.includes("plan does not include")) {
     return NextResponse.json({ error: toolGateMessage("plan", options.minPlan) }, { status: 403 });
+  }
+  if (text.includes("org role cannot generate")) {
+    return NextResponse.json(
+      { error: "Votre rôle dans l'organisation ne permet pas de générer des images." },
+      { status: 403 },
+    );
+  }
+  if (text.includes("establishment not in organization") || text.includes("establishment requires")) {
+    return NextResponse.json(
+      { error: "Établissement invalide pour cette organisation." },
+      { status: 400 },
+    );
   }
   if (text.includes("unknown tool")) {
     return NextResponse.json(
@@ -211,6 +230,26 @@ export async function POST(request: Request) {
         }
       }
 
+      const adminClient = createSupabaseAdminClient();
+      let establishmentId: string | null = parseEstablishmentId(body);
+      let imageFields = cleaned.fields;
+      if (adminClient) {
+        const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
+        if (!loadedEst.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
+        }
+        const roleGate = assertCanGenerateWithOrgRole(
+          loadedEst.role ?? account.organization?.role ?? null,
+        );
+        if (!roleGate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
+        }
+        establishmentId = loadedEst.establishment?.id ?? null;
+        imageFields = mergeEstablishmentIntoFields(cleaned.fields, loadedEst.establishment, tool);
+      }
+
       const imageLimit = account.quotas?.images.limit ?? IMAGE_QUOTAS[account.plan];
       const imageUsed = account.quotas?.images.used ?? 0;
       // Image quota is plan-based for everyone (no separate admin image bucket yet).
@@ -222,7 +261,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const prompt = buildImageAdPrompt(cleaned.fields);
+      const prompt = buildImageAdPrompt(imageFields);
       const generated = await generateOpenAIImage({ prompt, size: format.size });
       if (!generated.ok) {
         if (idemKey) await guard.failIdempotent(idemKey);
@@ -253,12 +292,14 @@ export async function POST(request: Request) {
         style: cleaned.fields.style,
       });
 
-      const { data, error } = await context.supabase.rpc("record_image_creation", {
+      const rpcArgs: Record<string, unknown> = {
         p_tool: tool,
         p_title: title,
         p_content: content,
         p_demo: false,
-      });
+      };
+      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      const { data, error } = await context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return recordImageErrorResponse(error, {

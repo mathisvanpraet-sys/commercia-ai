@@ -1,10 +1,30 @@
 -- Commercia AI — organizations / multi-users / establishments / org marketing (V1).
--- Preview only. Does NOT delete existing client data.
+-- Preview target ONLY: livffvwtlwlyrfqetbwz.supabase.co
+-- NEVER run on Production (syptbvgoahwbhxqotmdr).
+-- Does NOT delete existing client data.
 -- Safe to re-run (IF NOT EXISTS / OR REPLACE patterns).
+--
+-- AUDIT (Wave 7):
+--   CREATE: organizations, organization_members, organization_invitations,
+--           establishments, org_campaigns, org_campaign_contents (+ indexes).
+--   ALTER: creations + nullable organization_id / establishment_id (no DROP COLUMN).
+--   UPDATE/DELETE/DROP: none on user data. Policies recreated via DROP POLICY IF EXISTS.
+--   RLS: FORCE enabled; authenticated SELECT only via is_org_member; writes via service role.
+--   SECURITY DEFINER: is_org_member, org_member_role (search_path=public; grant authenticated).
+--   Legacy: nullable FKs preserve personal history; soft-attach happens in ensureBusinessOrganization.
+--
+-- Rollback (Preview only, manual — destructive):
+--   1) drop policy creations_select; restore prior creations_select from schema.sql
+--   2) alter creations drop column if exists establishment_id, organization_id;
+--   3) drop tables org_campaign_contents, org_campaigns, establishments,
+--      organization_invitations, organization_members, organizations cascade;
+--   4) drop functions is_org_member, org_member_role;
+--
+-- Shared quota debit: apply add-org-shared-quotas-v1.sql AFTER this file.
 --
 -- Migration strategy for legacy creations:
 --   Adds nullable organization_id + establishment_id on public.creations.
---   Bootstrap RPC attaches owner's existing creations to the primary establishment
+--   Bootstrap attaches owner's existing creations to the primary establishment
 --   when a Business org is first ensured — no row deletion.
 --
 -- Quotas: billing remains on organizations.billing_user_id (owner). Shared pool.

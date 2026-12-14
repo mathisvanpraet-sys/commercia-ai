@@ -28,6 +28,12 @@ export async function PATCH(request: Request) {
   if (!["admin", "editor", "viewer"].includes(role)) {
     return NextResponse.json({ error: "Rôle invalide." }, { status: 400 });
   }
+  if (userId === ctx.authUser.id) {
+    return NextResponse.json(
+      { error: "Vous ne pouvez pas modifier votre propre rôle." },
+      { status: 403 },
+    );
+  }
   if (userId === ctx.membership.billingUserId) {
     return NextResponse.json({ error: "Le rôle du propriétaire ne peut pas être modifié." }, { status: 403 });
   }

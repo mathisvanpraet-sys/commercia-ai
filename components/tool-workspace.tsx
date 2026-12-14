@@ -22,6 +22,7 @@ import { CalendarWorkspace } from "@/components/calendar/calendar-workspace";
 import { PlanGate } from "@/components/plan-gate";
 import { PlvWorkspace } from "@/components/plv/plv-workspace";
 import { ToolIcon } from "@/components/tool-icon";
+import { readActiveEstablishment } from "@/lib/org/establishment-context";
 
 const inputClass = "field mt-2 text-sm";
 
@@ -226,11 +227,16 @@ function Workspace({ tool }: { tool: Tool }) {
 
     try {
       const endpoint = isImageTool ? "/api/media/image" : "/api/generate";
+      const activeEstablishmentId = readActiveEstablishment()?.id ?? null;
       const response = await fetch(endpoint, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: tool.slug, fields: values }),
+        body: JSON.stringify({
+          tool: tool.slug,
+          fields: values,
+          ...(activeEstablishmentId ? { establishmentId: activeEstablishmentId } : {}),
+        }),
       });
       const data = await response.json();
       if (!response.ok) {

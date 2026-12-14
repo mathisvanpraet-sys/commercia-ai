@@ -1,3 +1,4 @@
+import { mapEstablishment } from "@/lib/server/org";
 import { withBusinessOrg } from "@/lib/server/org-route";
 import { NextResponse } from "next/server";
 
@@ -37,7 +38,7 @@ export async function PATCH(request: Request, { params }: Params) {
   if (error || !data) {
     return NextResponse.json({ error: "Mise à jour impossible." }, { status: 400 });
   }
-  return NextResponse.json({ ok: true, establishment: data });
+  return NextResponse.json({ ok: true, establishment: mapEstablishment(data) });
 }
 
 export async function DELETE(_request: Request, { params }: Params) {
