@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
@@ -100,6 +101,7 @@ function syncLayoutFromFields(fields: PlvFields, previous?: PlvLayout): PlvLayou
 }
 
 export function PlvWorkspace() {
+  const searchParams = useSearchParams();
   const [step, setStep] = useState<Step>(1);
   const [fields, setFields] = useState<PlvFields>(() => emptyFields());
   const [layout, setLayout] = useState<PlvLayout>(() => buildDefaultPlvLayout(emptyFields()));
@@ -131,6 +133,32 @@ export function PlvWorkspace() {
     notes: string;
   } | null>(null);
   const [proposeSuggestion, setProposeSuggestion] = useState<Record<string, string> | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("prefill") !== "1") return;
+    const patch: Partial<PlvFields> = {};
+    for (const key of [
+      "productName",
+      "description",
+      "adCopy",
+      "storeName",
+      "support",
+      "format",
+      "style",
+      "priceOriginal",
+      "pricePromo",
+    ] as const) {
+      const value = searchParams.get(key);
+      if (value) (patch as Record<string, string>)[key] = value.slice(0, 400);
+    }
+    if (Object.keys(patch).length === 0) return;
+    setFields((current) => {
+      const next = { ...current, ...patch } as PlvFields;
+      setLayout(buildDefaultPlvLayout(next));
+      return next;
+    });
+    setStep(2);
+  }, [searchParams]);
 
   const format = resolvePlvFormat(fields.format) ?? resolvePlvFormat("A3 portrait")!;
   const exportDpi = estimateExportDpi(format);

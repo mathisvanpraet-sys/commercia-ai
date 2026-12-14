@@ -227,6 +227,12 @@ export async function POST(request: Request) {
     }
 
     const toolKind = getToolAccess(tool)?.kind;
+    if (tool === "calendrier") {
+      return NextResponse.json(
+        { error: "Utilisez /api/calendrier pour le calendrier marketing 30 jours." },
+        { status: 400 },
+      );
+    }
     if (toolKind === "image") {
       return NextResponse.json(
         { error: "Utilisez /api/media/image pour les visuels. Aucun quota texte n'a été consommé." },

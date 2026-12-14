@@ -284,12 +284,12 @@ export const tools: Tool[] = [
   },
   {
     slug: "calendrier",
-    title: "Calendrier de publications",
-    menu: "Calendrier",
-    summary: "Sept jours de contenu, déjà structurés.",
+    title: "Calendrier marketing IA",
+    menu: "Calendrier marketing IA",
+    summary: "Planning éditorial intelligent sur 30 jours.",
     description:
-      "Indiquez votre activité et l'objectif de la semaine. Commercia propose un post par jour, avec thème et canal suggéré.",
-    minPlan: "pro",
+      "Renseignez votre activité et générez un calendrier marketing de 30 jours : publications, campagnes, statuts, exports et liens vers Instagram, visuels et PLV.",
+    minPlan: getToolAccess("calendrier")?.minPlan ?? "pro",
     fields: [
       {
         name: "commerce",
@@ -303,7 +303,7 @@ export const tools: Tool[] = [
       },
       {
         name: "objectif",
-        label: "Objectif de la semaine",
+        label: "Objectif",
         placeholder: "Faire venir en boutique",
         type: "select",
         options: [

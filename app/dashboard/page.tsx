@@ -31,7 +31,7 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
     tips.push("Lancez une publication Instagram pour alimenter votre fil.");
   }
   if (planAllows(account.plan, "pro") && isToolOperational("calendrier") && !usedTools.has("calendrier")) {
-    tips.push("Planifiez votre semaine avec le calendrier éditorial Pro.");
+    tips.push("Planifiez 30 jours avec le calendrier marketing IA (Pro).");
   }
   if (account.mode === "demo" && !account.isAdmin) {
     tips.push("Vous êtes en mode démo : passez en mode réel dans Paramètres pour OpenAI.");

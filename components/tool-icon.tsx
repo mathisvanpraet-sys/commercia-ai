@@ -4,7 +4,7 @@ const icons: Record<string, string> = {
   descriptions: "PR",
   promotions: "OF",
   tiktok: "TT",
-  calendrier: "7J",
+  calendrier: "30",
   publications: "SO",
   assistant: "AM",
   visuels: "VI",

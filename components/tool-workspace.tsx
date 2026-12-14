@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
 import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
 import { parseImageContent } from "@/lib/media/image-content";
 import { AppShell } from "@/components/app-shell";
+import { CalendarWorkspace } from "@/components/calendar/calendar-workspace";
 import { PlanGate } from "@/components/plan-gate";
 import { PlvWorkspace } from "@/components/plv/plv-workspace";
 import { ToolIcon } from "@/components/tool-icon";
@@ -59,7 +61,13 @@ export function ToolScreen({ slug }: { slug: string }) {
 
   return (
     <AppShell>
-      {tool.slug === "plv" ? <PlvWorkspace /> : <Workspace tool={tool} />}
+      {tool.slug === "plv" ? (
+        <PlvWorkspace />
+      ) : tool.slug === "calendrier" ? (
+        <CalendarWorkspace />
+      ) : (
+        <Workspace tool={tool} />
+      )}
     </AppShell>
   );
 }
@@ -67,6 +75,7 @@ export function ToolScreen({ slug }: { slug: string }) {
 function Workspace({ tool }: { tool: Tool }) {
   const access = getToolAccess(tool.slug);
   const isImageTool = access?.kind === "image";
+  const searchParams = useSearchParams();
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(tool));
   const [result, setResult] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -78,6 +87,20 @@ function Workspace({ tool }: { tool: Tool }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [history, setHistory] = useState<Creation[]>([]);
   const days = useMemo(() => (tool.slug === "calendrier" ? parseCalendar(result) : []), [result, tool.slug]);
+
+  useEffect(() => {
+    if (searchParams.get("prefill") !== "1") return;
+    setValues((current) => {
+      const next = { ...current };
+      for (const field of tool.fields) {
+        const fromQuery = searchParams.get(field.name);
+        if (typeof fromQuery === "string" && fromQuery.trim()) {
+          next[field.name] = fromQuery.slice(0, field.type === "textarea" ? 1200 : 400);
+        }
+      }
+      return next;
+    });
+  }, [searchParams, tool.fields]);
 
   useEffect(() => {
     let active = true;

@@ -1,0 +1,122 @@
+import { assertToolCallable } from "@/lib/billing/plan-access";
+import { buildCalendarAssistPrompt } from "@/lib/calendar/prompt";
+import { accountContext } from "@/lib/server/account-source";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
+import { NextResponse } from "next/server";
+
+const hits = new Map<string, number[]>();
+
+function tooFast(userId: string) {
+  const now = Date.now();
+  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
+  hits.set(userId, recent);
+  return recent.length >= 12;
+}
+
+function note(userId: string) {
+  const recent = (hits.get(userId) ?? []).filter((time) => Date.now() - time < 60_000);
+  recent.push(Date.now());
+  hits.set(userId, recent);
+}
+
+async function callChat(prompt: string) {
+  const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
+  if (apiKey.length < 20) {
+    return { ok: false as const, error: "Aucune clé OpenAI configurée.", status: 503 };
+  }
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "gpt-4.1-mini",
+      temperature: 0.5,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Assistant marketing pour commerces français. N'invente pas de prix, dates promo ou faits produit. Réponds en JSON.",
+        },
+        { role: "user", content: prompt },
+      ],
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    return { ok: false as const, error: "Assistance indisponible.", status: 502 };
+  }
+  const content = data.choices?.[0]?.message?.content ?? "";
+  if (!content.trim()) {
+    return { ok: false as const, error: "Réponse vide.", status: 502 };
+  }
+  return { ok: true as const, content };
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const action = typeof body?.action === "string" ? body.action : "";
+  if (!["improve", "ideas", "hashtags", "audit"].includes(action)) {
+    return NextResponse.json({ error: "Action invalide." }, { status: 400 });
+  }
+
+  const context = await accountContext();
+  if (context.kind === "none") {
+    return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  }
+
+  let userId = "";
+  let plan: "free" | "premium" | "pro" | "business" = "free";
+  let isAdmin = false;
+  if (context.kind === "supabase") {
+    const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+    if ("error" in loaded) {
+      return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+    }
+    userId = context.authUser.id;
+    plan = loaded.account.plan;
+    isAdmin = loaded.account.isAdmin === true;
+  } else {
+    userId = context.localUser.id;
+    plan = context.localUser.plan;
+  }
+
+  if (!isAdmin) {
+    const gate = assertToolCallable(plan, "calendrier");
+    if (!gate.ok) {
+      return NextResponse.json(
+        { error: "Assistant calendrier réservé aux offres Pro et Business." },
+        { status: 403 },
+      );
+    }
+  }
+  if (tooFast(userId)) {
+    return NextResponse.json({ error: "Limite d'assistance (12/min)." }, { status: 429 });
+  }
+
+  const prompt = buildCalendarAssistPrompt({
+    action: action as "improve" | "ideas" | "hashtags" | "audit",
+    sector: typeof body?.sector === "string" ? body.sector : "Commerce",
+    text: typeof body?.text === "string" ? body.text : "",
+    postsSummary: typeof body?.postsSummary === "string" ? body.postsSummary : "",
+  });
+  const result = await callChat(prompt);
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+
+  let parsed: unknown = null;
+  try {
+    const match = result.content.match(/\{[\s\S]*\}/);
+    parsed = match ? JSON.parse(match[0]) : null;
+  } catch {
+    parsed = null;
+  }
+  if (!parsed) {
+    return NextResponse.json({ error: "Réponse IA illisible." }, { status: 502 });
+  }
+
+  note(userId);
+  return NextResponse.json({ action, result: parsed, debitedImage: false, debitedText: false });
+}
