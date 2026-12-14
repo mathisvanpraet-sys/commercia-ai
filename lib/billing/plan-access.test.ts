@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { effectivePlan } from "./entitlements.ts";
+import {
+  IMAGE_QUOTAS,
+  TEXT_QUOTAS,
+  TOOL_ACCESS,
+  VIDEO_QUOTAS,
+  assertToolCallable,
+  planAllows,
+} from "./plan-access.ts";
+
+const now = new Date("2026-12-14T16:00:00.000Z");
+const graceFuture = "2026-12-21T15:42:02.000Z";
+const gracePast = "2026-12-13T15:42:02.000Z";
+
+test("Free — Instagram OK, promotions/visuels/calendrier/vidéos/shopify refusés", () => {
+  assert.equal(assertToolCallable("free", "instagram").ok, true);
+  assert.equal(assertToolCallable("free", "promotions").ok, false);
+  const visuelsFree = assertToolCallable("free", "visuels");
+  assert.equal(visuelsFree.ok, false);
+  if (!visuelsFree.ok) assert.equal(visuelsFree.reason, "plan");
+  assert.equal(assertToolCallable("free", "calendrier").ok, false);
+  assert.equal(assertToolCallable("free", "videos").ok, false);
+  assert.equal(assertToolCallable("free", "shopify").ok, false);
+  assert.equal(TEXT_QUOTAS.free, 5);
+  assert.equal(IMAGE_QUOTAS.free, 0);
+  assert.equal(VIDEO_QUOTAS.free, 0);
+});
+
+test("Premium — promotions OK ; visuels/avis gated ops ; calendrier/vidéos/shopify refusés ; images 20", () => {
+  assert.equal(assertToolCallable("premium", "promotions").ok, true);
+  assert.equal(assertToolCallable("premium", "tiktok").ok, true);
+  const visuels = assertToolCallable("premium", "visuels");
+  assert.equal(visuels.ok, false);
+  if (!visuels.ok) assert.equal(visuels.reason, "not_operational");
+  const avis = assertToolCallable("premium", "avis");
+  assert.equal(avis.ok, false);
+  if (!avis.ok) assert.equal(avis.reason, "not_operational");
+  assert.equal(planAllows("premium", TOOL_ACCESS.visuels.minPlan), true);
+  assert.equal(assertToolCallable("premium", "calendrier").ok, false);
+  assert.equal(assertToolCallable("premium", "videos").ok, false);
+  assert.equal(assertToolCallable("premium", "shopify").ok, false);
+  assert.equal(IMAGE_QUOTAS.premium, 20);
+  assert.equal(VIDEO_QUOTAS.premium, 0);
+});
+
+test("Pro — calendrier OK ; vidéos gated ops ; shopify refusé ; vidéo quota 5", () => {
+  assert.equal(assertToolCallable("pro", "calendrier").ok, true);
+  assert.equal(assertToolCallable("pro", "assistant").ok, true);
+  const videos = assertToolCallable("pro", "videos");
+  assert.equal(videos.ok, false);
+  if (!videos.ok) assert.equal(videos.reason, "not_operational");
+  assert.equal(planAllows("pro", TOOL_ACCESS.videos.minPlan), true);
+  assert.equal(assertToolCallable("pro", "shopify").ok, false);
+  assert.equal(VIDEO_QUOTAS.pro, 5);
+  assert.equal(IMAGE_QUOTAS.pro, 50);
+});
+
+test("Business — shopify gated ops + quotas max", () => {
+  const shopify = assertToolCallable("business", "shopify");
+  assert.equal(shopify.ok, false);
+  if (!shopify.ok) assert.equal(shopify.reason, "not_operational");
+  assert.equal(planAllows("business", TOOL_ACCESS.shopify.minPlan), true);
+  assert.equal(TEXT_QUOTAS.business, 1000);
+  assert.equal(IMAGE_QUOTAS.business, 150);
+  assert.equal(VIDEO_QUOTAS.business, 20);
+});
+
+test("Grâce active — droits du plan payant", () => {
+  const plan = effectivePlan(
+    { plan: "premium", stripeStatus: "past_due", graceExpiresAt: graceFuture },
+    now,
+  );
+  assert.equal(plan, "premium");
+  assert.equal(assertToolCallable(plan, "promotions").ok, true);
+});
+
+test("Grâce expirée — free", () => {
+  const plan = effectivePlan(
+    { plan: "premium", stripeStatus: "past_due", graceExpiresAt: gracePast },
+    now,
+  );
+  assert.equal(plan, "free");
+  assert.equal(assertToolCallable(plan, "promotions").ok, false);
+});
+
+test("operational false → assertToolCallable refuse même avec le bon plan", () => {
+  for (const slug of ["visuels", "plv", "avis", "videos", "shopify"] as const) {
+    const access = TOOL_ACCESS[slug];
+    assert.equal(access.operational, false);
+    const result = assertToolCallable(access.minPlan, slug);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.reason, "not_operational");
+  }
+});

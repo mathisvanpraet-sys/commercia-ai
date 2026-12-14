@@ -1,5 +1,26 @@
 import type { PlanId } from "@/lib/catalog";
 
+/** Stripe billing signals for grace / payment-issue UI (server-computed). */
+export type AccountBilling = {
+  stripeStatus: string | null;
+  graceExpiresAt: string | null;
+  /** True only while past_due/unpaid and grace is still in the future. */
+  paymentIssue: boolean;
+  hasCustomer: boolean;
+};
+
+export type QuotaSlice = {
+  used: number;
+  limit: number;
+  remaining: number;
+};
+
+export type AccountQuotas = {
+  text: QuotaSlice;
+  images: QuotaSlice;
+  videos: QuotaSlice;
+};
+
 export type Account = {
   name: string;
   email: string;
@@ -12,6 +33,8 @@ export type Account = {
   emailVerified: boolean;
   /** Server-computed only. Never trust a client-supplied flag. */
   isAdmin: boolean;
+  billing?: AccountBilling;
+  quotas?: AccountQuotas;
 };
 
 export type Creation = {
@@ -71,4 +94,14 @@ export async function fetchCreations(tool?: string) {
 
 export async function removeCreation(id: string) {
   await send(`/api/creations/${id}`, { method: "DELETE" });
+}
+
+/** Opens Stripe Customer Portal to update payment method (régularisation). */
+export async function openBillingPortal() {
+  const data = await send("/api/billing/portal", { method: "POST" });
+  const url = typeof data.url === "string" ? data.url : "";
+  if (!url.startsWith("https://")) {
+    throw new Error("Le portail de paiement n'a pas pu être ouvert.");
+  }
+  return url;
 }

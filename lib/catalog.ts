@@ -1,4 +1,13 @@
-export type PlanId = "free" | "premium" | "pro" | "business";
+import {
+  IMAGE_QUOTAS,
+  TEXT_QUOTAS,
+  VIDEO_QUOTAS,
+  getToolAccess,
+  planAllows as accessPlanAllows,
+  type PlanId,
+} from "./billing/plan-access.ts";
+
+export type { PlanId };
 
 export type Field = {
   name: string;
@@ -31,8 +40,6 @@ export type Plan = {
   highlighted?: boolean;
 };
 
-const rank: Record<PlanId, number> = { free: 0, premium: 1, pro: 2, business: 3 };
-
 export const plans: Plan[] = [
   {
     id: "free",
@@ -40,9 +47,9 @@ export const plans: Plan[] = [
     price: "0 €",
     period: "/ mois",
     description: "Pour essayer Commercia AI sur vos premières publications.",
-    generations: 5,
+    generations: TEXT_QUOTAS.free,
     features: [
-      "5 générations par mois",
+      `${TEXT_QUOTAS.free} générations texte par mois`,
       "Publications Instagram et Facebook",
       "Descriptions de produits",
       "Historique de vos créations",
@@ -54,12 +61,13 @@ export const plans: Plan[] = [
     price: "59,90 €",
     period: "/ mois",
     description: "Pour publier régulièrement et préparer vos offres.",
-    generations: 80,
+    generations: TEXT_QUOTAS.premium,
     highlighted: true,
     features: [
-      "80 générations par mois",
-      "Promotions commerciales",
-      "Idées de vidéos TikTok",
+      `${TEXT_QUOTAS.premium} générations texte par mois`,
+      `${IMAGE_QUOTAS.premium} générations image par mois`,
+      "Promotions commerciales et idées TikTok",
+      "Visuels publicitaires, affiches / PLV et réponses aux avis (dès activation)",
       "Tous les outils Free",
     ],
   },
@@ -69,13 +77,13 @@ export const plans: Plan[] = [
     price: "149,90 €",
     period: "/ mois",
     description: "Pour piloter le contenu de votre commerce sur toute la semaine.",
-    generations: 300,
+    generations: TEXT_QUOTAS.pro,
     features: [
-      "300 générations par mois",
-      "Calendrier de publications",
-      "Assistant marketing",
-      "Accès à tous les outils",
-      "Limites adaptées à un usage intensif",
+      `${TEXT_QUOTAS.pro} générations texte par mois`,
+      `${IMAGE_QUOTAS.pro} images · ${VIDEO_QUOTAS.pro} vidéos par mois`,
+      "Calendrier marketing et Assistant",
+      "Générateur vidéo (dès activation du fournisseur)",
+      "Tous les outils Premium",
     ],
   },
   {
@@ -84,12 +92,13 @@ export const plans: Plan[] = [
     price: "299,90 €",
     period: "/ mois",
     description:
-      "Pour un volume élevé chaque mois. Les outils sont les mêmes que Pro ; le multi-établissements n'est pas encore ouvert.",
-    generations: 1000,
+      "Pour un volume élevé chaque mois, avec préparation Shopify et multi-établissements.",
+    generations: TEXT_QUOTAS.business,
     features: [
-      "1 000 générations par mois",
-      "Tous les outils déjà disponibles (comme Pro)",
-      "Instagram, Facebook, descriptions, promotions, TikTok, calendrier et Assistant",
+      `${TEXT_QUOTAS.business} générations texte par mois`,
+      `${IMAGE_QUOTAS.business} images · ${VIDEO_QUOTAS.business} vidéos par mois`,
+      "Connexion Shopify (dès activation)",
+      "Tous les outils Pro",
     ],
     upcoming: [
       "Gestion de plusieurs établissements",
@@ -351,6 +360,111 @@ export const tools: Tool[] = [
       },
     ],
   },
+  {
+    slug: "visuels",
+    title: "Créateur de visuels publicitaires",
+    menu: "Visuels IA",
+    summary: "Visuels publicitaires pour Instagram, Facebook et stories.",
+    description:
+      "Décrivez votre produit et le format souhaité. La génération d'images sera activée dès que le fournisseur IA image est configuré.",
+    minPlan: getToolAccess("visuels")?.minPlan ?? "premium",
+    fields: [
+      { name: "produit", label: "Nom du produit", placeholder: "Sac cabas camel" },
+      {
+        name: "description",
+        label: "Description",
+        placeholder: "Cuir végétal, fabriqué en France",
+        type: "textarea",
+      },
+      { name: "prix", label: "Prix", placeholder: "89 €" },
+      {
+        name: "format",
+        label: "Format",
+        placeholder: "Instagram carré",
+        type: "select",
+        options: ["Instagram carré", "Story 9:16", "Facebook", "Promotion"],
+      },
+    ],
+  },
+  {
+    slug: "plv",
+    title: "Affiches et PLV",
+    menu: "Affiches / PLV",
+    summary: "Affiches, étiquettes et supports de mise en avant.",
+    description:
+      "Préparez vos supports magasin. L'export impression sera disponible avec le moteur image.",
+    minPlan: getToolAccess("plv")?.minPlan ?? "premium",
+    fields: [
+      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
+      { name: "offre", label: "Offre ou message", placeholder: "-20 % sur la collection hiver" },
+      {
+        name: "format",
+        label: "Format impression",
+        placeholder: "A3",
+        type: "select",
+        options: ["A4", "A3", "A2", "Étiquette prix"],
+      },
+    ],
+  },
+  {
+    slug: "avis",
+    title: "Réponses aux avis clients",
+    menu: "Avis clients",
+    summary: "Plusieurs réponses adaptées au ton de votre commerce.",
+    description:
+      "Collez un avis client et choisissez un ton. La génération texte sera branchée dans une prochaine livraison.",
+    minPlan: getToolAccess("avis")?.minPlan ?? "premium",
+    fields: [
+      {
+        name: "avis",
+        label: "Avis client",
+        placeholder: "Très bon accueil, mais délai un peu long…",
+        type: "textarea",
+      },
+      {
+        name: "ton",
+        label: "Ton",
+        placeholder: "Professionnel",
+        type: "select",
+        options: ["Professionnel", "Chaleureux", "Commercial"],
+      },
+    ],
+  },
+  {
+    slug: "videos",
+    title: "Vidéos publicitaires IA",
+    menu: "Vidéos IA",
+    summary: "Scripts et rendus vidéo pour les réseaux sociaux.",
+    description:
+      "La génération vidéo nécessite un fournisseur externe. Aucun rendu factice n'est proposé tant qu'il n'est pas configuré.",
+    minPlan: getToolAccess("videos")?.minPlan ?? "pro",
+    fields: [
+      { name: "produit", label: "Produit ou offre", placeholder: "Lancement collection printemps" },
+      {
+        name: "format",
+        label: "Format",
+        placeholder: "Vertical 9:16",
+        type: "select",
+        options: ["Vertical 9:16", "Carré 1:1", "Horizontal 16:9"],
+      },
+    ],
+  },
+  {
+    slug: "shopify",
+    title: "Connexion Shopify",
+    menu: "Shopify",
+    summary: "Importez vos produits pour générer des contenus.",
+    description:
+      "L'OAuth Shopify sera activé lorsque les identifiants d'application seront configurés. Aucun jeton n'est stocké dans le navigateur.",
+    minPlan: getToolAccess("shopify")?.minPlan ?? "business",
+    fields: [
+      {
+        name: "boutique",
+        label: "Nom de la boutique",
+        placeholder: "ma-boutique.myshopify.com",
+      },
+    ],
+  },
 ];
 
 export function getTool(slug: string) {
@@ -366,7 +480,7 @@ export function getPlan(id: PlanId) {
 }
 
 export function planAllows(plan: PlanId, required: PlanId) {
-  return rank[plan] >= rank[required];
+  return accessPlanAllows(plan, required);
 }
 
 export function planName(id: PlanId) {

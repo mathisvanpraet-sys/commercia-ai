@@ -1,4 +1,5 @@
-import { getPlan, getTool, planAllows, planName } from "@/lib/catalog";
+import { assertToolCallable } from "@/lib/billing/plan-access";
+import { getPlan, getTool, planName } from "@/lib/catalog";
 import { demoResult } from "@/lib/demo";
 import { buildPrompt } from "@/lib/prompts";
 import { accountContext } from "@/lib/server/account-source";
@@ -156,6 +157,16 @@ function planMessage(required: "free" | "premium" | "pro" | "business") {
   return "Cet outil n'est pas inclus dans votre offre.";
 }
 
+function toolGateMessage(reason: "unknown" | "plan" | "not_operational", minPlan?: "free" | "premium" | "pro" | "business") {
+  if (reason === "not_operational") {
+    return "Cet outil n'est pas encore opérationnel. Aucune génération ni quota n'a été consommé.";
+  }
+  if (reason === "unknown") {
+    return "Outil inconnu.";
+  }
+  return planMessage(minPlan ?? "premium");
+}
+
 async function composeResult(demo: boolean, tool: string, fields: Record<string, string>) {
   if (demo) {
     return {
@@ -239,8 +250,14 @@ export async function POST(request: Request) {
       const account = loaded.account;
       const admin = account.isAdmin === true;
 
-      if (!admin && !planAllows(account.plan, cleaned.definition.minPlan)) {
-        return NextResponse.json({ error: planMessage(cleaned.definition.minPlan) }, { status: 403 });
+      if (!admin) {
+        const gate = assertToolCallable(account.plan, tool);
+        if (!gate.ok) {
+          return NextResponse.json(
+            { error: toolGateMessage(gate.reason, gate.access?.minPlan ?? cleaned.definition.minPlan) },
+            { status: gate.reason === "not_operational" ? 503 : 403 },
+          );
+        }
       }
       if (account.used >= account.limit) {
         return NextResponse.json(
@@ -298,8 +315,12 @@ export async function POST(request: Request) {
     }
 
     const user = context.localUser;
-    if (!planAllows(user.plan, cleaned.definition.minPlan)) {
-      return NextResponse.json({ error: planMessage(cleaned.definition.minPlan) }, { status: 403 });
+    const gate = assertToolCallable(user.plan, tool);
+    if (!gate.ok) {
+      return NextResponse.json(
+        { error: toolGateMessage(gate.reason, gate.access?.minPlan ?? cleaned.definition.minPlan) },
+        { status: gate.reason === "not_operational" ? 503 : 403 },
+      );
     }
     const quota = assertQuota(user.id);
     if ("error" in quota && quota.error) {

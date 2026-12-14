@@ -1,5 +1,10 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import type { Account } from "@/lib/account";
+import type { Account, AccountBilling, AccountQuotas } from "@/lib/account";
+import {
+  billingPaymentIssue,
+  effectivePlan,
+} from "@/lib/billing/entitlements";
+import { mediaLimitsForPlan, quotaSlice } from "@/lib/billing/plan-access";
 import { getPlan } from "@/lib/catalog";
 import { ADMIN_TEST_LIMIT, isVerifiedAdmin } from "@/lib/server/admin";
 
@@ -27,22 +32,83 @@ function failure(error: { code?: string; message?: string }, fallback: string) {
   return fallback;
 }
 
+function buildBilling(subscription: {
+  stripe_status?: string | null;
+  stripe_grace_expires_at?: string | null;
+  stripe_customer_id?: string | null;
+  plan: Account["plan"];
+}): AccountBilling {
+  const stripeStatus =
+    typeof subscription.stripe_status === "string" ? subscription.stripe_status : null;
+  const graceExpiresAt =
+    typeof subscription.stripe_grace_expires_at === "string"
+      ? subscription.stripe_grace_expires_at
+      : null;
+  const hasCustomer =
+    typeof subscription.stripe_customer_id === "string" &&
+    subscription.stripe_customer_id.trim().length > 0;
+  return {
+    stripeStatus,
+    graceExpiresAt,
+    paymentIssue: billingPaymentIssue({
+      plan: subscription.plan,
+      stripeStatus,
+      graceExpiresAt,
+    }),
+    hasCustomer,
+  };
+}
+
+function buildQuotas(
+  plan: Account["plan"],
+  textUsed: number,
+  imageUsed: number,
+  videoUsed: number,
+): AccountQuotas {
+  const limits = mediaLimitsForPlan(plan);
+  return {
+    text: quotaSlice(textUsed, limits.text),
+    images: quotaSlice(imageUsed, limits.images),
+    videos: quotaSlice(videoUsed, limits.videos),
+  };
+}
+
 export async function loadSupabaseAccount(
   supabase: SupabaseClient,
   user: User
 ): Promise<{ account: Account } | { error: string; status: number }> {
   const period = currentPeriod();
-  const [profileResult, subscriptionResult, usageResult] = await Promise.all([
+  const [profileResult, subscriptionResult, usageResult, mediaResult] = await Promise.all([
     supabase.from("profiles").select("name, shop_name, mode, role").eq("id", user.id).maybeSingle(),
-    supabase.from("subscriptions").select("plan").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("subscriptions")
+      .select("plan, stripe_status, stripe_grace_expires_at, stripe_customer_id")
+      .eq("user_id", user.id)
+      .maybeSingle(),
     supabase
       .from("usage_months")
       .select("generation_count")
       .eq("user_id", user.id)
       .eq("period", period)
       .maybeSingle(),
+    supabase
+      .from("usage_media_months")
+      .select("image_count, video_count")
+      .eq("user_id", user.id)
+      .eq("period", period)
+      .maybeSingle(),
   ]);
-  const queryError = profileResult.error ?? subscriptionResult.error ?? usageResult.error;
+  const mediaMissing =
+    mediaResult.error &&
+    (mediaResult.error.code === "42P01" ||
+      mediaResult.error.code === "PGRST205" ||
+      mediaResult.error.message?.toLowerCase().includes("does not exist") ||
+      mediaResult.error.message?.toLowerCase().includes("could not find the table"));
+  const queryError =
+    profileResult.error ??
+    subscriptionResult.error ??
+    usageResult.error ??
+    (mediaMissing ? null : mediaResult.error);
   if (queryError) {
     return { error: failure(queryError, "Lecture du compte impossible."), status: 500 };
   }
@@ -54,6 +120,12 @@ export async function loadSupabaseAccount(
 
   const role = typeof profile.role === "string" ? profile.role : "member";
   const admin = isVerifiedAdmin(user.id, role);
+  const billing = buildBilling(subscription);
+  const plan = effectivePlan({
+    plan: subscription.plan,
+    stripeStatus: billing.stripeStatus,
+    graceExpiresAt: billing.graceExpiresAt,
+  });
 
   if (admin) {
     const adminUsage = await supabase
@@ -73,36 +145,48 @@ export async function loadSupabaseAccount(
     }
     const used = adminUsage.data?.generation_count ?? 0;
     const limit = ADMIN_TEST_LIMIT;
+    const imageUsed = mediaMissing ? 0 : (mediaResult.data?.image_count ?? 0);
+    const videoUsed = mediaMissing ? 0 : (mediaResult.data?.video_count ?? 0);
     return {
       account: {
         name: profile.name,
         email: user.email ?? "",
         shopName: profile.shop_name,
-        plan: subscription.plan,
+        plan,
         mode: profile.mode,
         used,
         limit,
         remaining: Math.max(0, limit - used),
         emailVerified: Boolean(user.email_confirmed_at),
         isAdmin: true,
+        billing,
+        quotas: {
+          text: quotaSlice(used, limit),
+          images: quotaSlice(imageUsed, mediaLimitsForPlan(plan).images),
+          videos: quotaSlice(videoUsed, mediaLimitsForPlan(plan).videos),
+        },
       },
     };
   }
 
-  const limit = getPlan(subscription.plan).generations;
+  const limit = getPlan(plan).generations;
   const used = usageResult.data?.generation_count ?? 0;
+  const imageUsed = mediaMissing ? 0 : (mediaResult.data?.image_count ?? 0);
+  const videoUsed = mediaMissing ? 0 : (mediaResult.data?.video_count ?? 0);
   return {
     account: {
       name: profile.name,
       email: user.email ?? "",
       shopName: profile.shop_name,
-      plan: subscription.plan,
+      plan,
       mode: profile.mode,
       used,
       limit,
       remaining: Math.max(0, limit - used),
       emailVerified: Boolean(user.email_confirmed_at),
       isAdmin: false,
+      billing,
+      quotas: buildQuotas(plan, used, imageUsed, videoUsed),
     },
   };
 }

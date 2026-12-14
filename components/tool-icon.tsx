@@ -7,6 +7,11 @@ const icons: Record<string, string> = {
   calendrier: "7J",
   publications: "SO",
   assistant: "AM",
+  visuels: "VI",
+  plv: "PL",
+  avis: "AV",
+  videos: "VD",
+  shopify: "SH",
 };
 
 const tones: Record<string, string> = {
@@ -18,6 +23,11 @@ const tones: Record<string, string> = {
   calendrier: "from-[#5b7cfa] to-[#3d5bd9]",
   publications: "from-accent to-warm",
   assistant: "from-[#0f766e] to-[#115e59]",
+  visuels: "from-[#c2410c] to-[#9a3412]",
+  plv: "from-[#b45309] to-[#92400e]",
+  avis: "from-[#0e7490] to-[#155e75]",
+  videos: "from-[#7c2d12] to-[#431407]",
+  shopify: "from-[#047857] to-[#065f46]",
 };
 
 export function ToolIcon({ slug, size = "md" }: { slug: string; size?: "sm" | "md" }) {

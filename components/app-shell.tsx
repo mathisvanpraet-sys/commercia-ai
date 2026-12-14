@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
+import { isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
+import { BillingGraceBanner } from "@/components/billing-grace-banner";
 import { Logo } from "@/components/logo";
 import { ToolIcon } from "@/components/tool-icon";
 
@@ -83,11 +85,10 @@ function Shell({ children }: { children: React.ReactNode }) {
         {toolLinks.map((link) => {
           const active = pathname === link.href;
           const tool = getTool(link.slug);
-          const unlocked =
-            !account ||
-            account.isAdmin ||
-            !tool ||
-            planAllows(account.plan, tool.minPlan);
+          const planOk =
+            !account || account.isAdmin || !tool || planAllows(account.plan, tool.minPlan);
+          const opsOk = !account || account.isAdmin || isToolOperational(link.slug);
+          const unlocked = planOk && opsOk;
           return (
             <Link
               key={link.href}
@@ -101,7 +102,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <span className="flex-1">{link.label}</span>
               {!unlocked && tool && (
                 <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
-                  {minPlanLabel(tool.minPlan)}
+                  {!planOk ? minPlanLabel(tool.minPlan) : "Bientôt"}
                 </span>
               )}
             </Link>
@@ -202,7 +203,10 @@ function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <Logo />
         </div>
-        <div className="px-4 py-6 md:px-8 md:py-8">{children}</div>
+        <div className="px-4 py-6 md:px-8 md:py-8">
+          <BillingGraceBanner account={account} />
+          {children}
+        </div>
       </div>
     </div>
   );

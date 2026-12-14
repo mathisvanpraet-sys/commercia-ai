@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
+import { isToolOperational } from "@/lib/billing/plan-access";
 import { getPlan, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
 
 const news = [
@@ -110,8 +111,15 @@ export default function Dashboard() {
           </div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {listedTools().map((tool) => {
-              const unlocked =
+              const planOk =
                 !account || account.isAdmin || planAllows(account.plan, tool.minPlan);
+              const opsOk = account?.isAdmin || isToolOperational(tool.slug);
+              const unlocked = planOk && opsOk;
+              const badge = !planOk
+                ? `Verrouillé · ${minPlanLabel(tool.minPlan)}`
+                : !opsOk
+                  ? "Bientôt"
+                  : minPlanLabel(tool.minPlan);
               return (
                 <Link
                   key={tool.slug}
@@ -123,13 +131,13 @@ export default function Dashboard() {
                   <div className="flex items-start justify-between gap-3">
                     <ToolIcon slug={tool.slug} />
                     <span className="rounded-full bg-warm-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-warm">
-                      {unlocked ? minPlanLabel(tool.minPlan) : `Verrouillé · ${minPlanLabel(tool.minPlan)}`}
+                      {badge}
                     </span>
                   </div>
                   <h3 className="mt-4 font-display text-2xl">{tool.menu}</h3>
                   <p className="mt-2 flex-1 text-sm leading-6 text-muted">{tool.summary}</p>
                   <span className="mt-4 text-sm font-semibold text-accent transition group-hover:translate-x-1">
-                    {unlocked ? "Ouvrir →" : "Voir l'outil →"}
+                    {unlocked ? "Ouvrir →" : "Découvrir →"}
                   </span>
                 </Link>
               );

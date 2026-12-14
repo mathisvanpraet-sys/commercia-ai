@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
+import { isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
 import { AppShell } from "@/components/app-shell";
+import { PlanGate } from "@/components/plan-gate";
 import { ToolIcon } from "@/components/tool-icon";
 
 const inputClass = "field mt-2 text-sm";
@@ -127,7 +129,68 @@ function Workspace({ tool }: { tool: Tool }) {
 
   const lockedByPlan =
     Boolean(account) && !account!.isAdmin && !planAllows(account!.plan, tool.minPlan);
-  const locked = lockedByPlan || error.includes("inclus à partir");
+  const lockedByOps =
+    Boolean(account) && !account!.isAdmin && !isToolOperational(tool.slug);
+  const formLocked = lockedByPlan || lockedByOps;
+  const locked = formLocked || error.includes("inclus à partir") || error.includes("pas encore opérationnel");
+
+  const formBody = (
+    <>
+      <div className="mt-8 space-y-4">
+        {tool.fields.map((field) => (
+          <label key={field.name} className="block text-sm font-medium">
+            {field.label}
+            {field.type === "select" ? (
+              <select
+                value={values[field.name] ?? ""}
+                onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
+                className={inputClass}
+              >
+                {field.options?.map((option) => (
+                  <option key={option}>{option}</option>
+                ))}
+              </select>
+            ) : field.type === "textarea" ? (
+              <textarea
+                value={values[field.name] ?? ""}
+                onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
+                placeholder={field.placeholder}
+                rows={4}
+                className={inputClass}
+              />
+            ) : (
+              <input
+                value={values[field.name] ?? ""}
+                onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
+                placeholder={field.placeholder}
+                className={inputClass}
+              />
+            )}
+          </label>
+        ))}
+      </div>
+
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <button
+          type="button"
+          onClick={generate}
+          disabled={loading || formLocked || !account}
+          className="btn-primary flex-1 disabled:opacity-60"
+        >
+          {loading
+            ? "Rédaction en cours…"
+            : lockedByOps
+              ? "Bientôt disponible"
+              : lockedByPlan
+                ? `Réservé ${minPlanLabel(tool.minPlan)}`
+                : "Générer"}
+        </button>
+        <button type="button" onClick={restart} className="btn-secondary">
+          Recommencer
+        </button>
+      </div>
+    </>
+  );
 
   return (
     <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -144,67 +207,25 @@ function Workspace({ tool }: { tool: Tool }) {
           {account
             ? account.isAdmin
               ? `Mode test administrateur · ${account.used} / ${account.limit} utilisées · ${account.remaining} restante${account.remaining > 1 ? "s" : ""} · mode réel (OpenAI) · tous les outils débloqués`
-              : `Offre ${planName(account.plan)} · ${account.used} / ${account.limit} utilisées · ${account.remaining} restante${account.remaining > 1 ? "s" : ""} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
+              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos ${account.quotas?.videos.used ?? 0} / ${account.quotas?.videos.limit ?? 0} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
             : "Connectez-vous pour générer un contenu."}
         </p>
-        {lockedByPlan && account && (
-          <p className="mt-3 rounded-2xl border border-warm/40 bg-warm-soft px-4 py-3 text-sm leading-6">
-            Cet outil est inclus à partir de l&apos;offre {minPlanLabel(tool.minPlan)}. Votre offre
-            actuelle est {planName(account.plan)}.
-            {" "}
-            <Link href="/tarifs" className="font-semibold text-accent">
-              Voir les abonnements
-            </Link>
-          </p>
+
+        {formLocked ? (
+          <div className="mt-6">
+            <PlanGate
+              plan={account?.plan}
+              required={tool.minPlan}
+              toolSlug={tool.slug}
+              isAdmin={account?.isAdmin}
+              preview={formBody}
+            >
+              {formBody}
+            </PlanGate>
+          </div>
+        ) : (
+          formBody
         )}
-
-        <div className="mt-8 space-y-4">
-          {tool.fields.map((field) => (
-            <label key={field.name} className="block text-sm font-medium">
-              {field.label}
-              {field.type === "select" ? (
-                <select
-                  value={values[field.name] ?? ""}
-                  onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
-                  className={inputClass}
-                >
-                  {field.options?.map((option) => (
-                    <option key={option}>{option}</option>
-                  ))}
-                </select>
-              ) : field.type === "textarea" ? (
-                <textarea
-                  value={values[field.name] ?? ""}
-                  onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
-                  placeholder={field.placeholder}
-                  rows={4}
-                  className={inputClass}
-                />
-              ) : (
-                <input
-                  value={values[field.name] ?? ""}
-                  onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
-                  placeholder={field.placeholder}
-                  className={inputClass}
-                />
-              )}
-            </label>
-          ))}
-        </div>
-
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={generate}
-            disabled={loading || lockedByPlan || !account}
-            className="btn-primary flex-1 disabled:opacity-60"
-          >
-            {loading ? "Rédaction en cours…" : lockedByPlan ? `Réservé ${minPlanLabel(tool.minPlan)}` : "Générer"}
-          </button>
-          <button type="button" onClick={restart} className="btn-secondary">
-            Recommencer
-          </button>
-        </div>
       </section>
 
       <section className="rise surface-card p-6 md:p-8" style={{ animationDelay: "80ms" }}>

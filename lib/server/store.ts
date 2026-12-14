@@ -8,6 +8,7 @@ import {
 } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
+import { mediaLimitsForPlan, quotaSlice } from "@/lib/billing/plan-access";
 import { getPlan, type PlanId } from "@/lib/catalog";
 
 export type Mode = "demo" | "live";
@@ -113,6 +114,7 @@ export function verifySession(token: string) {
 export function publicUser(user: User) {
   const limit = getPlan(user.plan).generations;
   const used = user.usageMonth === currentMonth() ? user.usageCount : 0;
+  const limits = mediaLimitsForPlan(user.plan);
   return {
     name: user.name,
     email: user.email,
@@ -124,6 +126,11 @@ export function publicUser(user: User) {
     remaining: Math.max(0, limit - used),
     emailVerified: user.emailVerified === true,
     isAdmin: false,
+    quotas: {
+      text: quotaSlice(used, limit),
+      images: quotaSlice(0, limits.images),
+      videos: quotaSlice(0, limits.videos),
+    },
   };
 }
 

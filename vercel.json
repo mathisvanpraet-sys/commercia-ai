@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/billing/expire-graces",
+      "schedule": "0 * * * *"
+    }
+  ]
+}

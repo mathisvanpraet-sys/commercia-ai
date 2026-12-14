@@ -5,7 +5,8 @@ export type StripeStatus = "active" | "past_due" | "canceled" | "unpaid" | "inco
 
 /**
  * Days of paid entitlements kept after Stripe ends a subscription for payment failure.
- * Enforced server-side by RPC expire_stripe_payment_graces + Vercel Cron (not by page views).
+ * SQL mark_stripe_past_due uses interval '7 days'; keep this constant in sync.
+ * Enforced by: effectivePlan (API), record_generation (SQL), expire-graces cron (Production).
  */
 export const STRIPE_PAYMENT_GRACE_DAYS = 7;
 
@@ -15,7 +16,7 @@ export const STRIPE_PAYMENT_GRACE_DAYS = 7;
  * - customer.subscription.deleted|updated canceled with cancellation_details.reason in
  *   { payment_failed, payment_disputed } → same as past_due (do NOT drop to free yet).
  * - Voluntary / other cancellation (cancellation_requested, missing reason, etc.) → free immediately.
- * - After grace_expires_at, cron calls expire_stripe_payment_graces → free (no user visit required).
+ * - After grace_expires_at: effectivePlan → free; record_generation materializes free; cron expires rows.
  * - Never activate from payment_failed. Late activation blocked unless live sub is active|trialing (H3).
  * - Late payment_failed after voluntary free → ignore / SQL no-op on non-paid plans.
  */
