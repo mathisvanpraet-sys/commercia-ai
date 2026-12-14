@@ -11,6 +11,8 @@
   - Si Deployment Protection (SSO) est actif, définir aussi VERCEL_AUTOMATION_BYPASS_SECRET
     en local (Protection Bypass for Automation). Sans bypass, RESULT=FAIL vercel_protection
     — la requête n'atteint jamais authorizeCronRequest / CRON_SECRET.
+  - API automation : envoyer UNIQUEMENT x-vercel-protection-bypass (pas x-vercel-set-bypass-cookie).
+    set-bypass-cookie provoque un 307 cookie-seed ; curl sans -L s'arrête sur http_307.
   - Cible uniquement le domaine Vercel Preview stripe-test attendu.
   - Aucune écriture SQL / aucun appel direct à Supabase.
   - Règles URL : scripts/preview-deploy-url.ps1 ↔ lib/ops/preview-deploy-url.ts
@@ -56,6 +58,26 @@ function Get-CurlExe {
   return $cmd.Source
 }
 
+function Get-SafeRedirectSummary {
+  param([string]$LocationHeader)
+
+  if (-not $LocationHeader -or $LocationHeader.Trim().Length -eq 0) {
+    return @{ Present = $false; Host = $null; Path = $null; HasQuery = $false }
+  }
+  try {
+    $u = [Uri]$LocationHeader.Trim()
+    return @{
+      Present  = $true
+      Host     = $u.Host
+      Path     = $u.AbsolutePath
+      HasQuery = ($u.Query -and $u.Query.Length -gt 0)
+    }
+  }
+  catch {
+    return @{ Present = $true; Host = "unparseable"; Path = $null; HasQuery = $false }
+  }
+}
+
 function Invoke-OpsSupabaseEnvGet {
   param(
     [Parameter(Mandatory = $true)][string]$Uri,
@@ -65,8 +87,12 @@ function Invoke-OpsSupabaseEnvGet {
 
   $curl = Get-CurlExe
   $bodyFile = [System.IO.Path]::GetTempFileName()
+  $hdrFile = [System.IO.Path]::GetTempFileName()
+  # Header-only bypass (official automation). Do NOT send x-vercel-set-bypass-cookie:
+  # that option forces a 307 + Set-Cookie seed; this script does not follow redirects (-L).
   $argv = @(
     "-sS",
+    "-D", $hdrFile,
     "-o", $bodyFile,
     "-w", "%{http_code}",
     "-H", "Accept: application/json",
@@ -74,8 +100,7 @@ function Invoke-OpsSupabaseEnvGet {
   )
   if ($BypassSecret) {
     $argv += @(
-      "-H", ("x-vercel-protection-bypass: {0}" -f $BypassSecret),
-      "-H", "x-vercel-set-bypass-cookie: true"
+      "-H", ("x-vercel-protection-bypass: {0}" -f $BypassSecret)
     )
   }
   $argv += $Uri
@@ -87,13 +112,22 @@ function Invoke-OpsSupabaseEnvGet {
     }
     $status = [int]$statusText
     $body = [System.IO.File]::ReadAllText($bodyFile)
+    $location = $null
+    foreach ($line in [System.IO.File]::ReadAllLines($hdrFile)) {
+      if ($line -match '^(?i)location:\s*(.+)$') {
+        $location = $Matches[1].Trim()
+        break
+      }
+    }
     return @{
-      StatusCode = $status
-      Body       = $body
+      StatusCode     = $status
+      Body           = $body
+      LocationHeader = $location
     }
   }
   finally {
     Remove-Item -LiteralPath $bodyFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $hdrFile -Force -ErrorAction SilentlyContinue
   }
 }
 
@@ -120,6 +154,10 @@ function Get-SafeHttpFailureLabel {
   if ($StatusCode -eq 401 -or $StatusCode -eq 403) { return "auth_rejected" }
   if ($StatusCode -eq 404) { return "not_found" }
   if ($StatusCode -eq 405) { return "method_not_allowed" }
+  # 307 with set-bypass-cookie was a common false failure before header-only fix.
+  if ($StatusCode -eq 307 -or $StatusCode -eq 302 -or $StatusCode -eq 308) {
+    return "redirect_$StatusCode"
+  }
   if ($StatusCode -ge 500) { return "server_error" }
   if ($StatusCode) { return "http_$StatusCode" }
 
@@ -161,11 +199,17 @@ try {
 
   # Presence only — never print bypass/secret values.
   Write-Host ("client bypassConfigured={0}" -f [bool]$bypass)
+  Write-Host ("client bypassMode=header_only")
 
   $uri = "$PreviewBaseUrl/api/ops/supabase-env"
+  Write-Host ("requestUrl={0}" -f $uri)
   $raw = Invoke-OpsSupabaseEnvGet -Uri $uri -BearerToken $secret -BypassSecret $bypass
   $status = [int]$raw.StatusCode
   $body = [string]$raw.Body
+  $redir = Get-SafeRedirectSummary -LocationHeader ([string]$raw.LocationHeader)
+  if ($redir.Present) {
+    Write-Host ("redirect Location host={0} path={1} hasQuery={2}" -f $redir.Host, $redir.Path, $redir.HasQuery)
+  }
 
   $data = $null
   try {
@@ -186,6 +230,9 @@ try {
     if ($label -eq "vercel_protection") {
       Write-Host "cause=Deployment Protection SSO (requete bloquee avant /api/ops/supabase-env)"
       Write-Host "fix=definir VERCEL_AUTOMATION_BYPASS_SECRET en local (Protection Bypass for Automation), sans desactiver la protection"
+    }
+    elseif ($label -match '^redirect_') {
+      Write-Host "cause=redirection HTTP (souvent x-vercel-set-bypass-cookie); ce script utilise bypass header-only"
     }
     elseif (-not ($data -and $data.authProbe)) {
       if ($status -eq 401 -or $status -eq 403) {
