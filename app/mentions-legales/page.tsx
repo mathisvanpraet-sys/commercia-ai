@@ -10,6 +10,12 @@ export default function MentionsPage() {
         Modèle à finaliser. Ce texte n&apos;est pas un document juridique publié. Avant mise en ligne,
         faites vérifier le contenu et remplacez chaque champ entre crochets.
       </p>
+      <p>
+        <strong>À compléter avant commercialisation :</strong> [raison sociale et forme juridique] ·
+        [adresse complète] · [SIRET] · [directeur de la publication] · [e-mail d&apos;assistance]. Le
+        responsable doit avoir 18 ans et la capacité de contracter ; validation juridique recommandée
+        (âge / éligibilité professionnelle).
+      </p>
       <p>Site : commercia-ai.com.</p>
       <p>Éditeur : [raison sociale et forme juridique].</p>
       <p>Siège : [adresse complète].</p>
