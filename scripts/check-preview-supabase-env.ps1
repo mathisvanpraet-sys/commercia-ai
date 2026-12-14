@@ -6,6 +6,11 @@
 .NOTES
   - CRON_SECRET : saisie masquée ou $env:CRON_SECRET déjà défini (jamais écrit sur disque par ce script).
   - N'affiche jamais le secret, les headers, ni le détail brut des exceptions HTTP.
+  - Utilise curl.exe (pas Invoke-WebRequest) pour garantir l'envoi du header Authorization
+    sous Windows PowerShell 5.1, qui peut omettre Authorization via -Headers.
+  - Si Deployment Protection (SSO) est actif, définir aussi VERCEL_AUTOMATION_BYPASS_SECRET
+    en local (Protection Bypass for Automation). Sans bypass, RESULT=FAIL vercel_protection
+    — la requête n'atteint jamais authorizeCronRequest / CRON_SECRET.
   - Cible uniquement le domaine Vercel Preview stripe-test attendu.
   - Aucune écriture SQL / aucun appel direct à Supabase.
   - Règles URL : scripts/preview-deploy-url.ps1 ↔ lib/ops/preview-deploy-url.ts
@@ -43,33 +48,94 @@ function Get-CronSecretSecure {
   return $plain.Trim()
 }
 
-function Get-SafeHttpFailureLabel {
-  param($ErrorRecord)
+function Get-CurlExe {
+  $cmd = Get-Command curl.exe -ErrorAction SilentlyContinue
+  if (-not $cmd) {
+    throw "curl.exe introuvable (requis pour envoyer Authorization de facon fiable)."
+  }
+  return $cmd.Source
+}
 
-  $status = $null
+function Invoke-OpsSupabaseEnvGet {
+  param(
+    [Parameter(Mandatory = $true)][string]$Uri,
+    [Parameter(Mandatory = $true)][string]$BearerToken,
+    [string]$BypassSecret
+  )
+
+  $curl = Get-CurlExe
+  $bodyFile = [System.IO.Path]::GetTempFileName()
+  $argv = @(
+    "-sS",
+    "-o", $bodyFile,
+    "-w", "%{http_code}",
+    "-H", "Accept: application/json",
+    "-H", ("Authorization: Bearer {0}" -f $BearerToken)
+  )
+  if ($BypassSecret) {
+    $argv += @(
+      "-H", ("x-vercel-protection-bypass: {0}" -f $BypassSecret),
+      "-H", "x-vercel-set-bypass-cookie: true"
+    )
+  }
+  $argv += $Uri
+
   try {
-    $resp = $ErrorRecord.Exception.Response
-    if ($resp -and $resp.StatusCode) {
-      $status = [int]$resp.StatusCode
+    $statusText = & $curl @argv
+    if (-not $statusText -or $statusText -notmatch '^\d{3}$') {
+      throw "curl_invalid_status"
+    }
+    $status = [int]$statusText
+    $body = [System.IO.File]::ReadAllText($bodyFile)
+    return @{
+      StatusCode = $status
+      Body       = $body
     }
   }
-  catch {
-    $status = $null
+  finally {
+    Remove-Item -LiteralPath $bodyFile -Force -ErrorAction SilentlyContinue
   }
+}
 
-  if ($status -eq 401 -or $status -eq 403) { return "auth_rejected" }
-  if ($status -eq 404) { return "not_found" }
-  if ($status -eq 405) { return "method_not_allowed" }
-  if ($status -ge 500) { return "server_error" }
-  if ($status) { return "http_$status" }
+function Test-VercelProtectionBody {
+  param([string]$Body)
+  if (-not $Body) { return $false }
+  return [bool](
+    ($Body -match 'Protected by Vercel Authentication') -or
+    ($Body -match 'vercel_auth_enabled') -or
+    (($Body -match '"code"\s*:\s*"401"') -and ($Body -match 'Protected deployment'))
+  )
+}
 
-  $msg = [string]$ErrorRecord.Exception.Message
-  if ($msg -match "(?i)401|unauthorized|non autoris") { return "auth_rejected" }
-  if ($msg -match "(?i)302|sso|authentication") { return "vercel_sso" }
-  if ($msg -match "(?i)timed out|timeout") { return "timeout" }
-  if ($msg -match "(?i)SSL|TLS|certificate") { return "tls_error" }
-  if ($msg -match "(?i)name resolution|DNS|inconnu") { return "dns_error" }
+function Get-SafeHttpFailureLabel {
+  param(
+    [Nullable[int]]$StatusCode,
+    [string]$Body
+  )
+
+  # Edge SSO / Deployment Protection — request never reached authorizeCronRequest.
+  if (Test-VercelProtectionBody -Body $Body) { return "vercel_protection" }
+  if ($Body -match "(?i)vercel.*authentication|sso-api") { return "vercel_protection" }
+
+  if ($StatusCode -eq 401 -or $StatusCode -eq 403) { return "auth_rejected" }
+  if ($StatusCode -eq 404) { return "not_found" }
+  if ($StatusCode -eq 405) { return "method_not_allowed" }
+  if ($StatusCode -ge 500) { return "server_error" }
+  if ($StatusCode) { return "http_$StatusCode" }
+
+  if ($Body -match "(?i)login") { return "vercel_protection" }
   return "request_failed"
+}
+
+function Write-AuthProbeSafe {
+  param($Probe)
+
+  if (-not $Probe) { return }
+  $sc = [bool]$Probe.secretConfigured
+  $sl = [bool]$Probe.secretLengthValid
+  $bp = [bool]$Probe.bearerProvided
+  $af = [bool]$Probe.authorizationFormatValid
+  Write-Host ("authProbe secretConfigured={0} secretLengthValid={1} bearerProvided={2} authorizationFormatValid={3}" -f $sc, $sl, $bp, $af)
 }
 
 # --- URL gate (before any network / secret use) ---
@@ -86,7 +152,6 @@ $PreviewBaseUrl = $urlCheck.Origin
 
 $secret = $null
 $bypass = $null
-$headers = $null
 
 try {
   $secret = Get-CronSecretSecure
@@ -94,21 +159,50 @@ try {
     $bypass = $env:VERCEL_AUTOMATION_BYPASS_SECRET.Trim()
   }
 
-  $headers = @{
-    Authorization = "Bearer $secret"
-    Accept        = "application/json"
-  }
-  if ($bypass) {
-    $headers["x-vercel-protection-bypass"] = $bypass
-    $headers["x-vercel-set-bypass-cookie"] = "true"
-  }
+  # Presence only — never print bypass/secret values.
+  Write-Host ("client bypassConfigured={0}" -f [bool]$bypass)
 
   $uri = "$PreviewBaseUrl/api/ops/supabase-env"
-  $response = Invoke-WebRequest -Uri $uri -Headers $headers -Method GET -UseBasicParsing
-  $data = $response.Content | ConvertFrom-Json
+  $raw = Invoke-OpsSupabaseEnvGet -Uri $uri -BearerToken $secret -BypassSecret $bypass
+  $status = [int]$raw.StatusCode
+  $body = [string]$raw.Body
+
+  $data = $null
+  try {
+    if ($body -and $body.Trim().StartsWith("{")) {
+      $data = $body | ConvertFrom-Json
+    }
+  }
+  catch {
+    $data = $null
+  }
+
+  if ($data -and $data.authProbe) {
+    Write-AuthProbeSafe -Probe $data.authProbe
+  }
+
+  if ($status -ne 200) {
+    $label = Get-SafeHttpFailureLabel -StatusCode $status -Body $body
+    if ($label -eq "vercel_protection") {
+      Write-Host "cause=Deployment Protection SSO (requete bloquee avant /api/ops/supabase-env)"
+      Write-Host "fix=definir VERCEL_AUTOMATION_BYPASS_SECRET en local (Protection Bypass for Automation), sans desactiver la protection"
+    }
+    elseif (-not ($data -and $data.authProbe)) {
+      if ($status -eq 401 -or $status -eq 403) {
+        Write-Host "authProbe absent (edge/SSO ou deploy sans probe)"
+      }
+    }
+    Write-Host ("RESULT=FAIL {0}" -f $label) -ForegroundColor Red
+    exit 1
+  }
+
+  if (-not $data) {
+    Write-Host "RESULT=FAIL invalid_json" -ForegroundColor Red
+    exit 1
+  }
 
   $summary = [ordered]@{
-    httpStatus            = [int]$response.StatusCode
+    httpStatus            = $status
     previewValidated      = [bool]$data.previewValidated
     ok                    = [bool]$data.ok
     adminAllowed          = [bool]$data.admin.allowed
@@ -140,14 +234,27 @@ try {
   exit 2
 }
 catch {
-  $label = Get-SafeHttpFailureLabel -ErrorRecord $_
-  Write-Host ("RESULT=FAIL {0}" -f $label) -ForegroundColor Red
+  $msg = [string]$_.Exception.Message
+  if ($msg -match "(?i)curl\.exe introuvable") {
+    Write-Host "RESULT=FAIL curl_missing" -ForegroundColor Red
+  }
+  elseif ($msg -match "(?i)timed out|timeout") {
+    Write-Host "RESULT=FAIL timeout" -ForegroundColor Red
+  }
+  elseif ($msg -match "(?i)SSL|TLS|certificate") {
+    Write-Host "RESULT=FAIL tls_error" -ForegroundColor Red
+  }
+  elseif ($msg -match "(?i)name resolution|DNS|Could not resolve") {
+    Write-Host "RESULT=FAIL dns_error" -ForegroundColor Red
+  }
+  else {
+    Write-Host "RESULT=FAIL request_failed" -ForegroundColor Red
+  }
   exit 1
 }
 finally {
   $secret = $null
   $bypass = $null
-  $headers = $null
-  Remove-Variable secret, bypass, headers -ErrorAction SilentlyContinue
+  Remove-Variable secret, bypass -ErrorAction SilentlyContinue
   [GC]::Collect()
 }
