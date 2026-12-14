@@ -18,13 +18,13 @@ const benefits = [
     icon: "02",
   },
   {
-    title: "Tout au même endroit",
-    text: "Publications, fiches, promotions, vidéos et calendrier partagent le même espace.",
+    title: "Texte, visuels et PLV",
+    text: "Publications, fiches, promotions, visuels IA, affiches et calendrier dans le même espace.",
     icon: "03",
   },
   {
     title: "Une offre qui grandit",
-    text: "Commencez gratuitement, puis ouvrez les outils avancés quand le rythme s'installe.",
+    text: "Commencez gratuitement, puis ouvrez Premium ou Pro quand le rythme s'installe.",
     icon: "04",
   },
 ];
@@ -70,18 +70,18 @@ export default function Home() {
                 </span>
               </h1>
               <p className="mt-6 max-w-xl text-lg leading-8 text-muted">
-                Commercia AI rédige vos publications, descriptions et promotions. Une interface
-                claire, pensée pour publier sans y passer la soirée.
+                Commercia AI aide les commerces indépendants à préparer publications, descriptions,
+                promotions, visuels et affiches — sans jargon d&apos;agence, avec des quotas clairs.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href="/inscription" className="btn-primary">
                   Créer un compte gratuit
                 </Link>
-                <Link href="/connexion" className="btn-secondary">
-                  Se connecter
+                <Link href="/tarifs" className="btn-secondary">
+                  Voir les abonnements
                 </Link>
               </div>
-              <p className="mt-5 text-sm text-muted">5 générations offertes · sans carte bancaire</p>
+              <p className="mt-5 text-sm text-muted">5 textes offerts · sans carte pour démarrer</p>
             </div>
             <CommerceHeroArt />
           </div>
@@ -195,10 +195,26 @@ export default function Home() {
           <h2 className="font-display text-4xl tracking-tight">Questions fréquentes</h2>
           <div className="mt-8 divide-y divide-line overflow-hidden rounded-[1.5rem] border border-line bg-card shadow-[var(--shadow)]">
             {[
-              ["À qui s'adresse Commercia ?", "Aux commerces indépendants qui veulent préparer posts, fiches et promotions sans y passer la soirée."],
-              ["Le mode démo est-il une vraie génération ?", "Non. Ce sont des exemples rédigés à l'avance, signalés comme tels. Ils n'appellent pas OpenAI."],
-              ["Les offres sont-elles payantes aujourd'hui ?", "Aucun paiement n'est encaissé ici. L'offre du compte est attribuée par l'administrateur."],
-              ["Où sont enregistrés mes textes ?", "Sur le serveur de cette installation, liés à votre compte. Pas seulement dans le navigateur."],
+              [
+                "À qui s'adresse Commercia ?",
+                "Aux commerces indépendants qui veulent préparer posts, fiches, promotions, visuels et PLV sans y passer la soirée.",
+              ],
+              [
+                "Le mode démo est-il une vraie génération ?",
+                "Non. Ce sont des exemples rédigés à l'avance, signalés comme tels. Ils n'appellent pas OpenAI. Le mode réel utilise l'API configurée sur le serveur.",
+              ],
+              [
+                "Comment fonctionne l'abonnement ?",
+                "Free pour essayer. Premium, Pro et Business se paient via Stripe Checkout. L'offre se met à jour après confirmation du paiement. Vous gérez carte et factures dans le portail client.",
+              ],
+              [
+                "Où sont enregistrées mes créations ?",
+                "Sur le serveur, liées à votre compte authentifié (Supabase). Les favoris locaux restent sur cet appareil.",
+              ],
+              [
+                "Vidéos et Shopify sont-ils disponibles ?",
+                "Pas encore. Les quotas vidéo sont réservés sur Pro/Business ; la génération et la connexion Shopify s'activeront avec les fournisseurs officiels — aucun rendu fictif.",
+              ],
             ].map(([question, answer]) => (
               <details key={question} className="group px-6 py-4">
                 <summary className="cursor-pointer list-none font-medium marker:content-none">

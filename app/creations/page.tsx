@@ -187,14 +187,35 @@ export default function CreationsPage() {
 
         {filtered.length === 0 ? (
           <div className="mt-8 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-12 text-center">
-            <p className="text-sm text-muted">
-              {creations.length === 0
-                ? "Aucune création pour le moment."
-                : "Aucun résultat pour ces filtres."}
+            <p className="font-display text-2xl text-ink">
+              {creations.length === 0 ? "Votre bibliothèque est vide" : "Aucun résultat"}
             </p>
-            <Link href="/outils/instagram" className="btn-primary mt-5 inline-flex">
-              Créer une publication
-            </Link>
+            <p className="mx-auto mt-3 max-w-md text-sm text-muted">
+              {creations.length === 0
+                ? "Générez une publication, un visuel ou une affiche : tout apparaîtra ici, du plus récent au plus ancien."
+                : "Élargissez la recherche ou réinitialisez les filtres pour retrouver vos créations."}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Link href="/outils/instagram" className="btn-primary inline-flex">
+                Publication Instagram
+              </Link>
+              <Link href="/outils/visuels" className="btn-secondary inline-flex">
+                Créer un visuel
+              </Link>
+              {creations.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-secondary inline-flex"
+                  onClick={() => {
+                    setQuery("");
+                    setToolFilter("all");
+                    setMode("all");
+                  }}
+                >
+                  Réinitialiser les filtres
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="mt-8 space-y-4">

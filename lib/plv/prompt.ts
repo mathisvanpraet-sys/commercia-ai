@@ -22,19 +22,21 @@ export function buildPlvBackgroundPrompt(fields: PlvFields): string {
     .join(" · ");
 
   return [
-    "Create a high-end retail poster BACKGROUND only for a French local shop.",
+    "Create a premium print-ready retail poster BACKGROUND only for a French independent shop.",
+    "Photorealistic commercial photography or refined graphic atmosphere — never cheap clipart AI look.",
     `Support type: ${fields.support}.`,
     `Visual style: ${fields.style}. Mood: ${fields.mood || "professional retail"}.`,
     `Product context (visual inspiration only, do not write words): ${product}.`,
     sectorHints ? `Commercial context: ${sectorHints}.` : "",
-    `Color direction: primary ${fields.primaryColor}, secondary ${fields.secondaryColor}.`,
-    `Aspect / framing for ${aspect}. Leave clean negative space in the center and lower third for later typography overlay.`,
-    "Photoreal or refined graphic atmosphere suitable for print PLV.",
+    `Color direction: primary ${fields.primaryColor}, secondary ${fields.secondaryColor} — use as subtle accents, not neon floods.`,
+    `Aspect / framing for ${aspect}. Leave clean, uncluttered negative space in the center and lower third for later typography overlay.`,
+    "Lighting: coherent photographic light with soft natural shadows; print-friendly contrast.",
     "CRITICAL RULES:",
     "- Absolutely NO text, letters, numbers, prices, watermarks, captions, or typography of any kind.",
     "- Absolutely NO logos, brand marks, trademarks, or copyrighted characters.",
     "- No barcodes, QR codes, or fake packaging labels with readable writing.",
     "- Do not invent promotional stickers with words.",
+    "- No busy clutter that would fight overlay typography.",
     "Output a clean background scene or abstract commercial backdrop only.",
   ]
     .filter(Boolean)
