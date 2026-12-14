@@ -1,23 +1,95 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
-import { fetchCreations, removeCreation, type Creation } from "@/lib/account";
-import { getTool } from "@/lib/catalog";
+import {
+  duplicateCreation,
+  fetchCreations,
+  removeCreation,
+  type Creation,
+} from "@/lib/account";
+import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
+import { getTool, listedTools } from "@/lib/catalog";
+
+type FilterMode = "all" | "favorites" | "text" | "image";
 
 export default function CreationsPage() {
   const [creations, setCreations] = useState<Creation[]>([]);
   const [copied, setCopied] = useState("");
+  const [query, setQuery] = useState("");
+  const [toolFilter, setToolFilter] = useState("all");
+  const [mode, setMode] = useState<FilterMode>("all");
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [busyId, setBusyId] = useState("");
+  const [error, setError] = useState("");
+
+  async function reload() {
+    const next = await fetchCreations().catch(() => []);
+    setCreations(next);
+  }
 
   useEffect(() => {
-    fetchCreations().then(setCreations).catch(() => setCreations([]));
+    reload();
+    setFavorites(readFavoriteIds());
   }, []);
 
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const creation of creations) {
+      counts.set(creation.tool, (counts.get(creation.tool) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([slug, count]) => ({
+        slug,
+        count,
+        label: getTool(slug)?.menu ?? slug,
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [creations]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return creations.filter((creation) => {
+      const isImage = creation.kind === "image" || Boolean(creation.imageUrl);
+      if (toolFilter !== "all" && creation.tool !== toolFilter) return false;
+      if (mode === "favorites" && !favorites.includes(creation.id)) return false;
+      if (mode === "text" && isImage) return false;
+      if (mode === "image" && !isImage) return false;
+      if (!q) return true;
+      return (
+        creation.title.toLowerCase().includes(q) ||
+        creation.content.toLowerCase().includes(q) ||
+        (getTool(creation.tool)?.menu ?? creation.tool).toLowerCase().includes(q)
+      );
+    });
+  }, [creations, favorites, mode, query, toolFilter]);
+
   async function remove(id: string) {
-    await removeCreation(id);
-    setCreations(await fetchCreations());
+    setBusyId(id);
+    setError("");
+    try {
+      await removeCreation(id);
+      await reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Suppression impossible.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function duplicate(id: string) {
+    setBusyId(id);
+    setError("");
+    try {
+      await duplicateCreation(id);
+      await reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Duplication impossible.");
+    } finally {
+      setBusyId("");
+    }
   }
 
   async function downloadImage(creation: Creation) {
@@ -32,33 +104,117 @@ export default function CreationsPage() {
     URL.revokeObjectURL(objectUrl);
   }
 
+  function toggleFavorite(id: string) {
+    setFavorites(toggleFavoriteId(id));
+  }
+
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-warm">Bibliothèque</p>
-        <h1 className="mt-2 font-display text-4xl tracking-tight md:text-5xl">Vos créations</h1>
+      <div className="mx-auto max-w-5xl">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-turquoise">Bibliothèque</p>
+        <h1 className="mt-2 font-display text-4xl tracking-tight md:text-5xl">
+          Mes <span className="gradient-text">créations</span>
+        </h1>
         <p className="mt-3 text-sm leading-6 text-muted">
-          Textes et visuels restent enregistrés sur le serveur de ce projet, associés à votre compte.
+          Recherchez, filtrez et organisez vos textes et visuels. Les favoris sont enregistrés sur cet appareil.
         </p>
 
-        {creations.length === 0 ? (
-          <div className="mt-8 rounded-[1.5rem] border border-dashed border-line bg-white/60 px-6 py-12 text-center">
-            <p className="text-sm text-muted">Aucune création pour le moment.</p>
+        <div className="mt-6 grid gap-3 md:grid-cols-[1.4fr_auto]">
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Rechercher un titre, un outil, un contenu…"
+            className="field"
+          />
+          <select
+            value={toolFilter}
+            onChange={(event) => setToolFilter(event.target.value)}
+            className="field md:min-w-[220px]"
+          >
+            <option value="all">Toutes les catégories</option>
+            {listedTools().map((tool) => (
+              <option key={tool.slug} value={tool.slug}>
+                {tool.menu}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {(
+            [
+              ["all", "Tout"],
+              ["favorites", "Favoris"],
+              ["text", "Texte"],
+              ["image", "Visuels"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setMode(value)}
+              className={`rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition ${
+                mode === value
+                  ? "bg-gradient-to-r from-electric to-accent-deep text-white"
+                  : "badge-glow text-muted hover:text-ink"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {categories.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {categories.map((category) => (
+              <button
+                key={category.slug}
+                type="button"
+                onClick={() => setToolFilter(category.slug)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  toolFilter === category.slug
+                    ? "border-electric/50 bg-accent-soft text-electric"
+                    : "border-line bg-white/5 text-muted hover:text-ink"
+                }`}
+              >
+                {category.label} · {category.count}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {error && (
+          <p className="mt-4 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+            {error}
+          </p>
+        )}
+
+        {filtered.length === 0 ? (
+          <div className="mt-8 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-12 text-center">
+            <p className="text-sm text-muted">
+              {creations.length === 0
+                ? "Aucune création pour le moment."
+                : "Aucun résultat pour ces filtres."}
+            </p>
             <Link href="/outils/instagram" className="btn-primary mt-5 inline-flex">
               Créer une publication
             </Link>
           </div>
         ) : (
           <div className="mt-8 space-y-4">
-            {creations.map((creation) => {
+            <p className="text-xs text-muted">
+              {filtered.length} résultat{filtered.length > 1 ? "s" : ""} · historique du plus récent au plus ancien
+            </p>
+            {filtered.map((creation) => {
               const isImage = creation.kind === "image" || Boolean(creation.imageUrl);
+              const fav = favorites.includes(creation.id);
               return (
-                <article key={creation.id} className="surface-card p-6">
+                <article key={creation.id} className="surface-card rise p-6">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex gap-3">
                       <ToolIcon slug={creation.tool} size="sm" />
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warm">
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-violet">
                           {getTool(creation.tool)?.menu ?? creation.tool}
                           {creation.demo ? " · Démonstration" : ""}
                           {isImage ? " · Visuel" : ""}
@@ -72,12 +228,27 @@ export default function CreationsPage() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex gap-3 text-sm">
+                    <div className="flex flex-wrap gap-3 text-sm">
+                      <button
+                        type="button"
+                        onClick={() => toggleFavorite(creation.id)}
+                        className={fav ? "font-semibold text-warm" : "font-semibold text-muted hover:text-warm"}
+                      >
+                        {fav ? "★ Favori" : "☆ Favori"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === creation.id}
+                        onClick={() => duplicate(creation.id)}
+                        className="font-semibold text-electric disabled:opacity-50"
+                      >
+                        Dupliquer
+                      </button>
                       {isImage && creation.imageUrl ? (
                         <button
                           type="button"
                           onClick={() => downloadImage(creation)}
-                          className="font-semibold text-accent"
+                          className="font-semibold text-turquoise"
                         >
                           Télécharger
                         </button>
@@ -88,22 +259,23 @@ export default function CreationsPage() {
                             await navigator.clipboard.writeText(creation.content);
                             setCopied(creation.id);
                           }}
-                          className="font-semibold text-accent"
+                          className="font-semibold text-turquoise"
                         >
                           {copied === creation.id ? "Copié" : "Copier"}
                         </button>
                       )}
                       <button
                         type="button"
+                        disabled={busyId === creation.id}
                         onClick={() => remove(creation.id)}
-                        className="text-muted transition hover:text-ink"
+                        className="text-muted transition hover:text-warm disabled:opacity-50"
                       >
                         Supprimer
                       </button>
                     </div>
                   </div>
                   {isImage && creation.imageUrl ? (
-                    <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-sand/30">
+                    <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-black/20">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={creation.imageUrl}
@@ -112,8 +284,16 @@ export default function CreationsPage() {
                       />
                     </div>
                   ) : (
-                    <p className="mt-4 whitespace-pre-line text-sm leading-7 text-ink">{creation.content}</p>
+                    <p className="mt-4 whitespace-pre-line text-sm leading-7 text-ink/90">{creation.content}</p>
                   )}
+                  <div className="mt-4">
+                    <Link
+                      href={`/outils/${creation.tool}`}
+                      className="text-sm font-semibold text-electric hover:text-violet"
+                    >
+                      Rouvrir l&apos;outil →
+                    </Link>
+                  </div>
                 </article>
               );
             })}

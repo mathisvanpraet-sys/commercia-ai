@@ -319,7 +319,7 @@ function Workspace({ tool }: { tool: Tool }) {
           </p>
         )}
         {error && (
-          <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm leading-6 text-rose-900">
+          <div className="mt-4 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-4 text-sm leading-6 text-rose-100">
             <p>{error}</p>
             {locked && (
               <Link href="/tarifs" className="mt-3 inline-block font-semibold text-accent">

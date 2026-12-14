@@ -4,10 +4,10 @@ import { Logo } from "@/components/logo";
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[1.05fr_0.95fr]">
-      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-accent via-accent-deep to-[#083b37] p-10 text-white lg:flex lg:flex-col lg:justify-between">
+      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-[#0ea5e9] via-[#3b82f6] to-[#7c3aed] p-10 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute inset-0">
-          <div className="absolute -left-16 top-20 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-          <div className="absolute bottom-10 right-0 h-72 w-72 rounded-full bg-warm/30 blur-3xl" />
+          <div className="absolute -left-16 top-20 h-64 w-64 rounded-full bg-turquoise/30 blur-3xl" />
+          <div className="absolute bottom-10 right-0 h-72 w-72 rounded-full bg-warm/35 blur-3xl" />
         </div>
         <Link href="/" className="relative">
           <Logo light />

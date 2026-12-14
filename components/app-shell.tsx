@@ -58,7 +58,9 @@ function Shell({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const ratio = account ? Math.min(100, Math.round((account.used / account.limit) * 100)) : 0;
+  const textUsed = account?.quotas?.text.used ?? account?.used ?? 0;
+  const textLimit = account?.quotas?.text.limit ?? account?.limit ?? 0;
+  const textRatio = textLimit > 0 ? Math.min(100, Math.round((textUsed / textLimit) * 100)) : 0;
 
   const nav = (
     <>
@@ -71,7 +73,9 @@ function Shell({ children }: { children: React.ReactNode }) {
               href={link.href}
               onClick={() => setOpen(false)}
               className={`rounded-2xl px-3 py-2.5 text-sm transition ${
-                active ? "bg-accent-soft font-semibold text-accent-deep" : "text-muted hover:bg-white hover:text-ink"
+                active
+                  ? "bg-accent-soft font-semibold text-electric"
+                  : "text-muted hover:bg-white/5 hover:text-ink"
               }`}
             >
               {link.label}
@@ -95,7 +99,9 @@ function Shell({ children }: { children: React.ReactNode }) {
               href={link.href}
               onClick={() => setOpen(false)}
               className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition ${
-                active ? "bg-accent-soft font-semibold text-accent-deep" : "text-muted hover:bg-white hover:text-ink"
+                active
+                  ? "bg-accent-soft font-semibold text-electric"
+                  : "text-muted hover:bg-white/5 hover:text-ink"
               } ${unlocked ? "" : "opacity-70"}`}
             >
               <ToolIcon slug={link.slug} size="sm" />
@@ -122,7 +128,9 @@ function Shell({ children }: { children: React.ReactNode }) {
               href={link.href}
               onClick={() => setOpen(false)}
               className={`rounded-2xl px-3 py-2.5 text-sm transition ${
-                active ? "bg-accent-soft font-semibold text-accent-deep" : "text-muted hover:bg-white hover:text-ink"
+                active
+                  ? "bg-accent-soft font-semibold text-electric"
+                  : "text-muted hover:bg-white/5 hover:text-ink"
               }`}
             >
               {link.label}
@@ -139,13 +147,13 @@ function Shell({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           aria-label="Fermer le menu"
-          className="fixed inset-0 z-20 bg-ink/35 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-20 bg-black/50 backdrop-blur-sm md:hidden"
           onClick={() => setOpen(false)}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-[280px] flex-col overflow-y-auto border-r border-line bg-white/90 px-4 py-5 backdrop-blur-xl transition duration-300 md:static md:translate-x-0 ${
+        className={`shell-aside fixed inset-y-0 left-0 z-30 flex w-[280px] flex-col overflow-y-auto px-4 py-5 transition duration-300 md:static md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -154,8 +162,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         </Link>
         <div className="flex flex-1 flex-col">{nav}</div>
 
-        <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white to-accent-soft/60 p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-warm">
+        <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white/10 to-violet/10 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-turquoise">
             {account?.isAdmin
               ? "Mode test admin"
               : `Offre ${account ? planName(account.plan) : loadingAccount ? "…" : "—"}`}
@@ -165,26 +173,32 @@ function Shell({ children }: { children: React.ReactNode }) {
           {account && (
             <div className="mt-3">
               <div className="mb-1 flex justify-between text-[11px] text-muted">
-                <span>Utilisées ce mois</span>
+                <span>Texte ce mois</span>
                 <span>
-                  {account.used} / {account.limit}
+                  {textUsed} / {textLimit}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-sand">
-                <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${ratio}%` }} />
+              <div className="quota-bar">
+                <span style={{ width: `${textRatio}%` }} />
               </div>
               <p className="mt-1.5 text-[11px] text-muted">
-                {account.remaining} restante{account.remaining > 1 ? "s" : ""}
+                Images {account.quotas?.images.used ?? 0}/{account.quotas?.images.limit ?? 0}
+                {" · "}
+                Vidéos {account.quotas?.videos.used ?? 0}/{account.quotas?.videos.limit ?? 0}
               </p>
             </div>
           )}
           {account ? (
-            <button type="button" onClick={logout} className="mt-3 text-sm font-medium text-accent hover:text-accent-deep">
+            <button
+              type="button"
+              onClick={logout}
+              className="mt-3 text-sm font-medium text-electric hover:text-violet"
+            >
               Se déconnecter
             </button>
           ) : (
             !loadingAccount && (
-              <Link href="/connexion" className="mt-3 inline-block text-sm font-medium text-accent">
+              <Link href="/connexion" className="mt-3 inline-block text-sm font-medium text-electric">
                 Se connecter
               </Link>
             )
@@ -193,7 +207,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        <div className="flex items-center justify-between border-b border-line bg-white/70 px-4 py-3 backdrop-blur md:hidden">
+        <div className="flex items-center justify-between border-b border-line bg-black/20 px-4 py-3 backdrop-blur md:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}

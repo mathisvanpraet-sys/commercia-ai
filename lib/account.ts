@@ -99,6 +99,11 @@ export async function removeCreation(id: string) {
   await send(`/api/creations/${id}`, { method: "DELETE" });
 }
 
+export async function duplicateCreation(id: string) {
+  const data = await send(`/api/creations/${id}/duplicate`, { method: "POST" });
+  return data.creation as Creation;
+}
+
 /** Opens Stripe Customer Portal to update payment method (régularisation). */
 export async function openBillingPortal() {
   const data = await send("/api/billing/portal", { method: "POST" });

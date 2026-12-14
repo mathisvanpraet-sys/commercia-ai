@@ -1,21 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6f4ef;
-  --foreground: #15202b;
-  --canvas: #f6f4ef;
-  --ink: #15202b;
-  --muted: #667085;
-  --line: #e7e2d8;
-  --card: #ffffff;
-  --accent: #0f766e;
-  --accent-deep: #0b5b55;
-  --accent-soft: #e7f5f3;
-  --warm: #c9783c;
-  --warm-soft: #fff1e6;
-  --sand: #f0ebe3;
-  --glow: rgba(15, 118, 110, 0.18);
-  --shadow: 0 18px 50px rgba(21, 32, 43, 0.08);
+  --background: #070b1a;
+  --foreground: #eef2ff;
+  --canvas: #070b1a;
+  --ink: #eef2ff;
+  --muted: #9aa3c7;
+  --line: rgba(148, 163, 255, 0.18);
+  --card: rgba(18, 24, 48, 0.72);
+  --accent: #3b82f6;
+  --accent-deep: #7c3aed;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --warm: #fb7185;
+  --warm-soft: rgba(251, 113, 133, 0.16);
+  --sand: rgba(34, 211, 238, 0.1);
+  --turquoise: #22d3ee;
+  --violet: #a78bfa;
+  --electric: #38bdf8;
+  --orange: #fb923c;
+  --glow: rgba(59, 130, 246, 0.35);
+  --glow-violet: rgba(124, 58, 237, 0.3);
+  --shadow: 0 22px 60px rgba(2, 6, 23, 0.45);
 }
 
 @theme inline {
@@ -32,47 +37,58 @@
   --color-warm: var(--warm);
   --color-warm-soft: var(--warm-soft);
   --color-sand: var(--sand);
+  --color-turquoise: var(--turquoise);
+  --color-violet: var(--violet);
+  --color-electric: var(--electric);
+  --color-orange: var(--orange);
   --color-pine: var(--accent);
   --color-pine-deep: var(--accent-deep);
-  --color-gold: var(--warm);
-  --font-sans: var(--font-plus-jakarta);
-  --font-display: var(--font-outfit);
+  --color-gold: var(--orange);
+  --font-sans: var(--font-manrope);
+  --font-display: var(--font-sora);
 }
 
 body {
   background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(15, 118, 110, 0.1), transparent 55%),
-    radial-gradient(900px 500px at 90% 0%, rgba(201, 120, 60, 0.1), transparent 50%),
-    var(--canvas);
+    radial-gradient(1100px 700px at 8% -8%, rgba(59, 130, 246, 0.28), transparent 55%),
+    radial-gradient(900px 600px at 92% 0%, rgba(124, 58, 237, 0.32), transparent 50%),
+    radial-gradient(800px 500px at 50% 110%, rgba(34, 211, 238, 0.14), transparent 55%),
+    linear-gradient(180deg, #070b1a 0%, #0b1228 45%, #111036 100%);
   color: var(--ink);
-  font-family: var(--font-plus-jakarta), sans-serif;
+  font-family: var(--font-manrope), sans-serif;
+  min-height: 100%;
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--accent) 28%, white);
+  background: color-mix(in oklab, var(--accent) 45%, white);
+  color: white;
 }
 
 .font-display {
-  font-family: var(--font-outfit), var(--font-plus-jakarta), sans-serif;
-  letter-spacing: -0.03em;
+  font-family: var(--font-sora), var(--font-manrope), sans-serif;
+  letter-spacing: -0.04em;
 }
 
 .surface-card {
   border: 1px solid var(--line);
   border-radius: 1.5rem;
-  background: color-mix(in oklab, var(--card) 94%, white);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)),
+    var(--card);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(18px);
   transition:
-    transform 220ms ease,
-    box-shadow 220ms ease,
-    border-color 220ms ease;
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease,
+    border-color 240ms ease;
 }
 
 .surface-card-hover:hover {
-  transform: translateY(-3px);
-  border-color: color-mix(in oklab, var(--accent) 28%, var(--line));
-  box-shadow: 0 24px 60px rgba(21, 32, 43, 0.12);
+  transform: translateY(-4px);
+  border-color: color-mix(in oklab, var(--turquoise) 35%, var(--line));
+  box-shadow:
+    0 28px 70px rgba(2, 6, 23, 0.55),
+    0 0 0 1px rgba(56, 189, 248, 0.12);
 }
 
 .btn-primary {
@@ -81,12 +97,14 @@ body {
   justify-content: center;
   gap: 0.5rem;
   border-radius: 9999px;
-  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-deep) 100%);
-  padding: 0.8rem 1.4rem;
+  background: linear-gradient(135deg, #38bdf8 0%, #3b82f6 40%, #7c3aed 100%);
+  padding: 0.85rem 1.45rem;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 650;
   color: white;
-  box-shadow: 0 12px 28px var(--glow);
+  box-shadow:
+    0 12px 30px var(--glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transition:
     transform 180ms ease,
     box-shadow 180ms ease,
@@ -94,9 +112,11 @@ body {
 }
 
 .btn-primary:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.05);
-  box-shadow: 0 16px 34px var(--glow);
+  transform: translateY(-2px) scale(1.01);
+  filter: brightness(1.06);
+  box-shadow:
+    0 18px 40px var(--glow-violet),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .btn-secondary {
@@ -106,10 +126,10 @@ body {
   gap: 0.5rem;
   border-radius: 9999px;
   border: 1px solid var(--line);
-  background: color-mix(in oklab, var(--card) 85%, white);
-  padding: 0.8rem 1.4rem;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0.85rem 1.45rem;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--ink);
   transition:
     transform 180ms ease,
@@ -119,15 +139,16 @@ body {
 
 .btn-secondary:hover {
   transform: translateY(-1px);
-  background: var(--sand);
-  border-color: color-mix(in oklab, var(--accent) 25%, var(--line));
+  background: rgba(255, 255, 255, 0.1);
+  border-color: color-mix(in oklab, var(--violet) 40%, var(--line));
 }
 
 .field {
   width: 100%;
   border-radius: 1rem;
   border: 1px solid var(--line);
-  background: white;
+  background: rgba(7, 11, 26, 0.55);
+  color: var(--ink);
   padding: 0.8rem 1rem;
   outline: none;
   transition:
@@ -135,15 +156,48 @@ body {
     box-shadow 160ms ease;
 }
 
+.field::placeholder {
+  color: color-mix(in oklab, var(--muted) 80%, transparent);
+}
+
 .field:focus {
-  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
-  box-shadow: 0 0 0 4px var(--accent-soft);
+  border-color: color-mix(in oklab, var(--electric) 60%, var(--line));
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.18);
+}
+
+.shell-aside {
+  background:
+    linear-gradient(180deg, rgba(17, 24, 56, 0.92), rgba(10, 14, 34, 0.96)),
+    radial-gradient(circle at 20% 0%, rgba(59, 130, 246, 0.2), transparent 45%);
+  border-right: 1px solid var(--line);
+  backdrop-filter: blur(20px);
+}
+
+.quota-bar {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.quota-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--turquoise), var(--accent), var(--accent-deep));
+  transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.badge-glow {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -170,8 +224,18 @@ body {
   }
 }
 
+@keyframes pulse-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(56, 189, 248, 0);
+  }
+}
+
 .rise {
-  animation: rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .float-soft {
@@ -180,14 +244,25 @@ body {
 
 .mesh-panel {
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(231, 245, 243, 0.75)),
-    radial-gradient(circle at 20% 20%, rgba(201, 120, 60, 0.16), transparent 40%),
-    radial-gradient(circle at 80% 0%, rgba(15, 118, 110, 0.18), transparent 45%);
+    linear-gradient(145deg, rgba(59, 130, 246, 0.18), rgba(124, 58, 237, 0.12)),
+    radial-gradient(circle at 18% 20%, rgba(34, 211, 238, 0.22), transparent 42%),
+    radial-gradient(circle at 85% 10%, rgba(251, 113, 133, 0.18), transparent 40%),
+    rgba(12, 16, 40, 0.75);
+}
+
+.gradient-text {
+  background: linear-gradient(120deg, #67e8f9, #60a5fa, #c4b5fd, #fb7185);
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 8s ease infinite alternate;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .float-soft,
+  .gradient-text,
   .btn-primary,
   .btn-secondary {
     animation: none;
@@ -195,7 +270,8 @@ body {
   }
 
   .btn-primary:hover,
-  .btn-secondary:hover {
+  .btn-secondary:hover,
+  .surface-card-hover:hover {
     transform: none;
   }
 }

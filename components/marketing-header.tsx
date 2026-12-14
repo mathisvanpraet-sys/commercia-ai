@@ -36,7 +36,7 @@ export function MarketingHeader() {
           </Link>
           <button
             type="button"
-            className="rounded-full border border-line bg-white px-3 py-2 text-sm font-medium md:hidden"
+            className="rounded-full border border-line bg-card px-3 py-2 text-sm font-medium md:hidden"
             aria-expanded={open}
             aria-label="Ouvrir le menu"
             onClick={() => setOpen((value) => !value)}
