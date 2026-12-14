@@ -7,6 +7,7 @@ import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
+import { readActiveEstablishment } from "@/lib/org/establishment-context";
 import { BillingGraceBanner } from "@/components/billing-grace-banner";
 import { Logo } from "@/components/logo";
 import { ToolIcon } from "@/components/tool-icon";
@@ -24,6 +25,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(true);
+  const [activeEstablishmentName, setActiveEstablishmentName] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -37,6 +39,19 @@ function Shell({ children }: { children: React.ReactNode }) {
       });
     return () => {
       active = false;
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    function syncEstablishment() {
+      setActiveEstablishmentName(readActiveEstablishment()?.name ?? null);
+    }
+    syncEstablishment();
+    window.addEventListener("commercia-establishment-changed", syncEstablishment);
+    window.addEventListener("storage", syncEstablishment);
+    return () => {
+      window.removeEventListener("commercia-establishment-changed", syncEstablishment);
+      window.removeEventListener("storage", syncEstablishment);
     };
   }, [pathname]);
 
@@ -233,6 +248,14 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="px-4 py-5 sm:px-5 md:px-8 md:py-8">
           <BillingGraceBanner account={account} />
+          {activeEstablishmentName ? (
+            <p className="mb-4 text-xs text-muted">
+              Établissement actif :{" "}
+              <Link href="/etablissements" className="font-semibold text-accent">
+                {activeEstablishmentName}
+              </Link>
+            </p>
+          ) : null}
           {children}
         </div>
       </div>

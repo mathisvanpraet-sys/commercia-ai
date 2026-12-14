@@ -59,6 +59,21 @@ export default function SettingsPage() {
       <div className="mx-auto max-w-3xl">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Compte</p>
         <h1 className="page-title mt-2 font-display tracking-tight">Paramètres</h1>
+        {account?.plan === "business" || account?.isAdmin ? (
+          <p className="mt-4 text-sm">
+            <Link href="/parametres/equipe" className="font-semibold text-accent">
+              Gérer l&apos;équipe →
+            </Link>
+            {" · "}
+            <Link href="/etablissements" className="font-semibold text-accent">
+              Établissements
+            </Link>
+            {" · "}
+            <Link href="/marketing" className="font-semibold text-accent">
+              Marketing
+            </Link>
+          </p>
+        ) : null}
         <p className="mt-3 text-sm leading-6 text-muted">
           Le mot de passe est géré par Supabase. Il n&apos;est pas enregistré dans le navigateur.
           {" "}

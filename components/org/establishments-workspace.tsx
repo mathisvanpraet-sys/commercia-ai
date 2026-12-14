@@ -1,0 +1,313 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { BUSINESS_ORG_LIMITS } from "@/lib/org/limits";
+import {
+  readActiveEstablishment,
+  writeActiveEstablishment,
+  type ActiveEstablishmentSnapshot,
+} from "@/lib/org/establishment-context";
+
+type Establishment = {
+  id: string;
+  name: string;
+  address: string;
+  postalCode: string;
+  city: string;
+  phone: string;
+  email: string;
+  description: string;
+  commercialInfo: string;
+  sector: string;
+  brandPrimary: string;
+  brandSecondary: string;
+  isPrimary: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+};
+
+export function EstablishmentsWorkspace() {
+  const [items, setItems] = useState<Establishment[]>([]);
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    name: "",
+    address: "",
+    postalCode: "",
+    city: "",
+    phone: "",
+    email: "",
+    sector: "",
+    description: "",
+    commercialInfo: "",
+  });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const response = await fetch(`/api/establishments?archived=${showArchived ? "1" : "0"}`, {
+      credentials: "same-origin",
+    });
+    const data = await response.json();
+    setLoading(false);
+    if (!response.ok) {
+      setError(data.error || "Chargement impossible.");
+      return;
+    }
+    setItems(data.establishments ?? []);
+  }, [showArchived]);
+
+  useEffect(() => {
+    void load();
+    const current = readActiveEstablishment();
+    setActiveId(current?.id ?? null);
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.city.toLowerCase().includes(q) ||
+        item.sector.toLowerCase().includes(q),
+    );
+  }, [items, query]);
+
+  function selectActive(item: Establishment) {
+    const snapshot: ActiveEstablishmentSnapshot = {
+      id: item.id,
+      name: item.name,
+      city: item.city,
+      sector: item.sector,
+      brandPrimary: item.brandPrimary,
+      brandSecondary: item.brandSecondary,
+      commercialInfo: item.commercialInfo,
+    };
+    writeActiveEstablishment(snapshot);
+    setActiveId(item.id);
+    setInfo(`Établissement actif : ${item.name}`);
+  }
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const response = await fetch("/api/establishments", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      setError(data.error || "Création impossible.");
+      return;
+    }
+    setForm({
+      name: "",
+      address: "",
+      postalCode: "",
+      city: "",
+      phone: "",
+      email: "",
+      sector: "",
+      description: "",
+      commercialInfo: "",
+    });
+    setInfo("Établissement créé.");
+    await load();
+  }
+
+  async function archive(id: string) {
+    if (!confirm("Archiver cet établissement ?")) return;
+    const response = await fetch(`/api/establishments/${id}`, {
+      method: "DELETE",
+      credentials: "same-origin",
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      setError(data.error || "Archivage impossible.");
+      return;
+    }
+    if (activeId === id) {
+      writeActiveEstablishment(null);
+      setActiveId(null);
+    }
+    await load();
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <section className="surface-card p-5 md:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Business</p>
+        <h1 className="page-title mt-1 font-display">Établissements</h1>
+        <p className="mt-3 text-sm text-muted">
+          Gérez plusieurs magasins. L&apos;établissement actif personnalise les outils IA (nom, secteur,
+          identité). Limite {BUSINESS_ORG_LIMITS.maxEstablishments} établissements actifs.
+        </p>
+        {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
+        {info ? <p className="mt-4 text-sm text-turquoise">{info}</p> : null}
+        <p className="mt-4 text-sm">
+          <Link href="/dashboard" className="font-semibold text-accent">
+            ← Tableau de bord
+          </Link>
+        </p>
+      </section>
+
+      <section className="surface-card p-5 md:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <input
+            className="field text-sm sm:flex-1"
+            placeholder="Rechercher un magasin…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(event) => setShowArchived(event.target.checked)}
+            />
+            Inclure archivés
+          </label>
+        </div>
+
+        <div className="mt-4 grid gap-3">
+          {loading ? <p className="text-sm text-muted">Chargement…</p> : null}
+          {!loading && !filtered.length ? (
+            <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
+              Aucun établissement. Créez le premier magasin ci-dessous.
+            </p>
+          ) : null}
+          {filtered.map((item) => (
+            <div
+              key={item.id}
+              className={`rounded-2xl border p-4 ${
+                activeId === item.id ? "border-accent bg-accent-soft/30" : "border-line bg-white/5"
+              }`}
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="font-medium">
+                    {item.name}
+                    {item.isPrimary ? (
+                      <span className="ml-2 text-xs font-semibold text-turquoise">Principal</span>
+                    ) : null}
+                    {item.archivedAt ? (
+                      <span className="ml-2 text-xs text-muted">Archivé</span>
+                    ) : null}
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    {[item.address, item.postalCode, item.city].filter(Boolean).join(", ") || "Adresse non renseignée"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted">{item.sector || "Secteur non renseigné"}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!item.archivedAt ? (
+                    <button type="button" className="btn-primary text-xs" onClick={() => selectActive(item)}>
+                      {activeId === item.id ? "Actif" : "Sélectionner"}
+                    </button>
+                  ) : null}
+                  {!item.isPrimary && !item.archivedAt ? (
+                    <button type="button" className="btn-secondary text-xs" onClick={() => void archive(item.id)}>
+                      Archiver
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="surface-card p-5 md:p-6">
+        <h2 className="font-display text-xl">Ajouter un établissement</h2>
+        <form onSubmit={create} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm sm:col-span-2">
+            Nom commercial
+            <input
+              required
+              className="field mt-1 text-sm"
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
+            />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            Adresse
+            <input
+              className="field mt-1 text-sm"
+              value={form.address}
+              onChange={(event) => setForm({ ...form, address: event.target.value })}
+            />
+          </label>
+          <label className="text-sm">
+            Code postal
+            <input
+              className="field mt-1 text-sm"
+              value={form.postalCode}
+              onChange={(event) => setForm({ ...form, postalCode: event.target.value })}
+            />
+          </label>
+          <label className="text-sm">
+            Ville
+            <input
+              className="field mt-1 text-sm"
+              value={form.city}
+              onChange={(event) => setForm({ ...form, city: event.target.value })}
+            />
+          </label>
+          <label className="text-sm">
+            Téléphone
+            <input
+              className="field mt-1 text-sm"
+              value={form.phone}
+              onChange={(event) => setForm({ ...form, phone: event.target.value })}
+            />
+          </label>
+          <label className="text-sm">
+            E-mail
+            <input
+              className="field mt-1 text-sm"
+              value={form.email}
+              onChange={(event) => setForm({ ...form, email: event.target.value })}
+            />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            Secteur
+            <input
+              className="field mt-1 text-sm"
+              value={form.sector}
+              onChange={(event) => setForm({ ...form, sector: event.target.value })}
+            />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            Description
+            <textarea
+              className="field mt-1 text-sm"
+              rows={3}
+              value={form.description}
+              onChange={(event) => setForm({ ...form, description: event.target.value })}
+            />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            Informations commerciales
+            <textarea
+              className="field mt-1 text-sm"
+              rows={3}
+              value={form.commercialInfo}
+              onChange={(event) => setForm({ ...form, commercialInfo: event.target.value })}
+            />
+          </label>
+          <button type="submit" className="btn-primary sm:col-span-2">
+            Créer l&apos;établissement
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

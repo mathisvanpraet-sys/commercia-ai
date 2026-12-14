@@ -1,0 +1,62 @@
+import "server-only";
+import type { OrgAction } from "@/lib/org/permissions";
+import { accountContext } from "@/lib/server/account-source";
+import {
+  ensureBusinessOrganization,
+  requireOrgAction,
+} from "@/lib/server/org";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
+import { NextResponse } from "next/server";
+
+export async function withBusinessOrg(action: OrgAction) {
+  const context = await accountContext();
+  if (context.kind === "none") {
+    return { error: NextResponse.json({ error: "Connectez-vous." }, { status: 401 }) };
+  }
+  if (context.kind === "local") {
+    return {
+      error: NextResponse.json(
+        { error: "Les organisations Business nécessitent un compte Supabase Preview." },
+        { status: 400 },
+      ),
+    };
+  }
+
+  const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+  if ("error" in loaded) {
+    return { error: NextResponse.json({ error: loaded.error }, { status: loaded.status }) };
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    return {
+      error: NextResponse.json(
+        { error: "Organisation indisponible : client administratif non configuré." },
+        { status: 503 },
+      ),
+    };
+  }
+
+  const ensured = await ensureBusinessOrganization(admin, {
+    userId: context.authUser.id,
+    plan: loaded.account.plan,
+    displayName: loaded.account.name,
+    shopName: loaded.account.shopName,
+  });
+  if (!ensured.ok) {
+    return { error: NextResponse.json({ error: ensured.error }, { status: ensured.status }) };
+  }
+
+  const authorized = await requireOrgAction(admin, context.authUser.id, action);
+  if (!authorized.ok) {
+    return { error: NextResponse.json({ error: authorized.error }, { status: authorized.status }) };
+  }
+
+  return {
+    admin,
+    account: loaded.account,
+    authUser: context.authUser,
+    membership: authorized.membership,
+  };
+}

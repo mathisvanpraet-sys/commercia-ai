@@ -1,0 +1,331 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
+
+type Member = {
+  userId: string;
+  role: OrgRole;
+  joinedAt: string;
+  email?: string;
+  name?: string;
+};
+
+type Invitation = {
+  id: string;
+  email: string;
+  role: string;
+  expiresAt: string;
+  status: string;
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  owner: "Propriétaire",
+  admin: "Admin",
+  editor: "Éditeur",
+  viewer: "Lecteur",
+};
+
+export function TeamWorkspace() {
+  const search = useSearchParams();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
+  const [orgName, setOrgName] = useState("");
+  const [role, setRole] = useState<OrgRole | "">("");
+  const [billingUserId, setBillingUserId] = useState("");
+  const [members, setMembers] = useState<Member[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"admin" | "editor" | "viewer">("editor");
+  const [acceptUrl, setAcceptUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [orgRes, invRes] = await Promise.all([
+        fetch("/api/org", { credentials: "same-origin" }),
+        fetch("/api/org/invitations", { credentials: "same-origin" }),
+      ]);
+      const orgData = await orgRes.json();
+      const invData = await invRes.json();
+      if (!orgRes.ok) {
+        setError(orgData.error || "Accès équipe indisponible.");
+        setLoading(false);
+        return;
+      }
+      setOrgName(orgData.organization?.name ?? "");
+      setRole(orgData.organization?.role ?? "");
+      setBillingUserId(orgData.organization?.billingUserId ?? "");
+      setMembers(orgData.members ?? []);
+      if (invRes.ok) setInvitations(invData.invitations ?? []);
+    } catch {
+      setError("Chargement impossible.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const token = search.get("invite");
+    if (!token) return;
+    setBusy(true);
+    fetch("/api/org/invitations/accept", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) {
+          setError(data.error || "Invitation refusée.");
+          return;
+        }
+        setInfo("Invitation acceptée. Bienvenue dans l'équipe.");
+        await load();
+      })
+      .finally(() => setBusy(false));
+  }, [search, load]);
+
+  async function invite(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setAcceptUrl("");
+    const response = await fetch("/api/org/invitations", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, role: inviteRole }),
+    });
+    const data = await response.json();
+    setBusy(false);
+    if (!response.ok) {
+      setError(data.error || "Invitation impossible.");
+      return;
+    }
+    setAcceptUrl(data.invitation?.acceptUrl ?? "");
+    setInfo(data.notice || "Invitation créée.");
+    setEmail("");
+    await load();
+  }
+
+  async function changeRole(userId: string, next: OrgRole) {
+    if (!confirm(`Changer le rôle de ce membre en « ${ROLE_LABEL[next]} » ?`)) return;
+    setBusy(true);
+    const response = await fetch("/api/org/members", {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, role: next }),
+    });
+    const data = await response.json();
+    setBusy(false);
+    if (!response.ok) {
+      setError(data.error || "Modification impossible.");
+      return;
+    }
+    await load();
+  }
+
+  async function removeMember(userId: string) {
+    if (!confirm("Retirer ce collaborateur de l'organisation ?")) return;
+    setBusy(true);
+    const response = await fetch("/api/org/members", {
+      method: "DELETE",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId }),
+    });
+    const data = await response.json();
+    setBusy(false);
+    if (!response.ok) {
+      setError(data.error || "Retrait impossible.");
+      return;
+    }
+    await load();
+  }
+
+  async function invitationAction(id: string, action: "revoke" | "resend") {
+    setBusy(true);
+    const response = await fetch("/api/org/invitations", {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, action }),
+    });
+    const data = await response.json();
+    setBusy(false);
+    if (!response.ok) {
+      setError(data.error || "Action impossible.");
+      return;
+    }
+    if (data.invitation?.acceptUrl) setAcceptUrl(data.invitation.acceptUrl);
+    await load();
+  }
+
+  const canInvite = role === "owner" || role === "admin";
+
+  if (loading) {
+    return <p className="text-sm text-muted">Chargement de l&apos;équipe…</p>;
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <section className="surface-card p-5 md:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Business</p>
+        <h1 className="page-title mt-1 font-display">Équipe</h1>
+        <p className="mt-3 text-sm text-muted">
+          {orgName ? (
+            <>
+              Organisation <strong className="text-ink">{orgName}</strong>
+              {role ? ` · votre rôle : ${ROLE_LABEL[role]}` : null}
+            </>
+          ) : (
+            "Gérez les collaborateurs de votre compte Business."
+          )}
+        </p>
+        <p className="mt-2 text-xs text-muted">
+          Limite {BUSINESS_ORG_LIMITS.maxMembers} membres · invitations valides{" "}
+          {BUSINESS_ORG_LIMITS.invitationTtlDays} jours · quotas IA partagés sur le compte propriétaire.
+        </p>
+        {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
+        {info ? <p className="mt-4 text-sm text-turquoise">{info}</p> : null}
+        {acceptUrl ? (
+          <div className="mt-4 rounded-2xl border border-line bg-white/5 p-4 text-sm">
+            <p className="font-medium">Lien d&apos;invitation (à envoyer manuellement)</p>
+            <p className="mt-2 break-all text-xs text-muted">{acceptUrl}</p>
+          </div>
+        ) : null}
+        <p className="mt-4 text-sm">
+          <Link href="/parametres" className="font-semibold text-accent">
+            ← Paramètres
+          </Link>
+        </p>
+      </section>
+
+      {canInvite ? (
+        <section className="surface-card p-5 md:p-6">
+          <h2 className="font-display text-xl">Inviter un collaborateur</h2>
+          <form onSubmit={invite} className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="email@commerce.fr"
+              className="field text-sm"
+            />
+            <select
+              className="field text-sm"
+              value={inviteRole}
+              onChange={(event) => setInviteRole(event.target.value as typeof inviteRole)}
+            >
+              {role === "owner" ? <option value="admin">Admin</option> : null}
+              <option value="editor">Éditeur</option>
+              <option value="viewer">Lecteur</option>
+            </select>
+            <button type="submit" disabled={busy} className="btn-primary disabled:opacity-60">
+              Inviter
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      <section className="surface-card p-5 md:p-6">
+        <h2 className="font-display text-xl">Collaborateurs</h2>
+        <div className="mt-4 space-y-3">
+          {members.map((member) => (
+            <div
+              key={member.userId}
+              className="flex flex-col gap-3 rounded-2xl border border-line bg-white/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="font-medium">{member.name || member.email || member.userId.slice(0, 8)}</p>
+                <p className="text-xs text-muted">{member.email}</p>
+                <p className="mt-1 text-xs text-muted">
+                  Depuis {new Date(member.joinedAt).toLocaleDateString("fr-FR")}
+                  {member.userId === billingUserId ? " · propriétaire du compte" : ""}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-deep">
+                  {ROLE_LABEL[member.role] ?? member.role}
+                </span>
+                {canInvite && member.role !== "owner" ? (
+                  <>
+                    <select
+                      className="field py-1 text-xs"
+                      value={member.role}
+                      onChange={(event) => void changeRole(member.userId, event.target.value as OrgRole)}
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="editor">Éditeur</option>
+                      <option value="viewer">Lecteur</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="btn-secondary text-xs"
+                      onClick={() => void removeMember(member.userId)}
+                    >
+                      Retirer
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          ))}
+          {!members.length ? <p className="text-sm text-muted">Aucun membre.</p> : null}
+        </div>
+      </section>
+
+      <section className="surface-card p-5 md:p-6">
+        <h2 className="font-display text-xl">Invitations</h2>
+        <div className="mt-4 space-y-3">
+          {invitations.map((invitation) => (
+            <div
+              key={invitation.id}
+              className="flex flex-col gap-2 rounded-2xl border border-line bg-white/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="font-medium">{invitation.email}</p>
+                <p className="text-xs text-muted">
+                  {ROLE_LABEL[invitation.role] ?? invitation.role} · {invitation.status} · expire{" "}
+                  {new Date(invitation.expiresAt).toLocaleDateString("fr-FR")}
+                </p>
+              </div>
+              {canInvite && invitation.status === "pending" ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs"
+                    onClick={() => void invitationAction(invitation.id, "resend")}
+                  >
+                    Renvoyer
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs"
+                    onClick={() => void invitationAction(invitation.id, "revoke")}
+                  >
+                    Révoquer
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ))}
+          {!invitations.length ? <p className="text-sm text-muted">Aucune invitation.</p> : null}
+        </div>
+      </section>
+    </div>
+  );
+}

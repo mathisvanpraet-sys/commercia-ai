@@ -26,7 +26,9 @@ const comparisonRows: string[][] = [
   ["Assistant marketing", "Non", "Non", "Oui", "Oui"],
   ["Vidéos IA (fournisseur)", "Non", "Non", "Prévu", "Prévu"],
   ["Shopify (connexion)", "Non", "Non", "Non", "Prévu"],
-  ["Multi-établissements", "Non", "Non", "Non", "En préparation"],
+  ["Multi-établissements", "Non", "Non", "Non", "Oui"],
+  ["Multi-utilisateurs (équipe)", "Non", "Non", "Non", "Oui"],
+  ["Marketing avancé (campagnes)", "Non", "Non", "Non", "Oui"],
 ];
 
 const faq = [

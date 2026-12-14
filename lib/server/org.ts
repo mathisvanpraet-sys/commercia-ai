@@ -1,0 +1,482 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { planAllows, type PlanId } from "@/lib/billing/plan-access";
+import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
+import { assertOrgAction, type OrgAction } from "@/lib/org/permissions";
+import { createInvitationToken, hashInvitationToken, normalizeInviteEmail } from "@/lib/org/invite-token";
+import type { Establishment, OrgCampaign, Organization, OrganizationInvitation, OrganizationMember } from "@/lib/org/types";
+
+type Membership = { organizationId: string; role: OrgRole; billingUserId: string; orgName: string };
+
+function mapOrg(row: Record<string, unknown>): Organization {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    billingUserId: String(row.billing_user_id),
+    createdAt: String(row.created_at),
+  };
+}
+
+function mapEstablishment(row: Record<string, unknown>): Establishment {
+  return {
+    id: String(row.id),
+    organizationId: String(row.organization_id),
+    name: String(row.name),
+    address: String(row.address ?? ""),
+    postalCode: String(row.postal_code ?? ""),
+    city: String(row.city ?? ""),
+    phone: String(row.phone ?? ""),
+    email: String(row.email ?? ""),
+    logoUrl: String(row.logo_url ?? ""),
+    brandPrimary: String(row.brand_primary ?? "#0f172a"),
+    brandSecondary: String(row.brand_secondary ?? "#38bdf8"),
+    description: String(row.description ?? ""),
+    commercialInfo: String(row.commercial_info ?? ""),
+    sector: String(row.sector ?? ""),
+    isPrimary: Boolean(row.is_primary),
+    archivedAt: row.archived_at ? String(row.archived_at) : null,
+    createdAt: String(row.created_at),
+  };
+}
+
+function mapCampaign(row: Record<string, unknown>): OrgCampaign {
+  return {
+    id: String(row.id),
+    organizationId: String(row.organization_id),
+    establishmentId: row.establishment_id ? String(row.establishment_id) : null,
+    name: String(row.name),
+    objective: String(row.objective ?? ""),
+    description: String(row.description ?? ""),
+    status: row.status as OrgCampaign["status"],
+    startsOn: row.starts_on ? String(row.starts_on) : null,
+    endsOn: row.ends_on ? String(row.ends_on) : null,
+    createdBy: String(row.created_by),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+/** Resolve membership for authenticated user — never trust client org id alone. */
+export async function getMembershipForUser(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<Membership | null> {
+  const { data: membership } = await admin
+    .from("organization_members")
+    .select("organization_id, role")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  if (!membership) return null;
+  const { data: org } = await admin
+    .from("organizations")
+    .select("id, name, billing_user_id")
+    .eq("id", membership.organization_id)
+    .maybeSingle();
+  if (!org) return null;
+  return {
+    organizationId: membership.organization_id as string,
+    role: membership.role as OrgRole,
+    billingUserId: org.billing_user_id as string,
+    orgName: org.name as string,
+  };
+}
+
+export async function requireOrgAction(
+  admin: SupabaseClient,
+  userId: string,
+  action: OrgAction,
+): Promise<
+  | { ok: true; membership: Membership }
+  | { ok: false; status: number; error: string }
+> {
+  const membership = await getMembershipForUser(admin, userId);
+  if (!membership) {
+    return { ok: false, status: 404, error: "Aucune organisation associée à ce compte." };
+  }
+  const gate = assertOrgAction(membership.role, action);
+  if (!gate.ok) return { ok: false, status: 403, error: gate.error };
+  return { ok: true, membership };
+}
+
+export async function requireBusinessPlan(plan: PlanId) {
+  if (!planAllows(plan, "business")) {
+    return {
+      ok: false as const,
+      status: 403,
+      error: "Les fonctionnalités multi-établissements, équipe et marketing avancé sont réservées à Business.",
+    };
+  }
+  return { ok: true as const };
+}
+
+/**
+ * Ensure a Business billing user has an organization + primary establishment.
+ * Idempotent. Attaches legacy personal creations to the primary establishment.
+ */
+export async function ensureBusinessOrganization(
+  admin: SupabaseClient,
+  input: { userId: string; plan: PlanId; displayName: string; shopName: string },
+): Promise<{ ok: true; membership: Membership } | { ok: false; status: number; error: string }> {
+  const planGate = await requireBusinessPlan(input.plan);
+  if (!planGate.ok) return planGate;
+
+  const existing = await getMembershipForUser(admin, input.userId);
+  if (existing) return { ok: true, membership: existing };
+
+  const orgName = (input.shopName || input.displayName || "Mon organisation").slice(0, 120);
+  const { data: org, error: orgError } = await admin
+    .from("organizations")
+    .insert({ name: orgName, billing_user_id: input.userId })
+    .select("id, name, billing_user_id, created_at")
+    .single();
+  if (orgError || !org) {
+    // Race: another request created it
+    const again = await getMembershipForUser(admin, input.userId);
+    if (again) return { ok: true, membership: again };
+    return { ok: false, status: 500, error: "Impossible de créer l'organisation." };
+  }
+
+  const { error: memberError } = await admin.from("organization_members").insert({
+    organization_id: org.id,
+    user_id: input.userId,
+    role: "owner",
+  });
+  if (memberError) {
+    return { ok: false, status: 500, error: "Impossible d'enregistrer le propriétaire." };
+  }
+
+  const primaryName = (input.shopName || orgName).slice(0, 120) || "Établissement principal";
+  const { data: establishment, error: estError } = await admin
+    .from("establishments")
+    .insert({
+      organization_id: org.id,
+      name: primaryName,
+      is_primary: true,
+    })
+    .select("id")
+    .single();
+  if (estError || !establishment) {
+    return { ok: false, status: 500, error: "Impossible de créer l'établissement principal." };
+  }
+
+  // Soft-attach legacy creations (no delete)
+  await admin
+    .from("creations")
+    .update({
+      organization_id: org.id,
+      establishment_id: establishment.id,
+    })
+    .eq("user_id", input.userId)
+    .is("organization_id", null);
+
+  return {
+    ok: true,
+    membership: {
+      organizationId: org.id,
+      role: "owner",
+      billingUserId: input.userId,
+      orgName: org.name,
+    },
+  };
+}
+
+export async function listMembers(admin: SupabaseClient, organizationId: string) {
+  const { data, error } = await admin
+    .from("organization_members")
+    .select("organization_id, user_id, role, joined_at")
+    .eq("organization_id", organizationId)
+    .order("joined_at", { ascending: true });
+  if (error) return { ok: false as const, error: error.message };
+  const members: OrganizationMember[] = [];
+  for (const row of data ?? []) {
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("name")
+      .eq("id", row.user_id)
+      .maybeSingle();
+    let email: string | undefined;
+    try {
+      const { data: authUser } = await admin.auth.admin.getUserById(row.user_id);
+      email = authUser.user?.email;
+    } catch {
+      email = undefined;
+    }
+    members.push({
+      organizationId: row.organization_id,
+      userId: row.user_id,
+      role: row.role as OrgRole,
+      joinedAt: row.joined_at,
+      name: profile?.name,
+      email,
+    });
+  }
+  return { ok: true as const, members };
+}
+
+export async function createInvitation(
+  admin: SupabaseClient,
+  input: {
+    organizationId: string;
+    email: string;
+    role: Exclude<OrgRole, "owner">;
+    invitedBy: string;
+  },
+) {
+  const email = normalizeInviteEmail(input.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false as const, status: 400, error: "Adresse e-mail invalide." };
+  }
+
+  const { count: memberCount } = await admin
+    .from("organization_members")
+    .select("*", { count: "exact", head: true })
+    .eq("organization_id", input.organizationId);
+  const { count: openInvites } = await admin
+    .from("organization_invitations")
+    .select("*", { count: "exact", head: true })
+    .eq("organization_id", input.organizationId)
+    .is("accepted_at", null)
+    .is("revoked_at", null);
+  const occupied = (memberCount ?? 0) + (openInvites ?? 0);
+  if (occupied >= BUSINESS_ORG_LIMITS.maxMembers) {
+    return {
+      ok: false as const,
+      status: 403,
+      error: `Limite de ${BUSINESS_ORG_LIMITS.maxMembers} membres (invitations ouvertes comprises) atteinte.`,
+    };
+  }
+
+  const { raw, hash } = createInvitationToken();
+  const expires = new Date();
+  expires.setUTCDate(expires.getUTCDate() + BUSINESS_ORG_LIMITS.invitationTtlDays);
+
+  const { data, error } = await admin
+    .from("organization_invitations")
+    .insert({
+      organization_id: input.organizationId,
+      email,
+      role: input.role,
+      token_hash: hash,
+      expires_at: expires.toISOString(),
+      invited_by: input.invitedBy,
+    })
+    .select(
+      "id, organization_id, email, role, expires_at, invited_by, created_at, accepted_at, revoked_at",
+    )
+    .single();
+  if (error || !data) {
+    return {
+      ok: false as const,
+      status: 400,
+      error: "Invitation impossible (e-mail déjà invité ou conflit).",
+    };
+  }
+
+  const invitation: OrganizationInvitation = {
+    id: data.id,
+    organizationId: data.organization_id,
+    email: data.email,
+    role: data.role,
+    expiresAt: data.expires_at,
+    invitedBy: data.invited_by,
+    createdAt: data.created_at,
+    acceptedAt: data.accepted_at,
+    revokedAt: data.revoked_at,
+    acceptToken: raw,
+  };
+  return { ok: true as const, invitation };
+}
+
+export async function acceptInvitation(
+  admin: SupabaseClient,
+  input: { rawToken: string; userId: string; userEmail: string },
+) {
+  const hash = hashInvitationToken(input.rawToken.trim());
+  const { data: invite, error } = await admin
+    .from("organization_invitations")
+    .select("*")
+    .eq("token_hash", hash)
+    .maybeSingle();
+  if (error || !invite) {
+    return { ok: false as const, status: 404, error: "Invitation introuvable ou invalide." };
+  }
+  if (invite.revoked_at) {
+    return { ok: false as const, status: 410, error: "Cette invitation a été révoquée." };
+  }
+  if (invite.accepted_at) {
+    return { ok: false as const, status: 409, error: "Cette invitation a déjà été utilisée." };
+  }
+  if (new Date(invite.expires_at).getTime() <= Date.now()) {
+    return { ok: false as const, status: 410, error: "Cette invitation a expiré." };
+  }
+  if (normalizeInviteEmail(invite.email) !== normalizeInviteEmail(input.userEmail)) {
+    return {
+      ok: false as const,
+      status: 403,
+      error: "Connectez-vous avec l'adresse e-mail invitée.",
+    };
+  }
+
+  const existing = await getMembershipForUser(admin, input.userId);
+  if (existing && existing.organizationId !== invite.organization_id) {
+    return {
+      ok: false as const,
+      status: 409,
+      error: "Ce compte appartient déjà à une autre organisation.",
+    };
+  }
+  if (existing?.organizationId === invite.organization_id) {
+    await admin
+      .from("organization_invitations")
+      .update({ accepted_at: new Date().toISOString() })
+      .eq("id", invite.id);
+    return { ok: true as const, organizationId: invite.organization_id as string };
+  }
+
+  const { count: memberCount } = await admin
+    .from("organization_members")
+    .select("*", { count: "exact", head: true })
+    .eq("organization_id", invite.organization_id);
+  if ((memberCount ?? 0) >= BUSINESS_ORG_LIMITS.maxMembers) {
+    return { ok: false as const, status: 403, error: "L'organisation a atteint sa limite de membres." };
+  }
+
+  const { error: joinError } = await admin.from("organization_members").insert({
+    organization_id: invite.organization_id,
+    user_id: input.userId,
+    role: invite.role,
+  });
+  if (joinError) {
+    return { ok: false as const, status: 500, error: "Impossible de rejoindre l'organisation." };
+  }
+  await admin
+    .from("organization_invitations")
+    .update({ accepted_at: new Date().toISOString() })
+    .eq("id", invite.id);
+
+  return { ok: true as const, organizationId: invite.organization_id as string };
+}
+
+export async function listEstablishments(admin: SupabaseClient, organizationId: string, includeArchived = false) {
+  let query = admin
+    .from("establishments")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .order("is_primary", { ascending: false })
+    .order("created_at", { ascending: true });
+  if (!includeArchived) query = query.is("archived_at", null);
+  const { data, error } = await query;
+  if (error) return { ok: false as const, error: error.message };
+  return { ok: true as const, establishments: (data ?? []).map((row) => mapEstablishment(row)) };
+}
+
+export async function createEstablishment(
+  admin: SupabaseClient,
+  organizationId: string,
+  fields: Partial<Establishment> & { name: string },
+) {
+  const { count } = await admin
+    .from("establishments")
+    .select("*", { count: "exact", head: true })
+    .eq("organization_id", organizationId)
+    .is("archived_at", null);
+  if ((count ?? 0) >= BUSINESS_ORG_LIMITS.maxEstablishments) {
+    return {
+      ok: false as const,
+      status: 403,
+      error: `Limite de ${BUSINESS_ORG_LIMITS.maxEstablishments} établissements atteinte.`,
+    };
+  }
+  const name = fields.name.trim().slice(0, 120);
+  if (name.length < 2) {
+    return { ok: false as const, status: 400, error: "Indiquez un nom d'établissement." };
+  }
+  const { data, error } = await admin
+    .from("establishments")
+    .insert({
+      organization_id: organizationId,
+      name,
+      address: (fields.address ?? "").slice(0, 200),
+      postal_code: (fields.postalCode ?? "").slice(0, 20),
+      city: (fields.city ?? "").slice(0, 80),
+      phone: (fields.phone ?? "").slice(0, 40),
+      email: (fields.email ?? "").slice(0, 120),
+      logo_url: (fields.logoUrl ?? "").slice(0, 500),
+      brand_primary: fields.brandPrimary || "#0f172a",
+      brand_secondary: fields.brandSecondary || "#38bdf8",
+      description: (fields.description ?? "").slice(0, 2000),
+      commercial_info: (fields.commercialInfo ?? "").slice(0, 2000),
+      sector: (fields.sector ?? "").slice(0, 120),
+      is_primary: false,
+    })
+    .select("*")
+    .single();
+  if (error || !data) {
+    return { ok: false as const, status: 500, error: "Création d'établissement impossible." };
+  }
+  return { ok: true as const, establishment: mapEstablishment(data) };
+}
+
+export async function listCampaigns(admin: SupabaseClient, organizationId: string) {
+  const { data, error } = await admin
+    .from("org_campaigns")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .order("updated_at", { ascending: false });
+  if (error) return { ok: false as const, error: error.message };
+  return { ok: true as const, campaigns: (data ?? []).map((row) => mapCampaign(row)) };
+}
+
+export async function createCampaign(
+  admin: SupabaseClient,
+  input: {
+    organizationId: string;
+    userId: string;
+    name: string;
+    objective?: string;
+    description?: string;
+    establishmentId?: string | null;
+    startsOn?: string | null;
+    endsOn?: string | null;
+    status?: OrgCampaign["status"];
+  },
+) {
+  const name = input.name.trim().slice(0, 160);
+  if (name.length < 2) {
+    return { ok: false as const, status: 400, error: "Indiquez un nom de campagne." };
+  }
+  const { count } = await admin
+    .from("org_campaigns")
+    .select("*", { count: "exact", head: true })
+    .eq("organization_id", input.organizationId)
+    .neq("status", "archived");
+  if ((count ?? 0) >= BUSINESS_ORG_LIMITS.maxCampaignsActive) {
+    return {
+      ok: false as const,
+      status: 403,
+      error: `Limite de ${BUSINESS_ORG_LIMITS.maxCampaignsActive} campagnes actives atteinte.`,
+    };
+  }
+  const { data, error } = await admin
+    .from("org_campaigns")
+    .insert({
+      organization_id: input.organizationId,
+      establishment_id: input.establishmentId || null,
+      name,
+      objective: (input.objective ?? "").slice(0, 500),
+      description: (input.description ?? "").slice(0, 4000),
+      status: input.status ?? "draft",
+      starts_on: input.startsOn || null,
+      ends_on: input.endsOn || null,
+      created_by: input.userId,
+    })
+    .select("*")
+    .single();
+  if (error || !data) {
+    return { ok: false as const, status: 500, error: "Création de campagne impossible." };
+  }
+  return { ok: true as const, campaign: mapCampaign(data) };
+}
+
+export { mapOrg, mapEstablishment, mapCampaign };

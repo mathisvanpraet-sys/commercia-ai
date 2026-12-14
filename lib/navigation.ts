@@ -25,6 +25,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     links: [
       { href: "/dashboard", label: "Tableau de bord" },
       { href: "/creations", label: "Mes créations" },
+      { href: "/etablissements", label: "Établissements" },
     ],
   },
   {
@@ -41,6 +42,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     id: "marketing",
     label: "Gestion marketing",
     toolSlugs: ["calendrier", "assistant"],
+    links: [{ href: "/marketing", label: "Campagnes & stratégie" }],
   },
   {
     id: "clients",
@@ -58,6 +60,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     links: [
       { href: "/tarifs", label: "Mon abonnement" },
       { href: "/parametres", label: "Paramètres" },
+      { href: "/parametres/equipe", label: "Équipe" },
     ],
   },
 ];

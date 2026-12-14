@@ -99,13 +99,11 @@ export const plans: Plan[] = [
     features: [
       `${TEXT_QUOTAS.business} générations texte par mois`,
       `${IMAGE_QUOTAS.business} images · quota ${VIDEO_QUOTAS.business} vidéos réservé`,
+      "Plusieurs établissements (jusqu'à 5)",
+      "Équipe multi-utilisateurs (jusqu'à 10)",
+      "Marketing avancé multi-établissements",
       "Shopify dès activation de l'app officielle",
       "Tous les outils Pro",
-    ],
-    upcoming: [
-      "Gestion de plusieurs établissements",
-      "Plusieurs utilisateurs sur un même compte",
-      "Outils marketing multi-établissements",
     ],
   },
 ];
