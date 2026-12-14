@@ -31,7 +31,7 @@ const NETWORK_COLORS: Record<string, string> = {
   TikTok: "from-[#22d3ee] to-[#111827]",
 };
 
-function emptyBrief(shopName = ""): CalendarBrief {
+function emptyBrief(shopName = "", startDate = ""): CalendarBrief {
   return {
     companyName: shopName,
     sector: "Commerce indépendant",
@@ -41,7 +41,8 @@ function emptyBrief(shopName = ""): CalendarBrief {
     frequency: CALENDAR_FREQUENCIES[1],
     promotions: "",
     events: "",
-    startDate: new Date().toISOString().slice(0, 10),
+    // startDate filled after mount — new Date() during render breaks Cache Components prerender.
+    startDate,
   };
 }
 
@@ -60,6 +61,12 @@ export function CalendarWorkspace() {
   const [sqlHint, setSqlHint] = useState("");
   const [assistNotes, setAssistNotes] = useState<string[]>([]);
   const [campaignName, setCampaignName] = useState("");
+
+  useEffect(() => {
+    // Client-only wall clock (prerender-safe).
+    const today = new Date().toISOString().slice(0, 10);
+    setBrief((current) => (current.startDate ? current : { ...current, startDate: today }));
+  }, []);
 
   useEffect(() => {
     fetchAccount().then((next) => {
