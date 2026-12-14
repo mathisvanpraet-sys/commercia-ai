@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/billing/expire-graces",
-      "schedule": "0 * * * *"
+      "schedule": "0 3 * * *"
     }
   ]
 }
