@@ -1,37 +1,40 @@
 import { createClient } from "@supabase/supabase-js";
-import { isValidSupabaseHttpsUrl } from "../supabase/config.ts";
+import { auditSupabaseEnv } from "../ops/supabase-env-audit.ts";
+import { resolveAdminSupabaseUrl } from "../ops/supabase-admin-resolve.ts";
 
 /**
  * Server-only Supabase client with the service role (bypasses RLS).
- * Prefer SUPABASE_URL; fall back to NEXT_PUBLIC_SUPABASE_URL so Preview
- * stays on the same project as the browser session.
+ *
+ * Fail-closed:
+ * - Host mismatch between SUPABASE_URL and NEXT_PUBLIC_SUPABASE_URL → null
+ * - Preview deploy must target known Preview host
+ * - Production deploy must target known Production host
+ * - Logs hosts / reasons only — never keys
  */
 export function createSupabaseAdminClient() {
-  const url = (
-    process.env.SUPABASE_URL?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
-    ""
-  ).replace(/\/$/, "");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceKey) return null;
-  if (!isValidSupabaseHttpsUrl(url)) return null;
-  if (serviceKey.length < 20) return null;
+  if (!serviceKey || serviceKey.length < 20) return null;
 
-  const publicUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, "") || "";
-  if (publicUrl && publicUrl !== url) {
+  const resolution = resolveAdminSupabaseUrl();
+  if (!resolution.ok) {
     console.error(
       JSON.stringify({
         scope: "supabase.admin",
-        event: "url_mismatch",
-        // lengths only — never log full URLs with tokens
-        serverHostLen: url.length,
-        publicHostLen: publicUrl.length,
-        hostsEqual: false,
+        event: "admin_client_blocked",
+        reason: resolution.reason,
+        deployEnv: resolution.deployEnv,
+        source: resolution.source,
       }),
     );
+    return null;
   }
 
-  return createClient(url, serviceKey, {
+  return createClient(resolution.url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+/** Safe JSON snapshot for Preview diagnostics (no secrets). */
+export function supabaseAdminEnvSnapshot() {
+  return auditSupabaseEnv();
 }
