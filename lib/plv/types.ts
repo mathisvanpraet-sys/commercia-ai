@@ -1,3 +1,6 @@
+import type { PlvCompositionId, PlvFontId } from "./compositions.ts";
+import type { DiscountRoundMode, PriceDisplayMode } from "./pricing.ts";
+
 export const PLV_SUPPORTS = [
   "Affiche promotionnelle",
   "Affiche vitrine",
@@ -27,6 +30,18 @@ export const PLV_STYLES = [
 
 export type PlvStyle = (typeof PLV_STYLES)[number];
 
+export const PLV_COPY_TONES = [
+  "Professionnel",
+  "Commercial",
+  "Élégant",
+  "Dynamique",
+  "Premium",
+  "Humoristique",
+  "Festif",
+] as const;
+
+export type PlvCopyTone = (typeof PLV_COPY_TONES)[number];
+
 export type PlvFields = {
   support: PlvSupport;
   format: string;
@@ -44,6 +59,10 @@ export type PlvFields = {
   secondaryColor: string;
   style: PlvStyle;
   mood: string;
+  priceDisplayMode: PriceDisplayMode;
+  discountRoundMode: DiscountRoundMode;
+  customBadge: string;
+  copyTone: PlvCopyTone;
 };
 
 export type PlvTextAlign = "left" | "center" | "right";
@@ -63,8 +82,18 @@ export type PlvLayout = {
   priceSize: number;
   showPricePanel: boolean;
   showBadge: boolean;
+  showOriginalPrice: boolean;
   panelOpacity: number;
   contentAlign: PlvTextAlign;
+  composition: PlvCompositionId;
+  fontId: PlvFontId;
+  titleOffsetY: number;
+  priceOffsetY: number;
+  badgeOffsetY: number;
+  contentGap: number;
+  showFrame: boolean;
+  frameColor: string;
+  showShapeAccent: boolean;
   logoDataUrl?: string;
 };
 

@@ -1,5 +1,17 @@
+import { isPlvCompositionId } from "./compositions.ts";
 import { resolvePlvFormat } from "./formats.ts";
-import { PLV_STYLES, PLV_SUPPORTS, type PlvFields, type PlvStyle, type PlvSupport } from "./types.ts";
+import { validatePromotionDates } from "./dates.ts";
+import { computeDiscount } from "./pricing.ts";
+import {
+  PLV_COPY_TONES,
+  PLV_STYLES,
+  PLV_SUPPORTS,
+  type PlvCopyTone,
+  type PlvFields,
+  type PlvLayout,
+  type PlvStyle,
+  type PlvSupport,
+} from "./types.ts";
 
 function scrub(value: unknown, max: number) {
   if (typeof value !== "string") return "";
@@ -31,16 +43,50 @@ export function parsePlvFields(input: unknown): PlvFields | null {
   const adCopy = scrub(source.adCopy, 400);
   if (!productName && !adCopy) return null;
 
+  const priceDisplayModeRaw = scrub(source.priceDisplayMode, 24) || "percent";
+  const priceDisplayMode =
+    priceDisplayModeRaw === "strikethrough" ||
+    priceDisplayModeRaw === "promo-only" ||
+    priceDisplayModeRaw === "custom-badge" ||
+    priceDisplayModeRaw === "percent"
+      ? priceDisplayModeRaw
+      : "percent";
+
+  const discountRoundModeRaw = scrub(source.discountRoundMode, 16) || "integer";
+  const discountRoundMode = discountRoundModeRaw === "one-decimal" ? "one-decimal" : "integer";
+
+  const copyToneRaw = scrub(source.copyTone, 40) as PlvCopyTone;
+  const copyTone = (PLV_COPY_TONES as readonly string[]).includes(copyToneRaw)
+    ? copyToneRaw
+    : "Commercial";
+
+  const dateStart = scrub(source.dateStart, 40);
+  const dateEnd = scrub(source.dateEnd, 40);
+  const dates = validatePromotionDates({ dateStart, dateEnd });
+  if (!dates.ok) return null;
+
+  const priceOriginal = scrub(source.priceOriginal, 40);
+  const pricePromo = scrub(source.pricePromo, 40);
+  if (priceOriginal || pricePromo) {
+    const discount = computeDiscount({ priceOriginal, pricePromo, roundMode: discountRoundMode });
+    if (!discount.ok && discount.reason === "promo-higher") return null;
+    if (!discount.ok && discount.reason === "invalid") return null;
+  }
+
+  const autoDiscount = computeDiscount({ priceOriginal, pricePromo, roundMode: discountRoundMode });
+
   return {
     support,
     format,
     productName,
     description: scrub(source.description, 500),
-    priceOriginal: scrub(source.priceOriginal, 40),
-    pricePromo: scrub(source.pricePromo, 40),
-    discountPercent: scrub(source.discountPercent, 12),
-    dateStart: scrub(source.dateStart, 40),
-    dateEnd: scrub(source.dateEnd, 40),
+    priceOriginal,
+    pricePromo,
+    discountPercent: autoDiscount.ok
+      ? String(Math.round(autoDiscount.percent * 10) / 10)
+      : scrub(source.discountPercent, 12),
+    dateStart: dates.startDisplay || dateStart,
+    dateEnd: dates.endDisplay || dateEnd,
     storeName: scrub(source.storeName, 120),
     adCopy,
     companyName: scrub(source.companyName, 120),
@@ -48,10 +94,14 @@ export function parsePlvFields(input: unknown): PlvFields | null {
     secondaryColor,
     style,
     mood: scrub(source.mood, 120),
+    priceDisplayMode,
+    discountRoundMode,
+    customBadge: scrub(source.customBadge, 40),
+    copyTone,
   };
 }
 
-export function parsePlvLayoutPatch(input: unknown) {
+export function parsePlvLayoutPatch(input: unknown): PlvLayout | null {
   if (!input || typeof input !== "object") return null;
   const source = input as Record<string, unknown>;
   const str = (key: string, max: number) => scrub(source[key], max);
@@ -65,10 +115,24 @@ export function parsePlvLayoutPatch(input: unknown) {
   const primaryColor = str("primaryColor", 20) || "#0f172a";
   const secondaryColor = str("secondaryColor", 20) || "#38bdf8";
   const accentColor = str("accentColor", 20) || "#ffffff";
-  if (![primaryColor, secondaryColor, accentColor].every(isHexColor)) return null;
+  const frameColor = str("frameColor", 20) || secondaryColor;
+  if (![primaryColor, secondaryColor, accentColor, frameColor].every(isHexColor)) return null;
 
   const align = str("contentAlign", 12);
   if (align !== "left" && align !== "center" && align !== "right") return null;
+
+  const compositionRaw = str("composition", 32) || "hero-center";
+  if (!isPlvCompositionId(compositionRaw)) return null;
+
+  const fontIdRaw = str("fontId", 24) || "sora";
+  const fontId =
+    fontIdRaw === "manrope" ||
+    fontIdRaw === "georgia" ||
+    fontIdRaw === "impact" ||
+    fontIdRaw === "verdana" ||
+    fontIdRaw === "sora"
+      ? fontIdRaw
+      : "sora";
 
   return {
     title: str("title", 120),
@@ -85,8 +149,18 @@ export function parsePlvLayoutPatch(input: unknown) {
     priceSize: Math.min(180, Math.max(28, num("priceSize", 96))),
     showPricePanel: bool("showPricePanel", true),
     showBadge: bool("showBadge", true),
+    showOriginalPrice: bool("showOriginalPrice", true),
     panelOpacity: Math.min(0.95, Math.max(0.35, num("panelOpacity", 0.82))),
     contentAlign: align as "left" | "center" | "right",
+    composition: compositionRaw,
+    fontId,
+    titleOffsetY: Math.min(40, Math.max(-40, num("titleOffsetY", 0))),
+    priceOffsetY: Math.min(40, Math.max(-40, num("priceOffsetY", 0))),
+    badgeOffsetY: Math.min(40, Math.max(-40, num("badgeOffsetY", 0))),
+    contentGap: Math.min(1.4, Math.max(0.7, num("contentGap", 1))),
+    showFrame: bool("showFrame", false),
+    frameColor,
+    showShapeAccent: bool("showShapeAccent", false),
   };
 }
 

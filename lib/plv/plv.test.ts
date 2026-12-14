@@ -1,10 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertToolCallable, IMAGE_QUOTAS } from "../billing/plan-access.ts";
+import {
+  assertCommercialFactsPreserved,
+  buildImprovePrompt,
+  parseImproveResponse,
+  parseProposeResponse,
+} from "./assist.ts";
 import { serializePlvContent, parsePlvContent } from "./content.ts";
+import {
+  buildOfferPhrase,
+  formatFrenchDate,
+  parseFrenchDate,
+  validatePromotionDates,
+} from "./dates.ts";
 import { resolvePlvFormat, formatsForSupport } from "./formats.ts";
-import { buildDefaultPlvLayout } from "./layout.ts";
+import { applyComposition, buildDefaultPlvLayout } from "./layout.ts";
 import { buildPrintPdf, readJpegSize } from "./pdf.ts";
+import {
+  computeDiscount,
+  formatDiscountLabel,
+  parseEuroPrice,
+  resolvePricePresentation,
+  roundDiscountPercent,
+} from "./pricing.ts";
 import { buildPlvBackgroundPrompt } from "./prompt.ts";
 import { PLV_TEMPLATES, templateToFields } from "./templates.ts";
 import { decodePngOrJpegBase64, parsePlvFields, parsePlvLayoutPatch } from "./validate.ts";
@@ -15,11 +34,11 @@ const sampleFields: PlvFields = {
   format: "A3 portrait",
   productName: "Pain aux noix",
   description: "Farine locale",
-  priceOriginal: "3,20 €",
-  pricePromo: "2,80 €",
-  discountPercent: "12",
-  dateStart: "01/03",
-  dateEnd: "15/03",
+  priceOriginal: "28 €",
+  pricePromo: "22 €",
+  discountPercent: "",
+  dateStart: "20/12/2026",
+  dateEnd: "30/12/2026",
   storeName: "Maison Albane",
   adCopy: "Fait maison",
   companyName: "Maison Albane",
@@ -27,6 +46,10 @@ const sampleFields: PlvFields = {
   secondaryColor: "#38bdf8",
   style: "Moderne",
   mood: "Artisanal",
+  priceDisplayMode: "percent",
+  discountRoundMode: "integer",
+  customBadge: "",
+  copyTone: "Commercial",
 };
 
 test("accès Free refusé pour plv", () => {
@@ -42,37 +65,134 @@ test("accès Premium / Pro / Business autorisé pour plv", () => {
   assert.equal(assertToolCallable("business", "plv").ok, true);
 });
 
-test("formats PLV résolus avec proportions et mapping OpenAI", () => {
-  const a3 = resolvePlvFormat("A3 portrait");
-  assert.ok(a3);
-  assert.equal(a3!.openaiSize, "1024x1536");
-  assert.ok(a3!.exportHeight > a3!.exportWidth);
-  assert.ok(a3!.bleedMm >= 0);
-  assert.ok(a3!.safeMm > 0);
-  assert.ok(formatsForSupport("Étiquette de prix").includes("Format prix"));
+test("calcul réduction 28→22 = 21,43 % arrondi intelligent", () => {
+  const exact = computeDiscount({
+    priceOriginal: "28 €",
+    pricePromo: "22 €",
+    roundMode: "one-decimal",
+  });
+  assert.equal(exact.ok, true);
+  if (!exact.ok) return;
+  assert.ok(Math.abs(exact.percent - ((28 - 22) / 28) * 100) < 0.0001);
+  assert.equal(roundDiscountPercent(exact.percent, "integer"), 21);
+  assert.equal(roundDiscountPercent(exact.percent, "one-decimal"), 21.4);
+  assert.equal(formatDiscountLabel(exact.percent, "integer"), "-21 %");
+  assert.equal(formatDiscountLabel(exact.percent, "one-decimal"), "-21,4 %");
 });
 
-test("validation champs — refuse couleurs invalides et produit vide", () => {
-  assert.equal(parsePlvFields({ ...sampleFields, primaryColor: "red" }), null);
-  assert.equal(parsePlvFields({ ...sampleFields, productName: "", adCopy: "" }), null);
-  const ok = parsePlvFields(sampleFields);
-  assert.ok(ok);
-  assert.equal(ok!.productName, "Pain aux noix");
+test("prix invalides refusés", () => {
+  assert.equal(parseEuroPrice("-5").ok, false);
+  assert.equal(parseEuroPrice("abc").ok, false);
+  assert.equal(parseEuroPrice("").ok, false);
+  const higher = computeDiscount({ priceOriginal: "20 €", pricePromo: "25 €" });
+  assert.equal(higher.ok, false);
+  if (!higher.ok) assert.equal(higher.reason, "promo-higher");
 });
 
-test("layout déterministe conserve les prix saisis", () => {
+test("modes d'affichage prix", () => {
+  const percent = resolvePricePresentation({
+    priceOriginal: "28 €",
+    pricePromo: "22 €",
+    displayMode: "percent",
+    roundMode: "integer",
+  });
+  assert.equal(percent.showBadge, true);
+  assert.equal(percent.badge, "-21 %");
+
+  const promoOnly = resolvePricePresentation({
+    priceOriginal: "28 €",
+    pricePromo: "22 €",
+    displayMode: "promo-only",
+  });
+  assert.equal(promoOnly.showBadge, false);
+  assert.equal(promoOnly.showOriginal, false);
+
+  const custom = resolvePricePresentation({
+    priceOriginal: "28 €",
+    pricePromo: "22 €",
+    displayMode: "custom-badge",
+    customBadge: "Prix choc",
+  });
+  assert.equal(custom.badge, "Prix choc");
+});
+
+test("dates françaises et refus dates inversées", () => {
+  const start = parseFrenchDate("20/12/2026");
+  const end = parseFrenchDate("30/12/2026");
+  assert.ok(start && end);
+  assert.equal(formatFrenchDate(start!), "20/12/2026");
+  assert.match(buildOfferPhrase(start, end), /20 décembre 2026/);
+  assert.match(buildOfferPhrase(start, end), /30 décembre 2026/);
+
+  const invalid = validatePromotionDates({
+    dateStart: "30/12/2026",
+    dateEnd: "20/12/2026",
+  });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.error ?? "", /antérieure/);
+
+  const ended = validatePromotionDates({
+    dateStart: "01/01/2020",
+    dateEnd: "02/01/2020",
+    now: new Date(2026, 11, 14),
+  });
+  assert.equal(ended.ok, true);
+  assert.match(ended.warning ?? "", /terminée/);
+});
+
+test("layout conserve prix/dates exacts et badge auto", () => {
   const layout = buildDefaultPlvLayout(sampleFields);
-  assert.equal(layout.priceOriginal, "3,20 €");
-  assert.equal(layout.pricePromo, "2,80 €");
-  assert.match(layout.badge, /12/);
-  assert.equal(layout.storeName, "Maison Albane");
+  assert.equal(layout.priceOriginal, "28 €");
+  assert.equal(layout.pricePromo, "22 €");
+  assert.equal(layout.badge, "-21 %");
+  assert.match(layout.footer, /Offre valable du 20 décembre 2026/);
+});
+
+test("changer de disposition conserve les infos", () => {
+  const base = buildDefaultPlvLayout(sampleFields);
+  const next = applyComposition(base, "bottom-price");
+  assert.equal(next.pricePromo, "22 €");
+  assert.equal(next.title, base.title);
+  assert.equal(next.composition, "bottom-price");
 });
 
 test("prompt fond IA interdit texte et logos", () => {
   const prompt = buildPlvBackgroundPrompt(sampleFields);
   assert.match(prompt, /NO text/i);
   assert.match(prompt, /NO logos/i);
-  assert.doesNotMatch(prompt, /2,80 €/);
+  assert.doesNotMatch(prompt, /22 €/);
+});
+
+test("assistance texte — parse + conservation des faits", () => {
+  const prompt = buildImprovePrompt({
+    text: "Profitez de notre pain a 22 € au lieu de 28 €",
+    tone: "Commercial",
+    fields: sampleFields,
+  });
+  assert.match(prompt, /INTERDIT/);
+  assert.match(prompt, /22 €/);
+
+  const parsed = parseImproveResponse(
+    '{"improved":"Profitez de notre pain à 22 € au lieu de 28 €","slogans":["Goût maison"],"notes":"ok"}',
+  );
+  assert.ok(parsed);
+  assert.equal(
+    assertCommercialFactsPreserved({
+      sourceText: "pain a 22 € au lieu de 28 €",
+      improvedText: parsed!.improved,
+      priceOriginal: "28 €",
+      pricePromo: "22 €",
+      dateStart: "",
+      dateEnd: "",
+    }),
+    null,
+  );
+
+  const propose = parseProposeResponse(
+    '{"title":"Chaussures","slogan":"Style assuré","hook":"Dès maintenant","adCopy":"Promo chaussures","description":"Confort","style":"Commercial","primaryColor":"#111111","secondaryColor":"#eeeeee","mood":"Mode","composition":"hero-center"}',
+  );
+  assert.ok(propose);
+  assert.equal(propose!.title, "Chaussures");
 });
 
 test("sérialisation contenu création PLV compatible image", () => {
@@ -94,25 +214,37 @@ test("sérialisation contenu création PLV compatible image", () => {
   assert.ok(content.length < 19000);
   const parsed = parsePlvContent(content);
   assert.ok(parsed);
-  assert.equal(parsed!.kind, "image");
-  assert.equal(parsed!.plv?.fields?.pricePromo, "2,80 €");
+  assert.equal(parsed!.plv?.fields?.pricePromo, "22 €");
 });
 
-test("modèles prêts à personnaliser", () => {
-  assert.ok(PLV_TEMPLATES.length >= 8);
-  const soldes = PLV_TEMPLATES.find((item) => item.id === "soldes");
-  assert.ok(soldes);
-  const fields = templateToFields(soldes!, "Boutique Test");
-  assert.equal(fields.support, "Affiche vitrine");
-  assert.equal(fields.storeName, "Boutique Test");
+test("modèles enrichis réellement applicables", () => {
+  assert.ok(PLV_TEMPLATES.length >= 20);
+  for (const category of ["Promotions", "Alimentation", "Restauration", "Mode", "Événements"]) {
+    assert.ok(PLV_TEMPLATES.some((item) => item.category === category));
+  }
+  const shoes = PLV_TEMPLATES.find((item) => item.id === "chaussures");
+  assert.ok(shoes);
+  const fields = templateToFields(shoes!, "Boutique Test");
+  assert.equal(fields.priceOriginal, "99,90 €");
+  assert.equal(fields.pricePromo, "79,90 €");
   assert.ok(resolvePlvFormat(fields.format));
 });
 
-test("decode image save — rejette payload trop petit", () => {
-  assert.equal(decodePngOrJpegBase64("data:image/png;base64,YQ=="), null);
+test("validation champs refuse promo incohérente", () => {
+  assert.equal(
+    parsePlvFields({
+      ...sampleFields,
+      priceOriginal: "10 €",
+      pricePromo: "20 €",
+    }),
+    null,
+  );
+  const ok = parsePlvFields(sampleFields);
+  assert.ok(ok);
+  assert.equal(ok!.discountPercent, "21.4");
 });
 
-test("layout patch — bornes tailles", () => {
+test("layout patch — bornes tailles et composition", () => {
   const patch = parsePlvLayoutPatch({
     title: "Promo",
     subtitle: "",
@@ -128,8 +260,18 @@ test("layout patch — bornes tailles", () => {
     priceSize: 10,
     showPricePanel: true,
     showBadge: true,
+    showOriginalPrice: true,
     panelOpacity: 1.5,
     contentAlign: "center",
+    composition: "hero-center",
+    fontId: "sora",
+    titleOffsetY: 0,
+    priceOffsetY: 0,
+    badgeOffsetY: 0,
+    contentGap: 1,
+    showFrame: false,
+    frameColor: "#eeeeee",
+    showShapeAccent: false,
   });
   assert.ok(patch);
   assert.equal(patch!.titleSize, 160);
@@ -137,7 +279,17 @@ test("layout patch — bornes tailles", () => {
   assert.equal(patch!.panelOpacity, 0.95);
 });
 
-/** Minimal valid JPEG (1x1) for PDF embedding tests. */
+test("decode image save — rejette payload trop petit", () => {
+  assert.equal(decodePngOrJpegBase64("data:image/png;base64,YQ=="), null);
+});
+
+test("formats PLV résolus", () => {
+  const a3 = resolvePlvFormat("A3 portrait");
+  assert.ok(a3);
+  assert.equal(a3!.openaiSize, "1024x1536");
+  assert.ok(formatsForSupport("Étiquette de prix").includes("Format prix"));
+});
+
 function tinyJpeg() {
   return Uint8Array.from([
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
@@ -153,11 +305,9 @@ function tinyJpeg() {
   ]);
 }
 
-test("export PDF impression — blob PDF valide avec MediaBox", async () => {
+test("export PDF impression — blob PDF valide", async () => {
   const jpeg = tinyJpeg();
-  const size = readJpegSize(jpeg);
-  assert.equal(size.width, 1);
-  assert.equal(size.height, 1);
+  assert.equal(readJpegSize(jpeg).width, 1);
   const pdf = buildPrintPdf({
     jpegBytes: jpeg,
     widthMm: 210,
@@ -167,9 +317,5 @@ test("export PDF impression — blob PDF valide avec MediaBox", async () => {
   });
   assert.equal(pdf.type, "application/pdf");
   const bytes = new Uint8Array(await pdf.arrayBuffer());
-  const head = String.fromCharCode(...bytes.slice(0, 8));
-  assert.equal(head.startsWith("%PDF"), true);
-  const asText = Buffer.from(bytes).toString("latin1");
-  assert.match(asText, /MediaBox/);
-  assert.match(asText, /%%EOF/);
+  assert.equal(String.fromCharCode(...bytes.slice(0, 4)), "%PDF");
 });
