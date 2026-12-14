@@ -9,7 +9,7 @@ import { billingLog } from "@/lib/billing/webhook-log";
 import {
   decideCheckoutSessionCompleted,
   decideInvoicePaid,
-  decidePaymentFailedOrPastDue,
+  decideInvoicePaymentFailed,
   decideSubscriptionDeleted,
   decideSubscriptionUpdated,
   rejectLivemodeMismatch,
@@ -110,11 +110,12 @@ async function decisionForEvent(
         return { action: "ignore", reason: "payment_failed_without_subscription" };
       }
       const subscription = await loadSubscription(stripe, subscriptionId);
-      return decidePaymentFailedOrPastDue({
+      return decideInvoicePaymentFailed({
         userId: subscription.metadata?.user_id,
         subscriptionId: subscription.id,
         priceId: priceIdFromSubscription(subscription),
-        status: "past_due",
+        subscriptionStatus: subscription.status,
+        cancellationReason: subscription.cancellation_details?.reason ?? null,
       });
     }
     case "customer.subscription.deleted": {
@@ -122,6 +123,7 @@ async function decisionForEvent(
       return decideSubscriptionDeleted({
         userId: subscription.metadata?.user_id,
         subscriptionId: subscription.id,
+        cancellationReason: subscription.cancellation_details?.reason ?? null,
       });
     }
     case "customer.subscription.updated": {
@@ -133,6 +135,7 @@ async function decisionForEvent(
         subscriptionId: subscription.id,
         priceId: priceIdFromSubscription(subscription),
         prices,
+        cancellationReason: subscription.cancellation_details?.reason ?? null,
       });
     }
     default:

@@ -4,16 +4,20 @@ import { planFromPriceId } from "./prices.ts";
 export type StripeStatus = "active" | "past_due" | "canceled" | "unpaid" | "incomplete";
 
 /**
- * Payment-failure policy (documented + enforced here):
- * - invoice.payment_failed / past_due / unpaid → keep the current paid plan entitlements
- *   while Stripe retries; only record stripe_status = past_due (or unpaid).
- * - customer.subscription.deleted → downgrade to free and clear Stripe linkage.
- * - Never upgrade from payment_failed.
- *
- * Out-of-order / stale activation (H3):
- * - Activation is allowed only when the live Stripe subscription status is activatable
- *   (active | trialing). canceled / incomplete_expired / other states are rejected so a
- *   late checkout.session.completed or invoice.paid cannot revive a terminated sub.
+ * Days of paid entitlements kept after Stripe ends a subscription for payment failure.
+ * Enforced server-side by RPC expire_stripe_payment_graces + Vercel Cron (not by page views).
+ */
+export const STRIPE_PAYMENT_GRACE_DAYS = 7;
+
+/**
+ * Payment-failure & cancellation policy:
+ * - invoice.payment_failed / past_due / unpaid → keep paid plan; record stripe_status; start grace clock once.
+ * - customer.subscription.deleted|updated canceled with cancellation_details.reason in
+ *   { payment_failed, payment_disputed } → same as past_due (do NOT drop to free yet).
+ * - Voluntary / other cancellation (cancellation_requested, missing reason, etc.) → free immediately.
+ * - After grace_expires_at, cron calls expire_stripe_payment_graces → free (no user visit required).
+ * - Never activate from payment_failed. Late activation blocked unless live sub is active|trialing (H3).
+ * - Late payment_failed after voluntary free → ignore / SQL no-op on non-paid plans.
  */
 export type WebhookDecision =
   | {
@@ -43,6 +47,15 @@ export type WebhookDecision =
   | { action: "reject"; reason: string };
 
 const ACTIVATABLE_STATUSES = new Set(["active", "trialing"]);
+
+const PAYMENT_FAILURE_CANCEL_REASONS = new Set(["payment_failed", "payment_disputed"]);
+
+export function isPaymentFailureCancellationReason(
+  reason: string | null | undefined,
+): boolean {
+  const value = reason?.trim().toLowerCase() ?? "";
+  return PAYMENT_FAILURE_CANCEL_REASONS.has(value);
+}
 
 /**
  * Live Stripe subscription status gate before any paid-plan activation.
@@ -157,9 +170,20 @@ export function decideInvoicePaid(input: {
 export function decideSubscriptionDeleted(input: {
   userId: string | null | undefined;
   subscriptionId: string | null | undefined;
+  cancellationReason?: string | null | undefined;
 }): WebhookDecision {
   const userId = input.userId?.trim() || "";
   if (!userId) return { action: "reject", reason: "missing_user_id_on_subscription" };
+
+  if (isPaymentFailureCancellationReason(input.cancellationReason)) {
+    return decidePaymentFailedOrPastDue({
+      userId,
+      subscriptionId: input.subscriptionId ?? null,
+      priceId: null,
+      status: "past_due",
+    });
+  }
+
   return {
     action: "deactivate",
     userId,
@@ -186,6 +210,31 @@ export function decidePaymentFailedOrPastDue(input: {
   };
 }
 
+/**
+ * After a voluntary cancel, a late invoice.payment_failed must not paint past_due
+ * onto a free account. Caller passes the live Stripe subscription status + reason.
+ */
+export function decideInvoicePaymentFailed(input: {
+  userId: string | null | undefined;
+  subscriptionId: string | null | undefined;
+  priceId: string | null | undefined;
+  subscriptionStatus: string | null | undefined;
+  cancellationReason?: string | null | undefined;
+}): WebhookDecision {
+  const status = (input.subscriptionStatus ?? "").trim();
+  if (status === "canceled" || status === "incomplete_expired") {
+    if (!isPaymentFailureCancellationReason(input.cancellationReason)) {
+      return { action: "ignore", reason: "payment_failed_after_voluntary_cancel" };
+    }
+  }
+  return decidePaymentFailedOrPastDue({
+    userId: input.userId,
+    subscriptionId: input.subscriptionId,
+    priceId: input.priceId,
+    status: "past_due",
+  });
+}
+
 export function decideSubscriptionUpdated(input: {
   status: string | null | undefined;
   userId: string | null | undefined;
@@ -193,6 +242,7 @@ export function decideSubscriptionUpdated(input: {
   subscriptionId: string | null | undefined;
   priceId: string | null | undefined;
   prices: StripePriceMap;
+  cancellationReason?: string | null | undefined;
 }): WebhookDecision {
   const status = input.status ?? "";
   if (status === "past_due" || status === "unpaid") {
@@ -218,6 +268,7 @@ export function decideSubscriptionUpdated(input: {
     return decideSubscriptionDeleted({
       userId: input.userId,
       subscriptionId: input.subscriptionId,
+      cancellationReason: input.cancellationReason,
     });
   }
   return { action: "ignore", reason: `subscription_status_${status || "unknown"}` };
@@ -249,6 +300,9 @@ export function applyDecisionLocally(
     };
   }
   if (decision.action === "mark_past_due") {
+    if (state.plan === "free") {
+      return state;
+    }
     return {
       ...state,
       stripeStatus: decision.stripeStatus,

@@ -14,10 +14,14 @@ import {
   applyDecisionLocally,
   decideCheckoutSessionCompleted,
   decideInvoicePaid,
+  decideInvoicePaymentFailed,
   decidePaymentFailedOrPastDue,
   decideSubscriptionDeleted,
+  decideSubscriptionUpdated,
   gateSubscriptionForActivation,
+  isPaymentFailureCancellationReason,
   rejectLivemodeMismatch,
+  STRIPE_PAYMENT_GRACE_DAYS,
   type LocalBillingSnapshot,
 } from "./webhook-logic.ts";
 
@@ -212,16 +216,25 @@ test("Renouvellement invoice.paid correctement traité", () => {
   }
 });
 
-test("Annulation correctement traitée", () => {
+test("Annulation volontaire (sans reason payment_failed) → free", () => {
   const decision = decideSubscriptionDeleted({
     userId: "user-3",
     subscriptionId: "sub_3",
+    cancellationReason: "cancellation_requested",
   });
   assert.equal(decision.action, "deactivate");
   if (decision.action === "deactivate") {
     assert.equal(decision.userId, "user-3");
     assert.equal(decision.stripeStatus, "canceled");
   }
+});
+
+test("Annulation sans reason → free (défaut sûr)", () => {
+  const decision = decideSubscriptionDeleted({
+    userId: "user-3b",
+    subscriptionId: "sub_3b",
+  });
+  assert.equal(decision.action, "deactivate");
 });
 
 test("Échec de paiement : plan conservé, statut past_due", () => {
@@ -236,6 +249,104 @@ test("Échec de paiement : plan conservé, statut past_due", () => {
     assert.equal(decision.keepPlan, true);
     assert.equal(decision.stripeStatus, "past_due");
   }
+});
+
+test("Période de grâce documentée à 7 jours", () => {
+  assert.equal(STRIPE_PAYMENT_GRACE_DAYS, 7);
+});
+
+test("Reason payment_failed / payment_disputed reconnus", () => {
+  assert.equal(isPaymentFailureCancellationReason("payment_failed"), true);
+  assert.equal(isPaymentFailureCancellationReason("payment_disputed"), true);
+  assert.equal(isPaymentFailureCancellationReason("cancellation_requested"), false);
+  assert.equal(isPaymentFailureCancellationReason(null), false);
+});
+
+test("subscription.deleted pour payment_failed → past_due, pas free", () => {
+  const decision = decideSubscriptionDeleted({
+    userId: "user-pf",
+    subscriptionId: "sub_pf",
+    cancellationReason: "payment_failed",
+  });
+  assert.equal(decision.action, "mark_past_due");
+  if (decision.action === "mark_past_due") {
+    assert.equal(decision.keepPlan, true);
+    assert.equal(decision.stripeStatus, "past_due");
+    assert.equal(decision.subscriptionId, "sub_pf");
+  }
+});
+
+test("subscription.updated canceled + payment_failed → past_due", () => {
+  const decision = decideSubscriptionUpdated({
+    status: "canceled",
+    userId: "user-upd",
+    customerId: "cus_upd",
+    subscriptionId: "sub_upd",
+    priceId: prices.premium,
+    prices,
+    cancellationReason: "payment_failed",
+  });
+  assert.equal(decision.action, "mark_past_due");
+});
+
+test("invoice.payment_failed après cancel volontaire → ignore", () => {
+  const decision = decideInvoicePaymentFailed({
+    userId: "user-late",
+    subscriptionId: "sub_late",
+    priceId: prices.premium,
+    subscriptionStatus: "canceled",
+    cancellationReason: "cancellation_requested",
+  });
+  assert.equal(decision.action, "ignore");
+  if (decision.action === "ignore") {
+    assert.equal(decision.reason, "payment_failed_after_voluntary_cancel");
+  }
+});
+
+test("invoice.payment_failed sur sub canceled pour impayé → past_due", () => {
+  const decision = decideInvoicePaymentFailed({
+    userId: "user-late2",
+    subscriptionId: "sub_late2",
+    priceId: prices.premium,
+    subscriptionStatus: "canceled",
+    cancellationReason: "payment_failed",
+  });
+  assert.equal(decision.action, "mark_past_due");
+});
+
+test("Reducer local: past_due ne change pas un compte free", () => {
+  const state: LocalBillingSnapshot = {
+    plan: "free",
+    stripeStatus: "canceled",
+    subscriptionId: null,
+  };
+  const next = applyDecisionLocally(state, {
+    action: "mark_past_due",
+    userId: "x",
+    subscriptionId: "sub_x",
+    priceId: null,
+    stripeStatus: "past_due",
+    keepPlan: true,
+  });
+  assert.equal(next.plan, "free");
+  assert.equal(next.stripeStatus, "canceled");
+});
+
+test("Flux impayé: deleted payment_failed conserve premium en local", () => {
+  let state: LocalBillingSnapshot = {
+    plan: "premium",
+    stripeStatus: "active",
+    subscriptionId: "sub_g",
+  };
+  const failed = decideSubscriptionDeleted({
+    userId: "user-g",
+    subscriptionId: "sub_g",
+    cancellationReason: "payment_failed",
+  });
+  state = applyDecisionLocally(state, failed);
+  assert.equal(state.plan, "premium");
+  assert.equal(state.stripeStatus, "past_due");
+  assert.equal(state.subscriptionId, "sub_g");
 });
 
 test("STRIPE_MODE absent ou invalide retombe sur test", () => {

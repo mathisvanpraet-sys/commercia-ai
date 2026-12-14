@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/billing/webhook-logic.test.ts"
+    "test": "node --test lib/billing/webhook-logic.test.ts lib/billing/cron-auth.test.ts lib/billing/expire-graces-handler.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

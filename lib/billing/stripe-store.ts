@@ -53,3 +53,9 @@ export async function applyWebhookDecision(admin: SupabaseClient, decision: Webh
 
   return null;
 }
+
+/** Cron / ops: drop paid plans whose payment-failure grace window has elapsed. */
+export async function expireStripePaymentGraces(admin: SupabaseClient) {
+  const { data, error } = await admin.rpc("expire_stripe_payment_graces");
+  return { expired: typeof data === "number" ? data : 0, error };
+}
