@@ -3,30 +3,11 @@ import { getPlan, getTool, planName } from "@/lib/catalog";
 import { demoResult } from "@/lib/demo";
 import { buildPrompt } from "@/lib/prompts";
 import { accountContext } from "@/lib/server/account-source";
+import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
 import { NextResponse } from "next/server";
-
-const hits = new Map<string, number[]>();
-const inFlight = new Set<string>();
-
-function recentHits(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent;
-}
-
-function tooFast(userId: string) {
-  return recentHits(userId).length >= 8;
-}
-
-function noteSuccess(userId: string) {
-  const recent = recentHits(userId);
-  recent.push(Date.now());
-  hits.set(userId, recent);
-}
 
 function cleanFields(tool: string, input: unknown) {
   const definition = getTool(tool);
@@ -217,6 +198,8 @@ function savedTitle(fields: Record<string, string>, menu: string) {
 
 export async function POST(request: Request) {
   let lockKey: string | null = null;
+  let guard: ReturnType<typeof createRequestGuard> | null = null;
+  let idemKey: string | null = null;
   try {
     const body = await request.json();
     const tool = typeof body.tool === "string" ? body.tool : "";
@@ -255,24 +238,57 @@ export async function POST(request: Request) {
     }
 
     const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
-    lockKey = `${userId}:${tool}`;
-    if (inFlight.has(lockKey)) {
+    guard = createRequestGuard({
+      userId,
+      supabase: context.kind === "supabase" ? context.supabase : null,
+    });
+    lockKey = `${tool}`;
+    idemKey = readIdempotencyKey(request);
+
+    if (idemKey) {
+      const begun = await guard.beginIdempotent(idemKey, `generate:${tool}`);
+      if (begun.state === "in_progress") {
+        return NextResponse.json(
+          { error: "Une génération est déjà en cours. Attendez la fin avant de relancer." },
+          { status: 429 },
+        );
+      }
+      if (begun.state === "done") {
+        return NextResponse.json(begun.responseBody, { status: begun.responseStatus });
+      }
+    }
+
+    const locked = await guard.acquireLock(lockKey);
+    if (!locked) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: "Une génération est déjà en cours. Attendez la fin avant de relancer." },
         { status: 429 }
       );
     }
-    inFlight.add(lockKey);
+
+    const allowed = await guard.claimRateLimit(`generate:${tool}`, 8, 60);
+    if (!allowed) {
+      if (idemKey) await guard.failIdempotent(idemKey);
+      return NextResponse.json(
+        { error: "Limite de 8 générations par minute atteinte. Patientez un peu, puis réessayez." },
+        { status: 429 }
+      );
+    }
 
     if (context.kind === "supabase") {
       const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
-      if ("error" in loaded) return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+      if ("error" in loaded) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+      }
       const account = loaded.account;
       const admin = account.isAdmin === true;
 
       if (!admin) {
         const gate = assertToolCallable(account.plan, tool);
         if (!gate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json(
             { error: toolGateMessage(gate.reason, gate.access?.minPlan ?? cleaned.definition.minPlan) },
             { status: gate.reason === "not_operational" ? 503 : 403 },
@@ -280,6 +296,7 @@ export async function POST(request: Request) {
         }
       }
       if (account.used >= account.limit) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           {
             error: admin
@@ -289,16 +306,11 @@ export async function POST(request: Request) {
           { status: 403 }
         );
       }
-      if (tooFast(userId)) {
-        return NextResponse.json(
-          { error: "Limite de 8 générations par minute atteinte. Patientez un peu, puis réessayez." },
-          { status: 429 }
-        );
-      }
 
       // Admin test mode always calls OpenAI (never local demo placeholders).
       const composed = await composeResult(admin ? false : account.mode === "demo", tool, cleaned.fields);
       if ("error" in composed) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: composed.error }, { status: composed.status });
       }
 
@@ -313,6 +325,7 @@ export async function POST(request: Request) {
         }
       );
       if (error) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         // Génération OK mais sauvegarde refusée : ne pas renvoyer le texte comme « sauvé ».
         return recordErrorResponse(error, {
           admin,
@@ -322,21 +335,23 @@ export async function POST(request: Request) {
         });
       }
 
-      noteSuccess(userId);
       const recorded = data as { used?: number; limit?: number; remaining?: number } | null;
-      return NextResponse.json({
+      const payload = {
         result: composed.result,
         demo: composed.demo,
         used: recorded?.used ?? account.used + 1,
         limit: recorded?.limit ?? (admin ? ADMIN_TEST_LIMIT : getPlan(account.plan).generations),
         remaining: recorded?.remaining ?? Math.max(0, account.limit - account.used - 1),
         adminTest: admin,
-      });
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
     }
 
     const user = context.localUser;
     const gate = assertToolCallable(user.plan, tool);
     if (!gate.ok) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: toolGateMessage(gate.reason, gate.access?.minPlan ?? cleaned.definition.minPlan) },
         { status: gate.reason === "not_operational" ? 503 : 403 },
@@ -344,17 +359,13 @@ export async function POST(request: Request) {
     }
     const quota = assertQuota(user.id);
     if ("error" in quota && quota.error) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: quota.error }, { status: 403 });
-    }
-    if (tooFast(user.id)) {
-      return NextResponse.json(
-        { error: "Limite de 8 générations par minute atteinte. Patientez un peu, puis réessayez." },
-        { status: 429 }
-      );
     }
 
     const composed = await composeResult(user.mode === "demo", tool, cleaned.fields);
     if ("error" in composed) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: composed.error }, { status: composed.status });
     }
 
@@ -367,19 +378,21 @@ export async function POST(request: Request) {
       content: composed.result,
       demo: composed.demo,
     });
-    noteSuccess(user.id);
     const account = publicUser(savedUser ?? user);
-    return NextResponse.json({
+    const payload = {
       result: composed.result,
       demo: composed.demo,
       used: account.used,
       limit: account.limit,
       remaining: account.remaining,
-    });
+    };
+    if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+    return NextResponse.json(payload);
   } catch (error) {
+    if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
     console.error(error instanceof Error ? error.message : "generate_error");
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
-    if (lockKey) inFlight.delete(lockKey);
+    if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);
   }
 }

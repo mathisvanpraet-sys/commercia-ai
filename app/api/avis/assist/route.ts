@@ -4,32 +4,15 @@ import { buildAvisAssistPrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { AVIS_ASSIST_ACTIONS, type AvisAssistAction } from "@/lib/avis/types";
 import { accountContext } from "@/lib/server/account-source";
+import { createRequestGuard } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 const TOOL = "avis";
-const hits = new Map<string, number[]>();
 
 function scrub(value: unknown, max: number) {
   if (typeof value !== "string") return "";
   return value.replace(/[\u0000-\u001F]/g, " ").trim().slice(0, max);
-}
-
-function recentHits(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent;
-}
-
-function tooFast(userId: string) {
-  return recentHits(userId).length >= 20;
-}
-
-function noteHit(userId: string) {
-  const recent = recentHits(userId);
-  recent.push(Date.now());
-  hits.set(userId, recent);
 }
 
 function extractOutputText(data: {
@@ -152,7 +135,12 @@ export async function POST(request: Request) {
     }
   }
 
-  if (tooFast(userId)) {
+  const guard = createRequestGuard({
+    userId,
+    supabase: context.kind === "supabase" ? context.supabase : null,
+  });
+  const allowed = await guard.claimRateLimit("avis:assist", 20, 60);
+  if (!allowed) {
     return NextResponse.json({ error: "Limite atteinte. Patientez une minute." }, { status: 429 });
   }
 
@@ -203,7 +191,6 @@ export async function POST(request: Request) {
     }
   }
 
-  noteHit(userId);
   return NextResponse.json({
     kind: "avis-assist",
     action,

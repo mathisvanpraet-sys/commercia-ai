@@ -8,27 +8,9 @@ import {
 import { PLV_COPY_TONES, type PlvCopyTone } from "@/lib/plv/types";
 import { parsePlvFields } from "@/lib/plv/validate";
 import { accountContext } from "@/lib/server/account-source";
+import { createRequestGuard } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
-
-const hits = new Map<string, number[]>();
-
-function recentHits(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent;
-}
-
-function tooFast(userId: string) {
-  return recentHits(userId).length >= 12;
-}
-
-function noteHit(userId: string) {
-  const recent = recentHits(userId);
-  recent.push(Date.now());
-  hits.set(userId, recent);
-}
 
 async function callChat(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
@@ -132,7 +114,12 @@ export async function POST(request: Request) {
     }
   }
 
-  if (tooFast(userId)) {
+  const guard = createRequestGuard({
+    userId,
+    supabase: context.kind === "supabase" ? context.supabase : null,
+  });
+  const allowed = await guard.claimRateLimit("plv:assist", 12, 60);
+  if (!allowed) {
     return NextResponse.json(
       { error: "Limite d'assistance atteinte (12/min). Réessayez dans un instant." },
       { status: 429 },
@@ -175,7 +162,6 @@ export async function POST(request: Request) {
     if (!parsed) {
       return NextResponse.json({ error: "Réponse IA illisible. Réessayez." }, { status: 502 });
     }
-    noteHit(userId);
     return NextResponse.json({
       kind: "plv-improve",
       ...parsed,
@@ -201,7 +187,6 @@ export async function POST(request: Request) {
   if (!parsed) {
     return NextResponse.json({ error: "Proposition IA illisible. Réessayez." }, { status: 502 });
   }
-  noteHit(userId);
   return NextResponse.json({
     kind: "plv-propose",
     suggestion: parsed,

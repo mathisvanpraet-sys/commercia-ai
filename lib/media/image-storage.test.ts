@@ -12,3 +12,8 @@ test("jpeg and webp extensions", () => {
   assert.match(buildImageObjectPath("u", "image/jpeg"), /\.jpg$/);
   assert.match(buildImageObjectPath("u", "image/webp"), /\.webp$/);
 });
+
+test("plv-bg prefix isolates background uploads", () => {
+  const path = buildImageObjectPath("user-1", "image/png", { prefix: "plv-bg" });
+  assert.match(path, /^user-1\/plv-bg\/[0-9a-f-]+\.png$/i);
+});

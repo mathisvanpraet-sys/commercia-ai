@@ -1,23 +1,9 @@
 import { assertToolCallable } from "@/lib/billing/plan-access";
 import { buildCalendarAssistPrompt } from "@/lib/calendar/prompt";
 import { accountContext } from "@/lib/server/account-source";
+import { createRequestGuard } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
-
-const hits = new Map<string, number[]>();
-
-function tooFast(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent.length >= 12;
-}
-
-function note(userId: string) {
-  const recent = (hits.get(userId) ?? []).filter((time) => Date.now() - time < 60_000);
-  recent.push(Date.now());
-  hits.set(userId, recent);
-}
 
 async function callChat(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
@@ -91,7 +77,12 @@ export async function POST(request: Request) {
       );
     }
   }
-  if (tooFast(userId)) {
+  const guard = createRequestGuard({
+    userId,
+    supabase: context.kind === "supabase" ? context.supabase : null,
+  });
+  const allowed = await guard.claimRateLimit("calendrier:assist", 12, 60);
+  if (!allowed) {
     return NextResponse.json({ error: "Limite d'assistance (12/min)." }, { status: 429 });
   }
 
@@ -117,6 +108,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Réponse IA illisible." }, { status: 502 });
   }
 
-  note(userId);
   return NextResponse.json({ action, result: parsed, debitedImage: false, debitedText: false });
 }

@@ -6,8 +6,15 @@ export const CREATION_IMAGES_BUCKET = "creation-images";
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 const FILE_SIZE_LIMIT = 5_242_880;
 
-export function buildImageObjectPath(userId: string, mime: string) {
+export function buildImageObjectPath(
+  userId: string,
+  mime: string,
+  options?: { prefix?: "plv-bg" },
+) {
   const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
+  if (options?.prefix === "plv-bg") {
+    return `${userId}/plv-bg/${randomUUID()}.${ext}`;
+  }
   return `${userId}/${randomUUID()}.${ext}`;
 }
 
@@ -71,6 +78,7 @@ export async function uploadCreationImage(input: {
   userId: string;
   bytes: Buffer;
   mime: string;
+  prefix?: "plv-bg";
 }): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
   const admin = createSupabaseAdminClient();
   if (!admin) {
@@ -90,7 +98,7 @@ export async function uploadCreationImage(input: {
     };
   }
 
-  const path = buildImageObjectPath(input.userId, input.mime);
+  const path = buildImageObjectPath(input.userId, input.mime, { prefix: input.prefix });
   // Uint8Array is the most reliable body for Storage in Node/Vercel runtimes.
   const body = new Uint8Array(input.bytes);
 

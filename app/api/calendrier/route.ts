@@ -16,6 +16,7 @@ import {
 } from "@/lib/calendar/repository";
 import { parseCalendarBrief } from "@/lib/calendar/validate";
 import { accountContext } from "@/lib/server/account-source";
+import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
   assertQuota,
@@ -27,25 +28,6 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
 const TOOL = "calendrier";
-const hits = new Map<string, number[]>();
-const inFlight = new Set<string>();
-
-function recentHits(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent;
-}
-
-function tooFast(userId: string) {
-  return recentHits(userId).length >= 6;
-}
-
-function noteHit(userId: string) {
-  const recent = recentHits(userId);
-  recent.push(Date.now());
-  hits.set(userId, recent);
-}
 
 async function callOpenAiCalendar(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
@@ -150,6 +132,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   let lockKey: string | null = null;
+  let guard: ReturnType<typeof createRequestGuard> | null = null;
+  let idemKey: string | null = null;
   try {
     const body = await request.json().catch(() => null);
     const brief = parseCalendarBrief(body?.brief);
@@ -169,10 +153,40 @@ export async function POST(request: Request) {
     }
 
     const forceDemo = body?.demo === true;
+    const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
+    guard = createRequestGuard({
+      userId,
+      supabase: context.kind === "supabase" ? context.supabase : null,
+    });
+    lockKey = "calendrier";
+    idemKey = readIdempotencyKey(request);
+
+    if (idemKey) {
+      const begun = await guard.beginIdempotent(idemKey, "calendrier:generate");
+      if (begun.state === "in_progress") {
+        return NextResponse.json({ error: "Génération déjà en cours." }, { status: 429 });
+      }
+      if (begun.state === "done") {
+        return NextResponse.json(begun.responseBody, { status: begun.responseStatus });
+      }
+    }
+
+    const locked = await guard.acquireLock(lockKey);
+    if (!locked) {
+      if (idemKey) await guard.failIdempotent(idemKey);
+      return NextResponse.json({ error: "Génération déjà en cours." }, { status: 429 });
+    }
+
+    const rateOk = await guard.claimRateLimit("calendrier:generate", 6, 60);
+    if (!rateOk) {
+      if (idemKey) await guard.failIdempotent(idemKey);
+      return NextResponse.json({ error: "Limite de génération atteinte. Patientez." }, { status: 429 });
+    }
 
     if (context.kind === "supabase") {
       const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
       if ("error" in loaded) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
@@ -180,6 +194,7 @@ export async function POST(request: Request) {
       if (!admin) {
         const gate = assertToolCallable(account.plan, TOOL);
         if (!gate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json(
             {
               error:
@@ -195,20 +210,11 @@ export async function POST(request: Request) {
       const used = account.used ?? 0;
       const limit = account.limit ?? TEXT_QUOTAS[account.plan];
       if (used >= limit) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: `Vous avez utilisé vos ${limit} générations de l'offre ${planName(account.plan)} ce mois-ci.` },
           { status: 403 },
         );
-      }
-
-      const userId = context.authUser.id;
-      lockKey = `${userId}:calendrier`;
-      if (inFlight.has(lockKey)) {
-        return NextResponse.json({ error: "Génération déjà en cours." }, { status: 429 });
-      }
-      inFlight.add(lockKey);
-      if (tooFast(userId)) {
-        return NextResponse.json({ error: "Limite de génération atteinte. Patientez." }, { status: 429 });
       }
 
       const demo = forceDemo || account.mode === "demo";
@@ -217,6 +223,7 @@ export async function POST(request: Request) {
       if (!demo) {
         const ai = await callOpenAiCalendar(buildCalendarPrompt(brief));
         if (!ai.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json({ error: ai.error }, { status: ai.status });
         }
         const parsed = parseCalendarAiResponse(ai.text, brief);
@@ -247,6 +254,7 @@ export async function POST(request: Request) {
         p_demo: demo,
       });
       if (recordError) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: "Enregistrement impossible. Aucun crédit n'a été validé." },
           { status: 400 },
@@ -281,8 +289,7 @@ export async function POST(request: Request) {
             calendar: { ...tempCalendar, id: creationId, creationId },
           });
         }
-        noteHit(userId);
-        return NextResponse.json({
+        const fallbackPayload = {
           calendar: { ...tempCalendar, id: creationId || tempCalendar.id, creationId },
           usedFallback,
           tablesReady: false,
@@ -294,15 +301,17 @@ export async function POST(request: Request) {
               remaining: Math.max(0, limit - used - 1),
             },
           },
-        });
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, fallbackPayload);
+        return NextResponse.json(fallbackPayload);
       }
 
       if (!inserted.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: inserted.error }, { status: 400 });
       }
 
-      noteHit(userId);
-      return NextResponse.json({
+      const okPayload = {
         calendar: inserted.calendar,
         usedFallback,
         tablesReady: true,
@@ -313,12 +322,15 @@ export async function POST(request: Request) {
             remaining: Math.max(0, limit - used - 1),
           },
         },
-      });
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, okPayload);
+      return NextResponse.json(okPayload);
     }
 
     // Local
     const gate = assertToolCallable(context.localUser.plan, TOOL);
     if (!gate.ok) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: "Le calendrier marketing est inclus à partir de l'offre Pro." },
         { status: 403 },
@@ -326,6 +338,7 @@ export async function POST(request: Request) {
     }
     const quota = assertQuota(context.localUser.id);
     if ("error" in quota && quota.error) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: quota.error }, { status: 403 });
     }
 
@@ -361,14 +374,19 @@ export async function POST(request: Request) {
       demo,
     });
     calendar.creationId = creation.id;
-    noteHit(context.localUser.id);
     const account = publicUser(updated!);
-    return NextResponse.json({
+    const localPayload = {
       calendar,
       tablesReady: false,
       quotas: { text: account.quotas.text },
-    });
+    };
+    if (idemKey) await guard.completeIdempotent(idemKey, 200, localPayload);
+    return NextResponse.json(localPayload);
+  } catch (error) {
+    if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
+    console.error(error instanceof Error ? error.message : "calendrier_error");
+    return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
-    if (lockKey) inFlight.delete(lockKey);
+    if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);
   }
 }

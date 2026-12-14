@@ -13,6 +13,12 @@ import {
 } from "@/lib/plv/validate";
 import { accountContext } from "@/lib/server/account-source";
 import {
+  assertPlvBackgroundAllowed,
+  createRequestGuard,
+  PLV_BACKGROUND_EVENT,
+  readIdempotencyKey,
+} from "@/lib/server/request-guard";
+import {
   addCreation,
   assertImageQuota,
   incrementImageUsage,
@@ -23,25 +29,6 @@ import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 const TOOL = "plv";
-const hits = new Map<string, number[]>();
-const inFlight = new Set<string>();
-
-function recentHits(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent;
-}
-
-function tooFast(userId: string) {
-  return recentHits(userId).length >= 8;
-}
-
-function noteSuccess(userId: string) {
-  const recent = recentHits(userId);
-  recent.push(Date.now());
-  hits.set(userId, recent);
-}
 
 function toolGateMessage(reason: "unknown" | "plan" | "not_operational", minPlan?: string) {
   if (reason === "not_operational") {
@@ -166,10 +153,13 @@ async function gateUser() {
 /**
  * PLV API:
  * - action=background: AI background only (no text). No image quota debit.
+ *   Soft cap: 5 successful backgrounds / user / 60 minutes (api_cost_events).
  * - action=save: upload composed poster + debit 1 image via record_image_creation.
  */
 export async function POST(request: Request) {
   let lockKey: string | null = null;
+  let guard: ReturnType<typeof createRequestGuard> | null = null;
+  let idemKey: string | null = null;
   try {
     const body = await request.json().catch(() => null);
     const action = typeof body?.action === "string" ? body.action.trim() : "";
@@ -184,16 +174,38 @@ export async function POST(request: Request) {
     if ("error" in gated && gated.error) return gated.error;
 
     const userId = gated.userId!;
-    lockKey = `${userId}:plv:${action}`;
-    if (inFlight.has(lockKey)) {
+    guard = createRequestGuard({
+      userId,
+      supabase: gated.mode === "supabase" ? gated.context.supabase : null,
+    });
+    lockKey = `plv:${action}`;
+    idemKey = readIdempotencyKey(request);
+
+    if (idemKey) {
+      const begun = await guard.beginIdempotent(idemKey, `plv:${action}`);
+      if (begun.state === "in_progress") {
+        return NextResponse.json(
+          { error: "Une opération PLV est déjà en cours. Attendez la fin avant de relancer." },
+          { status: 429 },
+        );
+      }
+      if (begun.state === "done") {
+        return NextResponse.json(begun.responseBody, { status: begun.responseStatus });
+      }
+    }
+
+    const locked = await guard.acquireLock(lockKey);
+    if (!locked) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: "Une opération PLV est déjà en cours. Attendez la fin avant de relancer." },
         { status: 429 },
       );
     }
-    inFlight.add(lockKey);
 
-    if (tooFast(userId)) {
+    const allowed = await guard.claimRateLimit(`plv:${action}`, 8, 60);
+    if (!allowed) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: "Limite de 8 requêtes image par minute atteinte. Patientez un peu." },
         { status: 429 },
@@ -202,14 +214,22 @@ export async function POST(request: Request) {
 
     if (action === "background") {
       if (!isImageProviderConfigured()) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: "Aucun fournisseur d'images n'est configuré. Aucun quota n'a été consommé." },
           { status: 503 },
         );
       }
 
+      const cap = await assertPlvBackgroundAllowed(guard);
+      if (!cap.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: cap.error }, { status: 429 });
+      }
+
       const fields = parsePlvFields(body?.fields);
       if (!fields) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           {
             error:
@@ -223,6 +243,7 @@ export async function POST(request: Request) {
       const prompt = buildPlvBackgroundPrompt(fields);
       const generated = await generateOpenAIImage({ prompt, size: format.openaiSize });
       if (!generated.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: generated.error }, { status: generated.status });
       }
 
@@ -231,53 +252,62 @@ export async function POST(request: Request) {
           userId,
           bytes: generated.bytes,
           mime: generated.mime,
+          prefix: "plv-bg",
         });
         if (!uploaded.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json(
             { error: `${uploaded.error} Aucun quota n'a été consommé.` },
             { status: 503 },
           );
         }
-        noteSuccess(userId);
+        await guard.recordCostEvent(PLV_BACKGROUND_EVENT);
         const backgroundUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path);
-        return NextResponse.json({
-          kind: "plv-background",
+        const payload = {
+          kind: "plv-background" as const,
           backgroundPath: uploaded.path,
           backgroundUrl,
           layout,
           format: format.label,
           width: format.exportWidth,
           height: format.exportHeight,
-          debited: false,
-        });
+          debited: false as const,
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+        return NextResponse.json(payload);
       }
 
       const dataUrl = `data:${generated.mime};base64,${generated.bytes.toString("base64")}`;
-      noteSuccess(userId);
-      return NextResponse.json({
-        kind: "plv-background",
+      await guard.recordCostEvent(PLV_BACKGROUND_EVENT);
+      const payload = {
+        kind: "plv-background" as const,
         backgroundPath: null,
         backgroundUrl: dataUrl,
         layout,
         format: format.label,
         width: format.exportWidth,
         height: format.exportHeight,
-        debited: false,
-      });
+        debited: false as const,
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
     }
 
     // action === "save"
     const fields = parsePlvFields(body?.fields);
     if (!fields) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: "Champs affiche invalides." }, { status: 400 });
     }
     const format = resolvePlvFormat(fields.format)!;
     const layoutPatch = parsePlvLayoutPatch(body?.layout);
     if (!layoutPatch) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: "Mise en page invalide." }, { status: 400 });
     }
     const decoded = decodePngOrJpegBase64(body?.imageDataUrl);
     if (!decoded) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: "Image finale invalide ou trop volumineuse (max ~5 Mo)." },
         { status: 400 },
@@ -300,6 +330,7 @@ export async function POST(request: Request) {
         mime: decoded.mime,
       });
       if (!uploaded.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: `${uploaded.error} Aucun quota n'a été consommé.` },
           { status: 503 },
@@ -342,6 +373,7 @@ export async function POST(request: Request) {
       });
 
       if (content.length > 19000) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: "Métadonnées trop volumineuses pour l'enregistrement." },
           { status: 400 },
@@ -355,13 +387,13 @@ export async function POST(request: Request) {
         p_demo: false,
       });
       if (error) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return recordImageErrorResponse(error, {
           limit: gated.imageLimit!,
           plan: gated.account!.plan,
         });
       }
 
-      noteSuccess(userId);
       const recorded = data as {
         id?: string;
         used?: number;
@@ -370,8 +402,8 @@ export async function POST(request: Request) {
       } | null;
       const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path);
 
-      return NextResponse.json({
-        kind: "image",
+      const payload = {
+        kind: "image" as const,
         id: recorded?.id ?? null,
         title,
         imageUrl,
@@ -386,8 +418,10 @@ export async function POST(request: Request) {
             remaining: recorded?.remaining ?? Math.max(0, gated.imageLimit! - gated.imageUsed! - 1),
           },
         },
-        debited: true,
-      });
+        debited: true as const,
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
     }
 
     const dataUrl = `data:${decoded.mime};base64,${decoded.bytes.toString("base64")}`;
@@ -410,6 +444,7 @@ export async function POST(request: Request) {
 
     const updated = incrementImageUsage(userId);
     if (!updated) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: "Compte introuvable." }, { status: 404 });
     }
     const creation = addCreation({
@@ -419,10 +454,9 @@ export async function POST(request: Request) {
       content,
       demo: false,
     });
-    noteSuccess(userId);
     const account = publicUser(updated);
-    return NextResponse.json({
-      kind: "image",
+    const payload = {
+      kind: "image" as const,
       id: creation.id,
       title,
       imageUrl: dataUrl,
@@ -432,9 +466,15 @@ export async function POST(request: Request) {
       remaining: account.quotas.images.remaining,
       quotas: { images: account.quotas.images },
       localImageUsed: localImageUsed(updated),
-      debited: true,
-    });
+      debited: true as const,
+    };
+    if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+    return NextResponse.json(payload);
+  } catch (error) {
+    if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
+    console.error(error instanceof Error ? error.message : "plv_error");
+    return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
-    if (lockKey) inFlight.delete(lockKey);
+    if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);
   }
 }

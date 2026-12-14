@@ -10,6 +10,7 @@ import { buildAvisGeneratePrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { parseAvisInput } from "@/lib/avis/validate";
 import { accountContext } from "@/lib/server/account-source";
+import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
   assertQuota,
@@ -20,25 +21,6 @@ import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 const TOOL = "avis";
-const hits = new Map<string, number[]>();
-const inFlight = new Set<string>();
-
-function recentHits(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent;
-}
-
-function tooFast(userId: string) {
-  return recentHits(userId).length >= 8;
-}
-
-function noteHit(userId: string) {
-  const recent = recentHits(userId);
-  recent.push(Date.now());
-  hits.set(userId, recent);
-}
 
 function extractOutputText(data: {
   output_text?: string;
@@ -99,6 +81,8 @@ async function callOpenAi(prompt: string) {
  */
 export async function POST(request: Request) {
   let lockKey: string | null = null;
+  let guard: ReturnType<typeof createRequestGuard> | null = null;
+  let idemKey: string | null = null;
   try {
     const body = await request.json().catch(() => null);
     const input = parseAvisInput(body?.fields ?? body);
@@ -119,10 +103,40 @@ export async function POST(request: Request) {
     );
 
     const forceDemo = body?.demo === true;
+    const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
+    guard = createRequestGuard({
+      userId,
+      supabase: context.kind === "supabase" ? context.supabase : null,
+    });
+    lockKey = "avis";
+    idemKey = readIdempotencyKey(request);
+
+    if (idemKey) {
+      const begun = await guard.beginIdempotent(idemKey, "avis:generate");
+      if (begun.state === "in_progress") {
+        return NextResponse.json({ error: "Une analyse est déjà en cours." }, { status: 429 });
+      }
+      if (begun.state === "done") {
+        return NextResponse.json(begun.responseBody, { status: begun.responseStatus });
+      }
+    }
+
+    const locked = await guard.acquireLock(lockKey);
+    if (!locked) {
+      if (idemKey) await guard.failIdempotent(idemKey);
+      return NextResponse.json({ error: "Une analyse est déjà en cours." }, { status: 429 });
+    }
+
+    const rateOk = await guard.claimRateLimit("avis:generate", 8, 60);
+    if (!rateOk) {
+      if (idemKey) await guard.failIdempotent(idemKey);
+      return NextResponse.json({ error: "Limite atteinte. Patientez une minute." }, { status: 429 });
+    }
 
     if (context.kind === "supabase") {
       const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
       if ("error" in loaded) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
@@ -130,6 +144,7 @@ export async function POST(request: Request) {
       if (!admin) {
         const gate = assertToolCallable(account.plan, TOOL);
         if (!gate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json(
             {
               error:
@@ -145,20 +160,11 @@ export async function POST(request: Request) {
       const used = account.used ?? 0;
       const limit = account.limit ?? TEXT_QUOTAS[account.plan];
       if (used >= limit) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: `Vous avez utilisé vos ${limit} générations de l'offre ${planName(account.plan)} ce mois-ci.` },
           { status: 403 },
         );
-      }
-
-      const userId = context.authUser.id;
-      lockKey = `${userId}:avis`;
-      if (inFlight.has(lockKey)) {
-        return NextResponse.json({ error: "Une analyse est déjà en cours." }, { status: 429 });
-      }
-      inFlight.add(lockKey);
-      if (tooFast(userId)) {
-        return NextResponse.json({ error: "Limite atteinte. Patientez une minute." }, { status: 429 });
       }
 
       const demo = forceDemo || account.mode === "demo";
@@ -178,6 +184,7 @@ export async function POST(request: Request) {
       if (!demo) {
         const ai = await callOpenAi(buildAvisGeneratePrompt(input, sensitive.reasons));
         if (!ai.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json({ error: ai.error }, { status: ai.status });
         }
         const parsed = parseAvisGenerateResponse(ai.text);
@@ -219,6 +226,7 @@ export async function POST(request: Request) {
       });
 
       if (content.length > 19000) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: "Résultat trop volumineux." }, { status: 400 });
       }
 
@@ -229,16 +237,16 @@ export async function POST(request: Request) {
         p_demo: demo,
       });
       if (error) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: "Enregistrement impossible. Aucun crédit n'a été validé." },
           { status: 400 },
         );
       }
 
-      noteHit(userId);
       const recorded = data as { id?: string; used?: number; limit?: number; remaining?: number } | null;
-      return NextResponse.json({
-        kind: "avis",
+      const payload = {
+        kind: "avis" as const,
         id: recorded?.id ?? null,
         title,
         input,
@@ -256,12 +264,15 @@ export async function POST(request: Request) {
             remaining: recorded?.remaining ?? Math.max(0, limit - used - 1),
           },
         },
-      });
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
     }
 
     // Local
     const gate = assertToolCallable(context.localUser.plan, TOOL);
     if (!gate.ok) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: "L'assistant avis clients est inclus à partir de l'offre Premium." },
         { status: 403 },
@@ -269,6 +280,7 @@ export async function POST(request: Request) {
     }
     const quota = assertQuota(context.localUser.id);
     if ("error" in quota && quota.error) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: quota.error }, { status: 403 });
     }
 
@@ -324,10 +336,9 @@ export async function POST(request: Request) {
       content,
       demo,
     });
-    noteHit(context.localUser.id);
     const account = publicUser(updated!);
-    return NextResponse.json({
-      kind: "avis",
+    const payload = {
+      kind: "avis" as const,
       id: creation.id,
       title,
       input,
@@ -337,8 +348,14 @@ export async function POST(request: Request) {
       publishDisclaimer:
         "Aucune réponse n'est publiée automatiquement sur Google, Facebook ou une autre plateforme.",
       quotas: { text: account.quotas.text },
-    });
+    };
+    if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+    return NextResponse.json(payload);
+  } catch (error) {
+    if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
+    console.error(error instanceof Error ? error.message : "avis_error");
+    return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
-    if (lockKey) inFlight.delete(lockKey);
+    if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);
   }
 }

@@ -6,6 +6,7 @@ import { buildImageAdPrompt } from "@/lib/media/image-prompt";
 import { generateOpenAIImage, isImageProviderConfigured } from "@/lib/media/openai-image";
 import { signCreationImageUrl, uploadCreationImage } from "@/lib/media/image-storage";
 import { accountContext } from "@/lib/server/account-source";
+import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
   assertImageQuota,
@@ -15,26 +16,6 @@ import {
 } from "@/lib/server/store";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
-
-const hits = new Map<string, number[]>();
-const inFlight = new Set<string>();
-
-function recentHits(userId: string) {
-  const now = Date.now();
-  const recent = (hits.get(userId) ?? []).filter((time) => now - time < 60_000);
-  hits.set(userId, recent);
-  return recent;
-}
-
-function tooFast(userId: string) {
-  return recentHits(userId).length >= 8;
-}
-
-function noteSuccess(userId: string) {
-  const recent = recentHits(userId);
-  recent.push(Date.now());
-  hits.set(userId, recent);
-}
 
 function cleanImageFields(tool: string, input: unknown) {
   const definition = getTool(tool);
@@ -120,6 +101,8 @@ function savedTitle(fields: Record<string, string>, menu: string) {
  */
 export async function POST(request: Request) {
   let lockKey: string | null = null;
+  let guard: ReturnType<typeof createRequestGuard> | null = null;
+  let idemKey: string | null = null;
   try {
     const body = await request.json().catch(() => null);
     const tool = typeof body?.tool === "string" ? body.tool.trim() : "visuels";
@@ -152,18 +135,48 @@ export async function POST(request: Request) {
 
     const format = resolveImageFormat(cleaned.fields.format)!;
     const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
-    lockKey = `${userId}:image:${tool}`;
-    if (inFlight.has(lockKey)) {
+    guard = createRequestGuard({
+      userId,
+      supabase: context.kind === "supabase" ? context.supabase : null,
+    });
+    lockKey = `image:${tool}`;
+    idemKey = readIdempotencyKey(request);
+
+    if (idemKey) {
+      const begun = await guard.beginIdempotent(idemKey, `image:${tool}`);
+      if (begun.state === "in_progress") {
+        return NextResponse.json(
+          { error: "Une génération d'image est déjà en cours. Attendez la fin avant de relancer." },
+          { status: 429 },
+        );
+      }
+      if (begun.state === "done") {
+        return NextResponse.json(begun.responseBody, { status: begun.responseStatus });
+      }
+    }
+
+    const locked = await guard.acquireLock(lockKey);
+    if (!locked) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: "Une génération d'image est déjà en cours. Attendez la fin avant de relancer." },
         { status: 429 },
       );
     }
-    inFlight.add(lockKey);
+
+    const allowed = await guard.claimRateLimit(`image:${tool}`, 8, 60);
+    if (!allowed) {
+      if (idemKey) await guard.failIdempotent(idemKey);
+      return NextResponse.json(
+        { error: "Limite de 8 générations par minute atteinte. Patientez un peu, puis réessayez." },
+        { status: 429 },
+      );
+    }
 
     if (context.kind === "supabase") {
       const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
       if ("error" in loaded) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
@@ -172,6 +185,7 @@ export async function POST(request: Request) {
       if (!admin) {
         const gate = assertToolCallable(account.plan, tool);
         if (!gate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json(
             { error: toolGateMessage(gate.reason, gate.access?.minPlan ?? cleaned.definition.minPlan) },
             { status: gate.reason === "not_operational" ? 503 : 403 },
@@ -183,21 +197,17 @@ export async function POST(request: Request) {
       const imageUsed = account.quotas?.images.used ?? 0;
       // Image quota is plan-based for everyone (no separate admin image bucket yet).
       if (imageUsed >= imageLimit) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: imageQuotaMessage(imageLimit, account.plan) },
           { status: 403 },
-        );
-      }
-      if (tooFast(userId)) {
-        return NextResponse.json(
-          { error: "Limite de 8 générations par minute atteinte. Patientez un peu, puis réessayez." },
-          { status: 429 },
         );
       }
 
       const prompt = buildImageAdPrompt(cleaned.fields);
       const generated = await generateOpenAIImage({ prompt, size: format.size });
       if (!generated.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: generated.error }, { status: generated.status });
       }
 
@@ -207,6 +217,7 @@ export async function POST(request: Request) {
         mime: generated.mime,
       });
       if (!uploaded.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: `${uploaded.error} Aucun quota n'a été consommé.` },
           { status: 503 },
@@ -231,6 +242,7 @@ export async function POST(request: Request) {
         p_demo: false,
       });
       if (error) {
+        if (idemKey) await guard.failIdempotent(idemKey);
         return recordImageErrorResponse(error, {
           limit: imageLimit,
           plan: account.plan,
@@ -238,7 +250,6 @@ export async function POST(request: Request) {
         });
       }
 
-      noteSuccess(userId);
       const recorded = data as {
         id?: string;
         used?: number;
@@ -247,8 +258,8 @@ export async function POST(request: Request) {
       } | null;
       const imageUrl = await signCreationImageUrl(context.supabase, uploaded.path);
 
-      return NextResponse.json({
-        kind: "image",
+      const payload = {
+        kind: "image" as const,
         id: recorded?.id ?? null,
         title,
         imageUrl,
@@ -263,12 +274,15 @@ export async function POST(request: Request) {
             remaining: recorded?.remaining ?? Math.max(0, imageLimit - imageUsed - 1),
           },
         },
-      });
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
     }
 
     // Local store (dev without Supabase)
     const gate = assertToolCallable(context.localUser.plan, tool);
     if (!gate.ok) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json(
         { error: toolGateMessage(gate.reason, gate.access?.minPlan ?? cleaned.definition.minPlan) },
         { status: gate.reason === "not_operational" ? 503 : 403 },
@@ -276,18 +290,14 @@ export async function POST(request: Request) {
     }
     const quota = assertImageQuota(context.localUser.id);
     if ("error" in quota && quota.error) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: quota.error }, { status: 403 });
-    }
-    if (tooFast(context.localUser.id)) {
-      return NextResponse.json(
-        { error: "Limite de 8 générations par minute atteinte. Patientez un peu, puis réessayez." },
-        { status: 429 },
-      );
     }
 
     const prompt = buildImageAdPrompt(cleaned.fields);
     const generated = await generateOpenAIImage({ prompt, size: format.size });
     if (!generated.ok) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: generated.error }, { status: generated.status });
     }
 
@@ -305,6 +315,7 @@ export async function POST(request: Request) {
 
     const updated = incrementImageUsage(context.localUser.id);
     if (!updated) {
+      if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: "Compte introuvable." }, { status: 404 });
     }
     const creation = addCreation({
@@ -314,10 +325,9 @@ export async function POST(request: Request) {
       content,
       demo: false,
     });
-    noteSuccess(context.localUser.id);
     const account = publicUser(updated);
-    return NextResponse.json({
-      kind: "image",
+    const payload = {
+      kind: "image" as const,
       id: creation.id,
       title,
       imageUrl: dataUrl,
@@ -327,8 +337,14 @@ export async function POST(request: Request) {
       remaining: account.quotas.images.remaining,
       quotas: { images: account.quotas.images },
       localImageUsed: localImageUsed(updated),
-    });
+    };
+    if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+    return NextResponse.json(payload);
+  } catch (error) {
+    if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
+    console.error(error instanceof Error ? error.message : "image_generate_error");
+    return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
-    if (lockKey) inFlight.delete(lockKey);
+    if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);
   }
 }
