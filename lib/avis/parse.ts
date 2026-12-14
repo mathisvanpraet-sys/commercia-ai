@@ -1,3 +1,9 @@
+import {
+  analyzeReviewText,
+  buildContextualResponses,
+  enrichAnalysisWithHeuristics,
+  responsesLookGeneric,
+} from "./analyze.ts";
 import type {
   AvisAnalysis,
   AvisResponseVariant,
@@ -100,75 +106,51 @@ export function parseAssistImproved(raw: string): { improved: string; notes: str
   }
 }
 
-/** Deterministic fallback when AI JSON fails — never invents facts beyond a cautious template. */
+/**
+ * Grounded fallback / demo result: extracts real signals from the review text
+ * and builds three distinct contextual replies. Never invents facts.
+ */
 export function buildFallbackAvisResult(input: {
   review: string;
   companyName: string;
   rating: string;
+  customerName?: string;
   sensitive: boolean;
   sensitiveReasons: string[];
 }) {
-  const rating = Number(input.rating);
-  const sentiment =
-    Number.isFinite(rating) && rating >= 4
-      ? ("positif" as const)
-      : Number.isFinite(rating) && rating <= 2
-        ? ("negatif" as const)
-        : ("mitige" as const);
-
-  const shop = input.companyName || "notre commerce";
-  const analysis: AvisAnalysis = {
-    sentiment,
-    positives: sentiment === "negatif" ? [] : ["Le client a pris le temps de laisser un avis"],
-    negatives: sentiment === "positif" ? [] : ["Des points d'amélioration sont mentionnés ou suggérés"],
-    issue: sentiment === "negatif" ? "Mécontentement exprimé dans l'avis" : "",
-    mainTopic: "Expérience client",
-    urgency: input.sensitive ? "critique" : sentiment === "negatif" ? "moyenne" : "faible",
-    recommendations: [
-      "Répondre rapidement",
-      "Rester factuel et ne rien inventer",
-      input.sensitive
-        ? "Faire vérifier la réponse par un responsable"
-        : "Personnaliser avec un détail de l'avis",
-    ],
+  const analysis = analyzeReviewText({
+    review: input.review,
+    rating: input.rating,
     sensitive: input.sensitive,
     sensitiveReasons: input.sensitiveReasons,
-    humanReviewRequired: input.sensitive,
-  };
+  });
+  const responses = buildContextualResponses({
+    review: input.review,
+    companyName: input.companyName,
+    customerName: input.customerName,
+    analysis,
+  });
+  return { analysis, responses };
+}
 
-  const cautious = input.sensitive
-    ? `Bonjour,\n\nMerci pour votre message. Votre retour nécessite une vérification attentive de notre côté. Nous vous invitons à nous contacter en privé afin d'échanger sereinement.\n\nCordialement,\n${shop}`
-    : null;
-
-  const responses: AvisResponseVariant[] = [
-    {
-      id: "professionnelle",
-      label: "Réponse professionnelle",
-      text:
-        cautious ||
-        (sentiment === "positif"
-          ? `Bonjour,\n\nMerci beaucoup pour votre avis. Nous sommes ravis que votre expérience chez ${shop} vous ait satisfait(e). Au plaisir de vous accueillir à nouveau.\n\nCordialement,\nL'équipe ${shop}`
-          : `Bonjour,\n\nMerci pour votre retour. Nous prenons note de vos remarques et souhaitons comprendre précisément votre expérience. N'hésitez pas à nous écrire en privé pour que nous puissions vous répondre utilement.\n\nCordialement,\nL'équipe ${shop}`),
-    },
-    {
-      id: "chaleureuse",
-      label: "Réponse chaleureuse",
-      text:
-        cautious ||
-        (sentiment === "positif"
-          ? `Bonjour,\n\nQuel plaisir de lire votre message ! Merci pour ces mots encourageants. Toute l'équipe de ${shop} vous dit à bientôt.\n\nAvec le sourire,\n${shop}`
-          : `Bonjour,\n\nMerci d'avoir partagé votre ressenti. Cela nous aide à progresser. Si vous le souhaitez, écrivez-nous en privé : nous sommes à votre écoute.\n\nBien à vous,\n${shop}`),
-    },
-    {
-      id: "courte",
-      label: "Réponse courte et efficace",
-      text:
-        cautious ||
-        (sentiment === "positif"
-          ? `Merci pour votre avis ! Au plaisir de vous revoir chez ${shop}.`
-          : `Merci pour votre retour. Contactez-nous en privé afin que nous puissions vous aider au mieux. — ${shop}`),
-    },
-  ];
-
+/** Apply heuristic enrichment + optional reply rebuild when AI output is incomplete/generic. */
+export function finalizeAvisGeneration(input: {
+  review: string;
+  companyName: string;
+  rating: string;
+  customerName?: string;
+  analysis: AvisAnalysis;
+  responses: AvisResponseVariant[];
+}) {
+  const analysis = enrichAnalysisWithHeuristics(input.review, input.analysis, input.rating);
+  const responses =
+    responsesLookGeneric(input.responses, analysis)
+      ? buildContextualResponses({
+          review: input.review,
+          companyName: input.companyName,
+          customerName: input.customerName,
+          analysis,
+        })
+      : input.responses;
   return { analysis, responses };
 }

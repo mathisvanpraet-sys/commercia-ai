@@ -1,7 +1,11 @@
 import { assertToolCallable, TEXT_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
 import { serializeAvisContent } from "@/lib/avis/content";
-import { buildFallbackAvisResult, parseAvisGenerateResponse } from "@/lib/avis/parse";
+import {
+  buildFallbackAvisResult,
+  finalizeAvisGeneration,
+  parseAvisGenerateResponse,
+} from "@/lib/avis/parse";
 import { buildAvisGeneratePrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { parseAvisInput } from "@/lib/avis/validate";
@@ -158,10 +162,12 @@ export async function POST(request: Request) {
       }
 
       const demo = forceDemo || account.mode === "demo";
+      const shopName = input.companyName || account.shopName || "";
       const fallback = buildFallbackAvisResult({
         review: input.review,
-        companyName: input.companyName || account.shopName || "",
+        companyName: shopName,
         rating: input.rating,
+        customerName: input.customerName,
         sensitive: sensitive.sensitive,
         sensitiveReasons: sensitive.reasons,
       });
@@ -176,16 +182,24 @@ export async function POST(request: Request) {
         }
         const parsed = parseAvisGenerateResponse(ai.text);
         if (parsed) {
-          analysis = {
-            ...parsed.analysis,
-            sensitive: parsed.analysis.sensitive || sensitive.sensitive,
-            sensitiveReasons: [
-              ...new Set([...parsed.analysis.sensitiveReasons, ...sensitive.reasons]),
-            ],
-            humanReviewRequired:
-              parsed.analysis.humanReviewRequired || sensitive.sensitive,
-          };
-          responses = parsed.responses;
+          const finalized = finalizeAvisGeneration({
+            review: input.review,
+            companyName: shopName,
+            rating: input.rating,
+            customerName: input.customerName,
+            analysis: {
+              ...parsed.analysis,
+              sensitive: parsed.analysis.sensitive || sensitive.sensitive,
+              sensitiveReasons: [
+                ...new Set([...parsed.analysis.sensitiveReasons, ...sensitive.reasons]),
+              ],
+              humanReviewRequired:
+                parsed.analysis.humanReviewRequired || sensitive.sensitive,
+            },
+            responses: parsed.responses,
+          });
+          analysis = finalized.analysis;
+          responses = finalized.responses;
           usedFallback = false;
         }
       }
@@ -259,10 +273,12 @@ export async function POST(request: Request) {
     }
 
     const demo = forceDemo || context.localUser.mode === "demo";
+    const localShop = input.companyName || context.localUser.shopName;
     let result = buildFallbackAvisResult({
       review: input.review,
-      companyName: input.companyName || context.localUser.shopName,
+      companyName: localShop,
       rating: input.rating,
+      customerName: input.customerName,
       sensitive: sensitive.sensitive,
       sensitiveReasons: sensitive.reasons,
     });
@@ -271,7 +287,11 @@ export async function POST(request: Request) {
       if (ai.ok) {
         const parsed = parseAvisGenerateResponse(ai.text);
         if (parsed) {
-          result = {
+          result = finalizeAvisGeneration({
+            review: input.review,
+            companyName: localShop,
+            rating: input.rating,
+            customerName: input.customerName,
             analysis: {
               ...parsed.analysis,
               sensitive: parsed.analysis.sensitive || sensitive.sensitive,
@@ -281,7 +301,7 @@ export async function POST(request: Request) {
               humanReviewRequired: parsed.analysis.humanReviewRequired || sensitive.sensitive,
             },
             responses: parsed.responses,
-          };
+          });
         }
       }
     }
