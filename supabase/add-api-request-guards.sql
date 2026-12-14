@@ -7,8 +7,14 @@
 --
 -- Checklist before apply:
 --   1) Confirm project = commercia-ai-preview (not Production).
---   2) Review tables + SECURITY DEFINER functions below.
+--   2) Re-audit after any edit (variable naming, lock atomicity, allowlists).
 --   3) Confirm no GRANT on tables to anon/authenticated (RPC-only access).
+--
+-- Security notes:
+--   - All locals use v_* names to avoid PL/pgSQL column/variable collisions.
+--   - Rate-limit ceilings are fixed in SQL (client p_limit / p_window ignored).
+--   - Cost events allowlist: only plv_background; window fixed at 3600s.
+--   - acquire_operation_lock uses pg_advisory_xact_lock for first-insert races.
 
 begin;
 
@@ -81,13 +87,106 @@ revoke all on table public.api_idempotency_keys from public, anon, authenticated
 revoke all on table public.api_cost_events from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- claim_rate_limit: fixed window counter; returns true if allowed
+-- Internal policy helpers (not granted to clients)
+-- ---------------------------------------------------------------------------
+
+create or replace function public.api_guard_rate_policy(p_bucket text)
+returns table (rate_limit integer, window_seconds integer)
+language plpgsql
+immutable
+security definer
+set search_path = public
+as $$
+declare
+  v_bucket text := nullif(btrim(coalesce(p_bucket, '')), '');
+begin
+  if v_bucket is null or char_length(v_bucket) > 120 then
+    return;
+  end if;
+
+  -- Allowlist only. Client-supplied numeric limits are never trusted.
+  if v_bucket ~ '^(generate|image):[a-z0-9_-]{1,40}$' then
+    rate_limit := 8;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
+  if v_bucket in ('plv:background', 'plv:save') then
+    rate_limit := 8;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
+  if v_bucket = 'avis:generate' then
+    rate_limit := 8;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
+  if v_bucket = 'calendrier:generate' then
+    rate_limit := 6;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
+  if v_bucket = 'avis:assist' then
+    rate_limit := 20;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
+  if v_bucket = 'calendrier:assist' then
+    rate_limit := 12;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
+  if v_bucket = 'plv:assist' then
+    rate_limit := 12;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
+  return;
+end;
+$$;
+
+revoke all on function public.api_guard_rate_policy(text) from public, anon, authenticated;
+
+create or replace function public.api_guard_cost_window_seconds(p_event_type text)
+returns integer
+language plpgsql
+immutable
+security definer
+set search_path = public
+as $$
+declare
+  v_event_type text := nullif(btrim(coalesce(p_event_type, '')), '');
+begin
+  if v_event_type = 'plv_background' then
+    return 3600;
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function public.api_guard_cost_window_seconds(text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- claim_rate_limit: fixed window; p_limit/p_window_seconds IGNORED (compat only)
 -- ---------------------------------------------------------------------------
 
 create or replace function public.claim_rate_limit(
   p_bucket text,
-  p_limit integer,
-  p_window_seconds integer
+  p_limit integer default null,
+  p_window_seconds integer default null
 )
 returns boolean
 language plpgsql
@@ -96,56 +195,73 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  started timestamptz;
-  hits integer;
-  now_utc timestamptz := timezone('utc', now());
-  window_secs integer := greatest(1, least(coalesce(p_window_seconds, 60), 86400));
-  lim integer := greatest(1, least(coalesce(p_limit, 1), 10000));
-  bucket text := nullif(btrim(coalesce(p_bucket, '')), '');
+  v_bucket text := nullif(btrim(coalesce(p_bucket, '')), '');
+  v_lim integer;
+  v_window_secs integer;
+  v_started timestamptz;
+  v_hits integer;
+  v_now timestamptz := timezone('utc', now());
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if bucket is null or char_length(bucket) > 120 then
+  if v_bucket is null or char_length(v_bucket) > 120 then
     raise exception 'invalid bucket';
   end if;
 
-  insert into public.api_rate_windows (user_id, bucket, window_started_at, hit_count)
-  values (uid, bucket, now_utc, 0)
-  on conflict (user_id, bucket) do nothing;
+  select pol.rate_limit, pol.window_seconds
+    into v_lim, v_window_secs
+  from public.api_guard_rate_policy(v_bucket) as pol;
 
-  select window_started_at, hit_count
-    into started, hits
-  from public.api_rate_windows
-  where user_id = uid and bucket = bucket
-  for update;
-
-  if started is null then
-    raise exception 'rate window missing';
-  end if;
-
-  if started <= now_utc - make_interval(secs => window_secs) then
-    started := now_utc;
-    hits := 0;
-  end if;
-
-  if hits >= lim then
-    update public.api_rate_windows
-    set window_started_at = started, hit_count = hits
-    where user_id = uid and bucket = bucket;
+  if v_lim is null or v_window_secs is null then
+    -- Unknown bucket: deny (do not trust client ceilings).
     return false;
   end if;
 
-  update public.api_rate_windows
-  set window_started_at = started, hit_count = hits + 1
-  where user_id = uid and bucket = bucket;
+  -- Explicitly ignore p_limit / p_window_seconds from the caller.
+  perform p_limit, p_window_seconds;
+
+  insert into public.api_rate_windows as w (user_id, bucket, window_started_at, hit_count)
+  values (uid, v_bucket, v_now, 0)
+  on conflict (user_id, bucket) do nothing;
+
+  select w.window_started_at, w.hit_count
+    into v_started, v_hits
+  from public.api_rate_windows as w
+  where w.user_id = uid
+    and w.bucket = v_bucket
+  for update;
+
+  if v_started is null then
+    raise exception 'rate window missing';
+  end if;
+
+  if v_started <= v_now - make_interval(secs => v_window_secs) then
+    v_started := v_now;
+    v_hits := 0;
+  end if;
+
+  if v_hits >= v_lim then
+    update public.api_rate_windows as w
+    set window_started_at = v_started,
+        hit_count = v_hits
+    where w.user_id = uid
+      and w.bucket = v_bucket;
+    return false;
+  end if;
+
+  update public.api_rate_windows as w
+  set window_started_at = v_started,
+      hit_count = v_hits + 1
+  where w.user_id = uid
+    and w.bucket = v_bucket;
 
   return true;
 end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Operation locks
+-- Operation locks (advisory xact lock → atomic first acquire)
 -- ---------------------------------------------------------------------------
 
 create or replace function public.acquire_operation_lock(
@@ -159,29 +275,34 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  lock_key text := nullif(btrim(coalesce(p_lock_key, '')), '');
-  ttl integer := greatest(5, least(coalesce(p_ttl_seconds, 180), 900));
-  now_utc timestamptz := timezone('utc', now());
-  existing_expires timestamptz;
+  v_lock_key text := nullif(btrim(coalesce(p_lock_key, '')), '');
+  v_ttl integer := greatest(5, least(coalesce(p_ttl_seconds, 180), 900));
+  v_now timestamptz := timezone('utc', now());
+  v_existing_expires timestamptz;
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if lock_key is null or char_length(lock_key) > 160 then
+  if v_lock_key is null or char_length(v_lock_key) > 160 then
     raise exception 'invalid lock key';
   end if;
 
-  select expires_at into existing_expires
-  from public.api_operation_locks
-  where user_id = uid and lock_key = lock_key
+  -- Serialize concurrent first-insert races for this user+key.
+  perform pg_advisory_xact_lock(hashtext(uid::text), hashtext(v_lock_key));
+
+  select l.expires_at
+    into v_existing_expires
+  from public.api_operation_locks as l
+  where l.user_id = uid
+    and l.lock_key = v_lock_key
   for update;
 
-  if found and existing_expires > now_utc then
+  if found and v_existing_expires > v_now then
     return false;
   end if;
 
-  insert into public.api_operation_locks (user_id, lock_key, expires_at, created_at)
-  values (uid, lock_key, now_utc + make_interval(secs => ttl), now_utc)
+  insert into public.api_operation_locks as l (user_id, lock_key, expires_at, created_at)
+  values (uid, v_lock_key, v_now + make_interval(secs => v_ttl), v_now)
   on conflict (user_id, lock_key) do update
     set expires_at = excluded.expires_at,
         created_at = excluded.created_at;
@@ -200,22 +321,25 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  lock_key text := nullif(btrim(coalesce(p_lock_key, '')), '');
+  v_lock_key text := nullif(btrim(coalesce(p_lock_key, '')), '');
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if lock_key is null then
+  if v_lock_key is null then
     return;
   end if;
 
-  delete from public.api_operation_locks
-  where user_id = uid and lock_key = lock_key;
+  perform pg_advisory_xact_lock(hashtext(uid::text), hashtext(v_lock_key));
+
+  delete from public.api_operation_locks as l
+  where l.user_id = uid
+    and l.lock_key = v_lock_key;
 end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Idempotency
+-- Idempotency (INSERT … ON CONFLICT for concurrent begins)
 -- ---------------------------------------------------------------------------
 
 create or replace function public.begin_idempotent_operation(
@@ -230,70 +354,93 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  idem text := nullif(btrim(coalesce(p_idem_key, '')), '');
-  op text := nullif(btrim(coalesce(p_operation, '')), '');
-  ttl integer := greatest(30, least(coalesce(p_ttl_seconds, 600), 86400));
-  now_utc timestamptz := timezone('utc', now());
-  row_status text;
-  row_op text;
-  row_expires timestamptz;
-  row_resp_status integer;
-  row_resp_body jsonb;
+  v_idem text := nullif(btrim(coalesce(p_idem_key, '')), '');
+  v_op text := nullif(btrim(coalesce(p_operation, '')), '');
+  v_ttl integer := greatest(30, least(coalesce(p_ttl_seconds, 600), 86400));
+  v_now timestamptz := timezone('utc', now());
+  v_inserted_key text;
+  v_status text;
+  v_existing_op text;
+  v_expires timestamptz;
+  v_resp_status integer;
+  v_resp_body jsonb;
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if idem is null or char_length(idem) < 8 or char_length(idem) > 128 then
+  if v_idem is null or char_length(v_idem) < 8 or char_length(v_idem) > 128 then
     raise exception 'invalid idempotency key';
   end if;
-  if op is null or char_length(op) > 120 then
+  if v_op is null or char_length(v_op) > 120 then
     raise exception 'invalid operation';
   end if;
 
-  select status, operation, expires_at, response_status, response_body
-    into row_status, row_op, row_expires, row_resp_status, row_resp_body
-  from public.api_idempotency_keys
-  where user_id = uid and idem_key = idem
-  for update;
+  perform pg_advisory_xact_lock(hashtext(uid::text), hashtext('idem:' || v_idem));
 
-  if found then
-    if row_expires <= now_utc or row_status = 'failed' then
-      update public.api_idempotency_keys
-      set operation = op,
-          status = 'in_progress',
-          response_status = null,
-          response_body = null,
-          expires_at = now_utc + make_interval(secs => ttl),
-          updated_at = now_utc
-      where user_id = uid and idem_key = idem;
-      return jsonb_build_object('state', 'new');
-    end if;
-
-    if row_op is distinct from op then
-      raise exception 'idempotency key reused for different operation';
-    end if;
-
-    if row_status = 'in_progress' then
-      return jsonb_build_object('state', 'in_progress');
-    end if;
-
-    if row_status = 'done' then
-      return jsonb_build_object(
-        'state', 'done',
-        'response_status', row_resp_status,
-        'response_body', coalesce(row_resp_body, '{}'::jsonb)
-      );
-    end if;
-  end if;
-
-  insert into public.api_idempotency_keys (
+  insert into public.api_idempotency_keys as k (
     user_id, idem_key, operation, status, expires_at, created_at, updated_at
   )
   values (
-    uid, idem, op, 'in_progress',
-    now_utc + make_interval(secs => ttl), now_utc, now_utc
-  );
+    uid, v_idem, v_op, 'in_progress',
+    v_now + make_interval(secs => v_ttl), v_now, v_now
+  )
+  on conflict (user_id, idem_key) do nothing
+  returning k.idem_key into v_inserted_key;
 
+  select k.status, k.operation, k.expires_at, k.response_status, k.response_body
+    into v_status, v_existing_op, v_expires, v_resp_status, v_resp_body
+  from public.api_idempotency_keys as k
+  where k.user_id = uid
+    and k.idem_key = v_idem
+  for update;
+
+  if not found then
+    raise exception 'idempotency row missing';
+  end if;
+
+  if v_inserted_key is not null then
+    return jsonb_build_object('state', 'new');
+  end if;
+
+  if v_expires <= v_now or v_status = 'failed' then
+    update public.api_idempotency_keys as k
+    set operation = v_op,
+        status = 'in_progress',
+        response_status = null,
+        response_body = null,
+        expires_at = v_now + make_interval(secs => v_ttl),
+        updated_at = v_now
+    where k.user_id = uid
+      and k.idem_key = v_idem;
+    return jsonb_build_object('state', 'new');
+  end if;
+
+  if v_existing_op is distinct from v_op then
+    raise exception 'idempotency key reused for different operation';
+  end if;
+
+  if v_status = 'in_progress' then
+    return jsonb_build_object('state', 'in_progress');
+  end if;
+
+  if v_status = 'done' then
+    return jsonb_build_object(
+      'state', 'done',
+      'response_status', v_resp_status,
+      'response_body', coalesce(v_resp_body, '{}'::jsonb)
+    );
+  end if;
+
+  -- Defensive fallback
+  update public.api_idempotency_keys as k
+  set operation = v_op,
+      status = 'in_progress',
+      response_status = null,
+      response_body = null,
+      expires_at = v_now + make_interval(secs => v_ttl),
+      updated_at = v_now
+  where k.user_id = uid
+    and k.idem_key = v_idem;
   return jsonb_build_object('state', 'new');
 end;
 $$;
@@ -310,28 +457,28 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  idem text := nullif(btrim(coalesce(p_idem_key, '')), '');
-  now_utc timestamptz := timezone('utc', now());
-  body jsonb := coalesce(p_response_body, '{}'::jsonb);
+  v_idem text := nullif(btrim(coalesce(p_idem_key, '')), '');
+  v_now timestamptz := timezone('utc', now());
+  v_body jsonb := coalesce(p_response_body, '{}'::jsonb);
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if idem is null then
+  if v_idem is null then
     return;
   end if;
-  if pg_column_size(body) > 8000 then
-    body := jsonb_build_object('truncated', true);
+  if pg_column_size(v_body) > 8000 then
+    v_body := jsonb_build_object('truncated', true);
   end if;
 
-  update public.api_idempotency_keys
+  update public.api_idempotency_keys as k
   set status = 'done',
       response_status = coalesce(p_response_status, 200),
-      response_body = body,
-      updated_at = now_utc
-  where user_id = uid
-    and idem_key = idem
-    and status = 'in_progress';
+      response_body = v_body,
+      updated_at = v_now
+  where k.user_id = uid
+    and k.idem_key = v_idem
+    and k.status = 'in_progress';
 end;
 $$;
 
@@ -345,34 +492,34 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  idem text := nullif(btrim(coalesce(p_idem_key, '')), '');
-  now_utc timestamptz := timezone('utc', now());
+  v_idem text := nullif(btrim(coalesce(p_idem_key, '')), '');
+  v_now timestamptz := timezone('utc', now());
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if idem is null then
+  if v_idem is null then
     return;
   end if;
 
-  update public.api_idempotency_keys
+  update public.api_idempotency_keys as k
   set status = 'failed',
       response_status = null,
       response_body = null,
-      updated_at = now_utc
-  where user_id = uid
-    and idem_key = idem
-    and status = 'in_progress';
+      updated_at = v_now
+  where k.user_id = uid
+    and k.idem_key = v_idem
+    and k.status = 'in_progress';
 end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Cost events (success-only counters, e.g. plv_background)
+-- Cost events — allowlist plv_background only; window fixed at 3600s
 -- ---------------------------------------------------------------------------
 
 create or replace function public.count_cost_events(
   p_event_type text,
-  p_window_seconds integer
+  p_window_seconds integer default null
 )
 returns integer
 language plpgsql
@@ -381,24 +528,30 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  event_type text := nullif(btrim(coalesce(p_event_type, '')), '');
-  window_secs integer := greatest(1, least(coalesce(p_window_seconds, 3600), 86400));
-  total integer;
+  v_event_type text := nullif(btrim(coalesce(p_event_type, '')), '');
+  v_window_secs integer;
+  v_total integer;
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if event_type is null or char_length(event_type) > 80 then
+
+  v_window_secs := public.api_guard_cost_window_seconds(v_event_type);
+  if v_window_secs is null then
     raise exception 'invalid event type';
   end if;
 
-  select count(*)::integer into total
-  from public.api_cost_events
-  where user_id = uid
-    and event_type = event_type
-    and created_at > timezone('utc', now()) - make_interval(secs => window_secs);
+  -- Ignore caller window (compat arg only).
+  perform p_window_seconds;
 
-  return coalesce(total, 0);
+  select count(*)::integer
+    into v_total
+  from public.api_cost_events as e
+  where e.user_id = uid
+    and e.event_type = v_event_type
+    and e.created_at > timezone('utc', now()) - make_interval(secs => v_window_secs);
+
+  return coalesce(v_total, 0);
 end;
 $$;
 
@@ -412,17 +565,70 @@ set search_path = public
 as $$
 declare
   uid uuid := auth.uid();
-  event_type text := nullif(btrim(coalesce(p_event_type, '')), '');
+  v_event_type text := nullif(btrim(coalesce(p_event_type, '')), '');
 begin
   if uid is null then
     raise exception 'authentication required';
   end if;
-  if event_type is null or char_length(event_type) > 80 then
+
+  if public.api_guard_cost_window_seconds(v_event_type) is null then
     raise exception 'invalid event type';
   end if;
 
-  insert into public.api_cost_events (user_id, event_type)
-  values (uid, event_type);
+  insert into public.api_cost_events as e (user_id, event_type)
+  values (uid, v_event_type);
+end;
+$$;
+
+-- Soft-cap helper documentation: app enforces used < 5 before OpenAI;
+-- record only after success. SQL allowlists event type + fixed 3600s window.
+-- Limit constant for operators:
+--   PLV backgrounds: max 5 successful events / user / 3600 seconds.
+
+-- ---------------------------------------------------------------------------
+-- Purge expired guard rows (no business data). service_role only.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.purge_expired_api_request_guards(
+  p_cost_event_retention_seconds integer default 604800
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_now timestamptz := timezone('utc', now());
+  v_retention integer := greatest(3600, least(coalesce(p_cost_event_retention_seconds, 604800), 2592000));
+  v_locks integer := 0;
+  v_idem integer := 0;
+  v_events integer := 0;
+  v_windows integer := 0;
+begin
+  delete from public.api_operation_locks as l
+  where l.expires_at <= v_now;
+  get diagnostics v_locks = row_count;
+
+  delete from public.api_idempotency_keys as k
+  where k.expires_at <= v_now;
+  get diagnostics v_idem = row_count;
+
+  delete from public.api_cost_events as e
+  where e.created_at <= v_now - make_interval(secs => v_retention);
+  get diagnostics v_events = row_count;
+
+  -- Drop rate windows idle for more than 2 days.
+  delete from public.api_rate_windows as w
+  where w.window_started_at <= v_now - interval '2 days';
+  get diagnostics v_windows = row_count;
+
+  return jsonb_build_object(
+    'locks_deleted', v_locks,
+    'idempotency_deleted', v_idem,
+    'cost_events_deleted', v_events,
+    'rate_windows_deleted', v_windows,
+    'cost_retention_seconds', v_retention
+  );
 end;
 $$;
 
@@ -438,6 +644,7 @@ revoke all on function public.complete_idempotent_operation(text, integer, jsonb
 revoke all on function public.fail_idempotent_operation(text) from public, anon;
 revoke all on function public.count_cost_events(text, integer) from public, anon;
 revoke all on function public.record_cost_event(text) from public, anon;
+revoke all on function public.purge_expired_api_request_guards(integer) from public, anon, authenticated;
 
 grant execute on function public.claim_rate_limit(text, integer, integer) to authenticated;
 grant execute on function public.acquire_operation_lock(text, integer) to authenticated;
@@ -447,6 +654,7 @@ grant execute on function public.complete_idempotent_operation(text, integer, js
 grant execute on function public.fail_idempotent_operation(text) to authenticated;
 grant execute on function public.count_cost_events(text, integer) to authenticated;
 grant execute on function public.record_cost_event(text) to authenticated;
+grant execute on function public.purge_expired_api_request_guards(integer) to service_role;
 
 commit;
 
@@ -454,3 +662,5 @@ commit;
 -- select to_regprocedure('public.claim_rate_limit(text,integer,integer)') is not null;
 -- select to_regprocedure('public.acquire_operation_lock(text,integer)') is not null;
 -- select to_regprocedure('public.count_cost_events(text,integer)') is not null;
+-- select public.api_guard_rate_policy('generate:instagram'); -- should yield 8/60 (as definer/owner)
+-- Manual purge (service role / SQL editor): select public.purge_expired_api_request_guards();

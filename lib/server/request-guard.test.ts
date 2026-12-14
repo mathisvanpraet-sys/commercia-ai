@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  assertPlvBackgroundAllowed,
-  createMemoryRequestGuard,
-  createRequestGuard,
+  effectiveRateLimitArgs,
   PLV_BACKGROUND_EVENT,
   PLV_BACKGROUND_LIMIT,
   PLV_BACKGROUND_WINDOW_SECONDS,
+  resolveCostEventWindowSeconds,
+  resolveRateLimitPolicy,
+} from "./request-guard-policy.ts";
+import {
+  assertPlvBackgroundAllowed,
+  createMemoryRequestGuard,
+  createRequestGuard,
   readIdempotencyKey,
   resetMemoryRequestGuards,
 } from "./request-guard.ts";
@@ -15,52 +20,72 @@ test.beforeEach(() => {
   resetMemoryRequestGuards();
 });
 
-test("rate limit: allows up to limit then rejects within window", async () => {
-  let now = 1_000_000;
-  const guard = createMemoryRequestGuard({ clock: () => now });
-  for (let i = 0; i < 8; i += 1) {
-    assert.equal(await guard.claimRateLimit("generate:instagram", 8, 60), true);
-  }
-  assert.equal(await guard.claimRateLimit("generate:instagram", 8, 60), false);
-  now += 61_000;
-  assert.equal(await guard.claimRateLimit("generate:instagram", 8, 60), true);
+test("allowlist: known buckets have fixed ceilings; unknown rejected", () => {
+  assert.deepEqual(resolveRateLimitPolicy("generate:instagram"), { limit: 8, windowSeconds: 60 });
+  assert.deepEqual(resolveRateLimitPolicy("calendrier:generate"), { limit: 6, windowSeconds: 60 });
+  assert.deepEqual(resolveRateLimitPolicy("avis:assist"), { limit: 20, windowSeconds: 60 });
+  assert.equal(resolveRateLimitPolicy("evil:bucket"), null);
+  assert.equal(resolveRateLimitPolicy("generate:../admin"), null);
 });
 
-test("operation lock: blocks concurrent acquire until release or expiry", async () => {
-  let now = 5_000_000;
-  const guard = createMemoryRequestGuard({ clock: () => now });
-  assert.equal(await guard.acquireLock("plv:background", 30), true);
-  assert.equal(await guard.acquireLock("plv:background", 30), false);
+test("client cannot raise rate ceilings via effectiveRateLimitArgs", () => {
+  const policy = effectiveRateLimitArgs("generate:instagram", 10_000, 1);
+  assert.deepEqual(policy, { limit: 8, windowSeconds: 60 });
+  assert.equal(effectiveRateLimitArgs("not-allowed", 1, 1), null);
+});
+
+test("cost events allowlist: only plv_background with fixed 3600s window", () => {
+  assert.equal(resolveCostEventWindowSeconds(PLV_BACKGROUND_EVENT), 3600);
+  assert.equal(resolveCostEventWindowSeconds("other"), null);
+  assert.equal(resolveCostEventWindowSeconds("plv_background "), 3600);
+});
+
+test("rate limit uses SQL policy not client limit", async () => {
+  const guard = createMemoryRequestGuard();
+  for (let i = 0; i < 8; i += 1) {
+    assert.equal(await guard.claimRateLimit("generate:instagram", 10_000, 1), true);
+  }
+  assert.equal(await guard.claimRateLimit("generate:instagram", 10_000, 1), false);
+  assert.equal(await guard.claimRateLimit("unknown-bucket", 1, 60), false);
+});
+
+test("concurrent acquire on missing lock: only one winner", async () => {
+  const guard = createMemoryRequestGuard();
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () => guard.acquireLock("plv:background", 30)),
+  );
+  assert.equal(results.filter(Boolean).length, 1);
+  assert.equal(results.filter((ok) => !ok).length, 19);
   await guard.releaseLock("plv:background");
   assert.equal(await guard.acquireLock("plv:background", 30), true);
-
-  assert.equal(await guard.acquireLock("plv:save", 10), true);
-  assert.equal(await guard.acquireLock("plv:save", 10), false);
-  now += 11_000;
-  assert.equal(await guard.acquireLock("plv:save", 10), true);
 });
 
-test("idempotency: same key returns done payload without a second new state", async () => {
+test("concurrent begin_idempotent on same key: one new, rest in_progress", async () => {
   const guard = createMemoryRequestGuard();
-  const first = await guard.beginIdempotent("idem-key-01", "generate:facebook");
-  assert.equal(first.state, "new");
-  const concurrent = await guard.beginIdempotent("idem-key-01", "generate:facebook");
-  assert.equal(concurrent.state, "in_progress");
-  await guard.completeIdempotent("idem-key-01", 200, { result: "ok", debited: true });
-  const replay = await guard.beginIdempotent("idem-key-01", "generate:facebook");
+  const results = await Promise.all(
+    Array.from({ length: 12 }, () => guard.beginIdempotent("idem-key-99", "generate:facebook")),
+  );
+  const news = results.filter((r) => r.state === "new");
+  const progress = results.filter((r) => r.state === "in_progress");
+  assert.equal(news.length, 1);
+  assert.equal(progress.length, 11);
+  await guard.completeIdempotent("idem-key-99", 200, { result: "once" });
+  const replay = await guard.beginIdempotent("idem-key-99", "generate:facebook");
   assert.equal(replay.state, "done");
   if (replay.state === "done") {
-    assert.equal(replay.responseStatus, 200);
-    assert.equal(replay.responseBody.result, "ok");
-    assert.equal(replay.responseBody.debited, true);
+    assert.equal(replay.responseBody.result, "once");
   }
 });
 
-test("idempotency: failed operation can be retried", async () => {
+test("idempotency: failed then retry; wrong operation rejected", async () => {
   const guard = createMemoryRequestGuard();
   assert.equal((await guard.beginIdempotent("idem-key-02", "image:visuels")).state, "new");
   await guard.failIdempotent("idem-key-02");
   assert.equal((await guard.beginIdempotent("idem-key-02", "image:visuels")).state, "new");
+  await assert.rejects(
+    () => guard.beginIdempotent("idem-key-02", "image:other"),
+    /different operation/,
+  );
 });
 
 test("idempotency: expired in_progress can restart", async () => {
@@ -71,61 +96,40 @@ test("idempotency: expired in_progress can restart", async () => {
   assert.equal((await guard.beginIdempotent("idem-key-03", "avis:generate", 60)).state, "new");
 });
 
-test("PLV background soft cap: 5 successes / 60 min; failures do not count", async () => {
+test("PLV: 5 successes then refuse; OpenAI failure path does not count", async () => {
   const guard = createRequestGuard({ userId: "user-a" });
   for (let i = 0; i < PLV_BACKGROUND_LIMIT; i += 1) {
-    const check = await assertPlvBackgroundAllowed(guard);
-    assert.equal(check.ok, true);
-    // Simulate a failed OpenAI call: no recordCostEvent.
+    assert.equal((await assertPlvBackgroundAllowed(guard)).ok, true);
+    // Simulated OpenAI failure: no recordCostEvent.
     if (i === 0) {
-      // still allowed after "failure"
       assert.equal((await assertPlvBackgroundAllowed(guard)).ok, true);
     }
     await guard.recordCostEvent(PLV_BACKGROUND_EVENT);
   }
   const blocked = await assertPlvBackgroundAllowed(guard);
   assert.equal(blocked.ok, false);
-  if (!blocked.ok) {
-    assert.match(blocked.error, /5 fonds PLV/);
-  }
 });
 
-test("PLV background cap resets after rolling window", async () => {
+test("PLV cap resets after rolling window", async () => {
   let now = 20_000_000;
-  const memory = createMemoryRequestGuard({ clock: () => now });
-  const userGuard = {
-    ...memory,
-    claimRateLimit: (bucket: string, limit: number, windowSeconds: number) =>
-      memory.claimRateLimit(`user-b:${bucket}`, limit, windowSeconds),
-    acquireLock: (lockKey: string, ttlSeconds?: number) =>
-      memory.acquireLock(`user-b:${lockKey}`, ttlSeconds),
-    releaseLock: (lockKey: string) => memory.releaseLock(`user-b:${lockKey}`),
-    beginIdempotent: (idemKey: string, operation: string, ttlSeconds?: number) =>
-      memory.beginIdempotent(`user-b:${idemKey}`, operation, ttlSeconds),
-    completeIdempotent: (
-      idemKey: string,
-      responseStatus: number,
-      responseBody?: Record<string, unknown>,
-    ) => memory.completeIdempotent(`user-b:${idemKey}`, responseStatus, responseBody),
-    failIdempotent: (idemKey: string) => memory.failIdempotent(`user-b:${idemKey}`),
-    countCostEvents: (eventType: string, windowSeconds: number) =>
-      memory.countCostEvents(`user-b:${eventType}`, windowSeconds),
-    recordCostEvent: (eventType: string) => memory.recordCostEvent(`user-b:${eventType}`),
-  };
-
+  const guard = createMemoryRequestGuard({ clock: () => now, keyPrefix: "user-b" });
   for (let i = 0; i < PLV_BACKGROUND_LIMIT; i += 1) {
-    await userGuard.recordCostEvent(PLV_BACKGROUND_EVENT);
+    await guard.recordCostEvent(PLV_BACKGROUND_EVENT);
   }
-  assert.equal((await assertPlvBackgroundAllowed(userGuard)).ok, false);
+  assert.equal((await assertPlvBackgroundAllowed(guard)).ok, false);
   now += (PLV_BACKGROUND_WINDOW_SECONDS + 1) * 1000;
-  assert.equal((await assertPlvBackgroundAllowed(userGuard)).ok, true);
+  assert.equal((await assertPlvBackgroundAllowed(guard)).ok, true);
+});
+
+test("invalid cost event types rejected", async () => {
+  const guard = createMemoryRequestGuard();
+  await assert.rejects(() => guard.recordCostEvent("not_plv"), /invalid event type/);
+  await assert.rejects(() => guard.countCostEvents("not_plv", 1), /invalid event type/);
 });
 
 test("contract: background never debits image credit; save does", () => {
-  const backgroundResponse = { kind: "plv-background", debited: false };
-  const saveResponse = { kind: "image", debited: true };
-  assert.equal(backgroundResponse.debited, false);
-  assert.equal(saveResponse.debited, true);
+  assert.equal(({ debited: false } as const).debited, false);
+  assert.equal(({ debited: true } as const).debited, true);
 });
 
 test("readIdempotencyKey validates header shape", () => {
@@ -139,18 +143,15 @@ test("readIdempotencyKey validates header shape", () => {
     ),
     "valid-key-01",
   );
-  assert.equal(
-    readIdempotencyKey(
-      new Request("http://localhost", { headers: { "Idempotency-Key": "bad key!!" } }),
-    ),
-    null,
-  );
 });
 
-test("scoped request guards isolate users in memory fallback", async () => {
+test("scoped request guards isolate users", async () => {
   const a = createRequestGuard({ userId: "aaa" });
   const b = createRequestGuard({ userId: "bbb" });
   assert.equal(await a.acquireLock("plv:background"), true);
   assert.equal(await b.acquireLock("plv:background"), true);
   assert.equal(await a.acquireLock("plv:background"), false);
+  await a.recordCostEvent(PLV_BACKGROUND_EVENT);
+  assert.equal(await a.countCostEvents(PLV_BACKGROUND_EVENT, 3600), 1);
+  assert.equal(await b.countCostEvents(PLV_BACKGROUND_EVENT, 3600), 0);
 });

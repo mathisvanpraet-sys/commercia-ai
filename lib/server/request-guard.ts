@@ -1,8 +1,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  effectiveRateLimitArgs,
+  PLV_BACKGROUND_EVENT,
+  PLV_BACKGROUND_LIMIT,
+  PLV_BACKGROUND_WINDOW_SECONDS,
+  resolveCostEventWindowSeconds,
+} from "./request-guard-policy.ts";
 
-export const PLV_BACKGROUND_EVENT = "plv_background";
-export const PLV_BACKGROUND_LIMIT = 5;
-export const PLV_BACKGROUND_WINDOW_SECONDS = 3600;
+export {
+  PLV_BACKGROUND_EVENT,
+  PLV_BACKGROUND_LIMIT,
+  PLV_BACKGROUND_WINDOW_SECONDS,
+  resolveRateLimitPolicy,
+  effectiveRateLimitArgs,
+  resolveCostEventWindowSeconds,
+} from "./request-guard-policy.ts";
 
 export type IdempotencyState = "new" | "in_progress" | "done";
 
@@ -43,6 +55,8 @@ const memoryRates = new Map<string, MemoryRate>();
 const memoryLocks = new Map<string, number>();
 const memoryIdem = new Map<string, MemoryIdem>();
 const memoryEvents = new Map<string, number[]>();
+/** Per-key mutex chains to simulate advisory xact lock serialization in-process. */
+const memoryLockChains = new Map<string, Promise<void>>();
 
 let supabaseRpcAvailable: boolean | null = null;
 
@@ -60,74 +74,109 @@ function isMissingRpc(error: { message?: string; code?: string } | null | undefi
   );
 }
 
-export function createMemoryRequestGuard(options?: { clock?: () => number }): RequestGuard {
+async function withMemoryKeyLock<T>(key: string, fn: () => T | Promise<T>): Promise<T> {
+  const previous = memoryLockChains.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  memoryLockChains.set(
+    key,
+    previous.then(() => gate).catch(() => gate),
+  );
+  await previous.catch(() => undefined);
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
+export function createMemoryRequestGuard(options?: {
+  clock?: () => number;
+  /** Isolates in-process maps per user without altering allowlist bucket names. */
+  keyPrefix?: string;
+}): RequestGuard {
   const clock = options?.clock;
+  const prefix = options?.keyPrefix ? `${options.keyPrefix}::` : "";
+  const storeKey = (kind: string, name: string) => `${prefix}${kind}:${name}`;
 
   return {
-    async claimRateLimit(bucket, limit, windowSeconds) {
-      const key = `rate:${bucket}`;
+    async claimRateLimit(bucket, clientLimit, clientWindowSeconds) {
+      const policy = effectiveRateLimitArgs(bucket, clientLimit, clientWindowSeconds);
+      if (!policy) return false;
+
+      const key = storeKey("rate", bucket);
       const now = nowMs(clock);
-      const windowMs = Math.max(1, windowSeconds) * 1000;
-      const lim = Math.max(1, limit);
+      const windowMs = policy.windowSeconds * 1000;
       const current = memoryRates.get(key);
       if (!current || now - current.windowStartedAt >= windowMs) {
         memoryRates.set(key, { windowStartedAt: now, count: 1 });
         return true;
       }
-      if (current.count >= lim) return false;
+      if (current.count >= policy.limit) return false;
       current.count += 1;
       memoryRates.set(key, current);
       return true;
     },
 
     async acquireLock(lockKey, ttlSeconds = 180) {
-      const key = `lock:${lockKey}`;
-      const now = nowMs(clock);
-      const expires = memoryLocks.get(key);
-      if (expires && expires > now) return false;
-      memoryLocks.set(key, now + Math.max(5, ttlSeconds) * 1000);
-      return true;
+      const chainKey = storeKey("lockchain", lockKey);
+      return withMemoryKeyLock(chainKey, () => {
+        const key = storeKey("lock", lockKey);
+        const now = nowMs(clock);
+        const expires = memoryLocks.get(key);
+        if (expires && expires > now) return false;
+        memoryLocks.set(key, now + Math.max(5, ttlSeconds) * 1000);
+        return true;
+      });
     },
 
     async releaseLock(lockKey) {
-      memoryLocks.delete(`lock:${lockKey}`);
+      const chainKey = storeKey("lockchain", lockKey);
+      await withMemoryKeyLock(chainKey, () => {
+        memoryLocks.delete(storeKey("lock", lockKey));
+      });
     },
 
     async beginIdempotent(idemKey, operation, ttlSeconds = 600) {
-      const key = `idem:${idemKey}`;
-      const now = nowMs(clock);
-      const existing = memoryIdem.get(key);
-      if (existing) {
-        if (existing.expiresAt <= now || existing.status === "failed") {
-          memoryIdem.set(key, {
-            operation,
-            status: "in_progress",
-            expiresAt: now + Math.max(30, ttlSeconds) * 1000,
-          });
-          return { state: "new" };
+      const chainKey = storeKey("idemchain", idemKey);
+      return withMemoryKeyLock(chainKey, () => {
+        const key = storeKey("idem", idemKey);
+        const now = nowMs(clock);
+        const existing = memoryIdem.get(key);
+        if (existing) {
+          if (existing.expiresAt <= now || existing.status === "failed") {
+            memoryIdem.set(key, {
+              operation,
+              status: "in_progress",
+              expiresAt: now + Math.max(30, ttlSeconds) * 1000,
+            });
+            return { state: "new" as const };
+          }
+          if (existing.operation !== operation) {
+            throw new Error("idempotency key reused for different operation");
+          }
+          if (existing.status === "in_progress") return { state: "in_progress" as const };
+          if (existing.status === "done") {
+            return {
+              state: "done" as const,
+              responseStatus: existing.responseStatus ?? 200,
+              responseBody: existing.responseBody ?? {},
+            };
+          }
         }
-        if (existing.operation !== operation) {
-          throw new Error("idempotency key reused for different operation");
-        }
-        if (existing.status === "in_progress") return { state: "in_progress" };
-        if (existing.status === "done") {
-          return {
-            state: "done",
-            responseStatus: existing.responseStatus ?? 200,
-            responseBody: existing.responseBody ?? {},
-          };
-        }
-      }
-      memoryIdem.set(key, {
-        operation,
-        status: "in_progress",
-        expiresAt: now + Math.max(30, ttlSeconds) * 1000,
+        memoryIdem.set(key, {
+          operation,
+          status: "in_progress",
+          expiresAt: now + Math.max(30, ttlSeconds) * 1000,
+        });
+        return { state: "new" as const };
       });
-      return { state: "new" };
     },
 
     async completeIdempotent(idemKey, responseStatus, responseBody = {}) {
-      const key = `idem:${idemKey}`;
+      const key = storeKey("idem", idemKey);
       const existing = memoryIdem.get(key);
       if (!existing || existing.status !== "in_progress") return;
       existing.status = "done";
@@ -137,7 +186,7 @@ export function createMemoryRequestGuard(options?: { clock?: () => number }): Re
     },
 
     async failIdempotent(idemKey) {
-      const key = `idem:${idemKey}`;
+      const key = storeKey("idem", idemKey);
       const existing = memoryIdem.get(key);
       if (!existing || existing.status !== "in_progress") return;
       existing.status = "failed";
@@ -146,17 +195,24 @@ export function createMemoryRequestGuard(options?: { clock?: () => number }): Re
       memoryIdem.set(key, existing);
     },
 
-    async countCostEvents(eventType, windowSeconds) {
-      const key = `evt:${eventType}`;
+    async countCostEvents(eventType, _clientWindowSeconds) {
+      const windowSeconds = resolveCostEventWindowSeconds(eventType);
+      if (windowSeconds == null) {
+        throw new Error("invalid event type");
+      }
+      const key = storeKey("evt", eventType.trim());
       const now = nowMs(clock);
-      const windowMs = Math.max(1, windowSeconds) * 1000;
+      const windowMs = windowSeconds * 1000;
       const recent = (memoryEvents.get(key) ?? []).filter((t) => now - t < windowMs);
       memoryEvents.set(key, recent);
       return recent.length;
     },
 
     async recordCostEvent(eventType) {
-      const key = `evt:${eventType}`;
+      if (resolveCostEventWindowSeconds(eventType) == null) {
+        throw new Error("invalid event type");
+      }
+      const key = storeKey("evt", eventType.trim());
       const now = nowMs(clock);
       const recent = memoryEvents.get(key) ?? [];
       recent.push(now);
@@ -171,6 +227,7 @@ export function resetMemoryRequestGuards() {
   memoryLocks.clear();
   memoryIdem.clear();
   memoryEvents.clear();
+  memoryLockChains.clear();
   supabaseRpcAvailable = null;
 }
 
@@ -197,9 +254,7 @@ export function createSupabaseRequestGuard(
   supabase: SupabaseClient,
   userId: string,
 ): RequestGuard {
-  const memory = createMemoryRequestGuard();
-  // Scope memory fallback keys by user to avoid cross-user bleed in one process.
-  const scoped = (name: string) => `${userId}:${name}`;
+  const memory = createMemoryRequestGuard({ keyPrefix: userId });
 
   async function withFallback<T>(
     rpcName: string,
@@ -232,12 +287,13 @@ export function createSupabaseRequestGuard(
         message: (error.message ?? "").slice(0, 160),
       }),
     );
-    // Fail closed for rate/lock when RPC errors unexpectedly after being available.
     throw new Error(`request_guard_rpc_failed:${rpcName}`);
   }
 
   return {
     async claimRateLimit(bucket, limit, windowSeconds) {
+      // Pre-check allowlist locally so unknown buckets never hit OpenAI paths.
+      if (!effectiveRateLimitArgs(bucket, limit, windowSeconds)) return false;
       return withFallback(
         "claim_rate_limit",
         async () =>
@@ -246,7 +302,7 @@ export function createSupabaseRequestGuard(
             p_limit: limit,
             p_window_seconds: windowSeconds,
           }),
-        () => memory.claimRateLimit(scoped(bucket), limit, windowSeconds),
+        () => memory.claimRateLimit(bucket, limit, windowSeconds),
       );
     },
 
@@ -258,7 +314,7 @@ export function createSupabaseRequestGuard(
             p_lock_key: lockKey,
             p_ttl_seconds: ttlSeconds,
           }),
-        () => memory.acquireLock(scoped(lockKey), ttlSeconds),
+        () => memory.acquireLock(lockKey, ttlSeconds),
       );
     },
 
@@ -273,12 +329,12 @@ export function createSupabaseRequestGuard(
             return { data: true as const, error: result.error };
           },
           async () => {
-            await memory.releaseLock(scoped(lockKey));
+            await memory.releaseLock(lockKey);
             return true;
           },
         );
       } catch {
-        await memory.releaseLock(scoped(lockKey));
+        await memory.releaseLock(lockKey);
       }
     },
 
@@ -293,7 +349,7 @@ export function createSupabaseRequestGuard(
           });
           return { data: parseIdemBegin(result.data), error: result.error };
         },
-        () => memory.beginIdempotent(scoped(idemKey), operation, ttlSeconds),
+        () => memory.beginIdempotent(idemKey, operation, ttlSeconds),
       );
     },
 
@@ -309,7 +365,7 @@ export function createSupabaseRequestGuard(
           return { data: true as const, error: result.error };
         },
         async () => {
-          await memory.completeIdempotent(scoped(idemKey), responseStatus, responseBody);
+          await memory.completeIdempotent(idemKey, responseStatus, responseBody);
           return true;
         },
       );
@@ -325,13 +381,16 @@ export function createSupabaseRequestGuard(
           return { data: true as const, error: result.error };
         },
         async () => {
-          await memory.failIdempotent(scoped(idemKey));
+          await memory.failIdempotent(idemKey);
           return true;
         },
       );
     },
 
     async countCostEvents(eventType, windowSeconds) {
+      if (resolveCostEventWindowSeconds(eventType) == null) {
+        throw new Error("invalid event type");
+      }
       return withFallback(
         "count_cost_events",
         async () =>
@@ -339,11 +398,14 @@ export function createSupabaseRequestGuard(
             p_event_type: eventType,
             p_window_seconds: windowSeconds,
           }),
-        () => memory.countCostEvents(scoped(eventType), windowSeconds),
+        () => memory.countCostEvents(eventType, windowSeconds),
       ).then((value) => (typeof value === "number" ? value : Number(value) || 0));
     },
 
     async recordCostEvent(eventType) {
+      if (resolveCostEventWindowSeconds(eventType) == null) {
+        throw new Error("invalid event type");
+      }
       await withFallback(
         "record_cost_event",
         async () => {
@@ -353,7 +415,7 @@ export function createSupabaseRequestGuard(
           return { data: true as const, error: result.error };
         },
         async () => {
-          await memory.recordCostEvent(scoped(eventType));
+          await memory.recordCostEvent(eventType);
           return true;
         },
       );
@@ -368,22 +430,7 @@ export function createRequestGuard(input: {
   if (input.supabase) {
     return createSupabaseRequestGuard(input.supabase, input.userId);
   }
-  const memory = createMemoryRequestGuard();
-  const scoped = (name: string) => `${input.userId}:${name}`;
-  return {
-    claimRateLimit: (bucket, limit, windowSeconds) =>
-      memory.claimRateLimit(scoped(bucket), limit, windowSeconds),
-    acquireLock: (lockKey, ttlSeconds) => memory.acquireLock(scoped(lockKey), ttlSeconds),
-    releaseLock: (lockKey) => memory.releaseLock(scoped(lockKey)),
-    beginIdempotent: (idemKey, operation, ttlSeconds) =>
-      memory.beginIdempotent(scoped(idemKey), operation, ttlSeconds),
-    completeIdempotent: (idemKey, responseStatus, responseBody) =>
-      memory.completeIdempotent(scoped(idemKey), responseStatus, responseBody),
-    failIdempotent: (idemKey) => memory.failIdempotent(scoped(idemKey)),
-    countCostEvents: (eventType, windowSeconds) =>
-      memory.countCostEvents(scoped(eventType), windowSeconds),
-    recordCostEvent: (eventType) => memory.recordCostEvent(scoped(eventType)),
-  };
+  return createMemoryRequestGuard({ keyPrefix: input.userId });
 }
 
 export function readIdempotencyKey(request: Request): string | null {
