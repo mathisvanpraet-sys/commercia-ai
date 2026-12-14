@@ -25,6 +25,10 @@ export default function SettingsPage() {
   const [verifyPath, setVerifyPath] = useState("");
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalError, setPortalError] = useState("");
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteAck, setDeleteAck] = useState(false);
 
   useEffect(() => {
     fetchAccount().then((next) => {
@@ -184,6 +188,68 @@ export default function SettingsPage() {
           {portalError && (
             <p className="mt-3 text-sm text-warm" role="alert">
               {portalError}
+            </p>
+          )}
+        </section>
+
+        <section className="mt-6 rounded-3xl border border-rose-400/30 bg-rose-500/5 p-6">
+          <h2 className="font-display text-2xl text-rose-100">Supprimer mon compte</h2>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Cette action efface vos créations, anonymise votre profil et supprime votre accès. Les
+            preuves de facturation Stripe peuvent être conservées pour obligations légales. Annulez
+            d&apos;abord un abonnement actif via le portail si nécessaire. Validation juridique
+            recommandée avant ouverture au public.
+          </p>
+          <label className="mt-4 flex items-start gap-2 text-sm text-muted">
+            <input
+              type="checkbox"
+              checked={deleteAck}
+              onChange={(event) => setDeleteAck(event.target.checked)}
+              className="mt-1"
+            />
+            Je comprends que la suppression est définitive pour mon accès et mes créations.
+          </label>
+          <label className="mt-4 block text-sm font-medium">
+            Tapez exactement <span className="text-rose-200">SUPPRIMER MON COMPTE</span>
+            <input
+              value={deletePhrase}
+              onChange={(event) => setDeletePhrase(event.target.value)}
+              className="mt-2 w-full rounded-2xl border border-line bg-white/5 px-4 py-3 outline-none focus:border-warm"
+              autoComplete="off"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={deleteBusy || !deleteAck || deletePhrase !== "SUPPRIMER MON COMPTE"}
+            onClick={async () => {
+              setDeleteError("");
+              setDeleteBusy(true);
+              try {
+                const response = await fetch("/api/account/delete", {
+                  method: "POST",
+                  credentials: "same-origin",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ confirmation: deletePhrase }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                  throw new Error(
+                    typeof data.error === "string" ? data.error : "Suppression impossible.",
+                  );
+                }
+                window.location.assign("/");
+              } catch (cause) {
+                setDeleteError(cause instanceof Error ? cause.message : "Suppression impossible.");
+                setDeleteBusy(false);
+              }
+            }}
+            className="mt-4 rounded-full border border-rose-400/40 bg-rose-500/20 px-5 py-2.5 text-sm font-semibold text-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {deleteBusy ? "Suppression…" : "Supprimer définitivement mon compte"}
+          </button>
+          {deleteError && (
+            <p className="mt-3 text-sm text-warm" role="alert">
+              {deleteError}
             </p>
           )}
         </section>

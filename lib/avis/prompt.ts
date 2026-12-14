@@ -21,8 +21,12 @@ export function buildAvisGeneratePrompt(input: AvisInput, sensitiveReasons: stri
     `Plateforme: ${input.platform || "Autre"}.`,
     `Ton préféré: ${input.tone || "Professionnel"}.`,
     `Contexte commerçant: ${input.context || "aucun"}.`,
+    "Personnalisation commerce:",
+    `- Signe chaque réponse avec le nom du commerce lorsqu'il est fourni (« ${input.companyName || "l'équipe"} »).`,
+    "- Adapte le vocabulaire au secteur sans inventer de services.",
+    "- Les 3 variantes restent distinctes: professionnelle (posée), chaleureuse (humaine), courte/concise (efficace, 2-4 phrases).",
     sensitiveReasons.length
-      ? `ALERTE situations sensibles: ${sensitiveReasons.join(" ; ")}. humanReviewRequired=true. Formulations prudentes, non catégoriques.`
+      ? `ALERTE situations sensibles: ${sensitiveReasons.join(" ; ")}. humanReviewRequired=true. Formulations prudentes, non catégoriques, pas d'aveu de faute inventée.`
       : "Pas d'alerte sensible automatique.",
     "Exemple de raisonnement (ne pas copier tel quel):",
     'Avis: "déçu, livraison en retard, personne ne m\'a prévenu, produit de bonne qualité" → sentiment mitigé; positives=["Bonne qualité du produit"]; negatives=["Retard de livraison","Manque d\'information"]; mainTopic=livraison.',

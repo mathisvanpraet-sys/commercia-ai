@@ -18,7 +18,7 @@ const SECTOR_CUES: Array<{ match: RegExp; cue: string }> = [
     cue: "fresh produce abundance, market stall honesty, vivid natural colors, tactile packaging",
   },
   {
-    match: /vêt|mode|prêt-à-porter|boutique mode|fashion/i,
+    match: /vêt|mode|prêt-à-porter|boutique mode|fashion|manteau|laine/i,
     cue: "apparel drape and fabric detail, flattering soft light, boutique fitting-room elegance",
   },
   {
@@ -26,7 +26,7 @@ const SECTOR_CUES: Array<{ match: RegExp; cue: string }> = [
     cue: "interior lifestyle vignette, material close-ups, calm home atmosphere",
   },
   {
-    match: /beauté|institut|coiff|spa|cosmétique/i,
+    match: /beauté|institut|coiff|spa|cosmétique|sérum/i,
     cue: "clean beauty aesthetic, soft glow, glass and ceramic props, serene spa mood",
   },
   {
@@ -48,9 +48,8 @@ function sectorCue(description: string, produit: string) {
 }
 
 /**
- * Build a photography-first advertising prompt for OpenAI Images.
- * Prefer hybrid overlays in the product UI for exact prices/dates/slogans;
- * keep AI text sparse to avoid garbled lettering.
+ * Photography-first prompt. Exact commercial copy (price, slogan, dates) is
+ * composed later via canvas overlay — the model must not invent lettering.
  */
 export function buildImageAdPrompt(fields: Record<string, string>) {
   const format = resolveImageFormat(fields.format ?? "");
@@ -64,18 +63,6 @@ export function buildImageAdPrompt(fields: Record<string, string>) {
   const ambiance = fields.ambiance?.trim() ?? "";
   const publicCible = fields.public?.trim() ?? "";
 
-  const textInstruction = texte
-    ? [
-        `If any on-image typography is necessary, render ONLY this exact French copy with perfect spelling and clean kerning: « ${texte} ».`,
-        "Prefer a short headline zone with high contrast; never invent extra slogans, URLs, or hashtags.",
-        "Avoid tiny unreadable micro-text, watermark fonts, or deformed letters.",
-      ].join(" ")
-    : "Do not invent marketing slogans. At most show the product name if needed for clarity.";
-
-  const priceInstruction = prix
-    ? `If a price must appear, show exactly « ${prix} » as clean typography — never invent another amount.`
-    : "Do not invent or display any price.";
-
   return [
     "Create a photorealistic commercial advertising visual for a French neighborhood business.",
     "Look like a real camera photo or professional product shoot — not generic AI collage art.",
@@ -88,8 +75,13 @@ export function buildImageAdPrompt(fields: Record<string, string>) {
     couleurs ? `Brand color accents to respect when natural: ${couleurs}.` : "",
     ambiance ? `Requested atmosphere: ${ambiance}.` : "",
     publicCible ? `Audience feel: ${publicCible}.` : "",
-    priceInstruction,
-    textInstruction,
+    // Hybrid pipeline: typography is composited in-app with exact strings.
+    "HYBRID TEXT PIPELINE (critical):",
+    "- Leave clean negative space in the lower third (and optionally upper band) for a later exact text overlay.",
+    "- Do NOT render prices, slogans, dates, URLs, hashtags, or shop names as letters in the image.",
+    "- Do NOT invent any commercial copy. Typography will be added deterministically after generation.",
+    prix ? `Reference price for merchandising mood only (do not paint digits): ${prix}.` : "",
+    texte ? `Marketing intent for composition mood only (do not paint words): ${texte}.` : "",
     "Lighting: coherent photographic light with soft natural shadows; avoid flat CGI lighting.",
     "Materials: believable textures (fabric weave, glass refraction, food moisture, paper grain).",
     "Composition: clear hierarchy, balanced negative space, subject sharp, background uncluttered.",

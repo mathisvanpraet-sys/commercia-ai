@@ -17,6 +17,18 @@ import {
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
+const OPTIONAL_IMAGE_FIELDS = new Set([
+  "commerce",
+  "description",
+  "prix",
+  "promo",
+  "date",
+  "texte",
+  "couleurs",
+  "ambiance",
+  "public",
+]);
+
 function cleanImageFields(tool: string, input: unknown) {
   const definition = getTool(tool);
   if (!definition || !input || typeof input !== "object") return null;
@@ -27,10 +39,16 @@ function cleanImageFields(tool: string, input: unknown) {
     if (typeof value !== "string") return null;
     const text = value.replace(/[\u0000-\u001F]/g, " ").trim();
     const max = field.type === "textarea" ? 1200 : 400;
-    if (!text || text.length > max) return null;
-    if (field.type === "select" && field.options && !field.options.includes(text)) return null;
+    const optional = OPTIONAL_IMAGE_FIELDS.has(field.name);
+    if (text.length > max) return null;
+    if (!text && !optional) return null;
+    if (text && field.type === "select" && field.options && !field.options.includes(text)) {
+      return null;
+    }
+    if (!text && field.type === "select") return null;
     fields[field.name] = text;
   }
+  if (!fields.produit?.trim()) return null;
   if (!resolveImageFormat(fields.format ?? "")) return null;
   return { definition, fields };
 }
@@ -128,7 +146,7 @@ export async function POST(request: Request) {
     const cleaned = cleanImageFields(tool, body?.fields);
     if (!cleaned) {
       return NextResponse.json(
-        { error: "Remplissez tous les champs (produit, format, style, texte) avant de générer." },
+        { error: "Indiquez au minimum le produit, le format et le style avant de générer." },
         { status: 400 },
       );
     }

@@ -11,6 +11,7 @@ export type AvisPlatform = (typeof AVIS_PLATFORMS)[number];
 export const AVIS_TONES = [
   "Professionnel",
   "Chaleureux",
+  "Concis",
   "Commercial",
   "Élégant",
   "Empathique",

@@ -7,6 +7,15 @@ import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib
 import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
 import { parseImageContent } from "@/lib/media/image-content";
+import { resolveImageFormat } from "@/lib/media/image-formats";
+import {
+  buildOverlayFromFields,
+  composeImageWithOverlay,
+  downloadBlob,
+  OVERLAY_LAYOUT_OPTIONS,
+  overlayHasContent,
+  type OverlayLayoutId,
+} from "@/lib/media/image-overlay";
 import { AppShell } from "@/components/app-shell";
 import { AvisWorkspace } from "@/components/avis/avis-workspace";
 import { CalendarWorkspace } from "@/components/calendar/calendar-workspace";
@@ -89,7 +98,12 @@ function Workspace({ tool }: { tool: Tool }) {
   const [copied, setCopied] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
   const [history, setHistory] = useState<Creation[]>([]);
+  const [overlayLayout, setOverlayLayout] = useState<OverlayLayoutId>("bottom-bar");
+  const [composedUrl, setComposedUrl] = useState("");
+  const [composing, setComposing] = useState(false);
+  const [composeError, setComposeError] = useState("");
   const days = useMemo(() => (tool.slug === "calendrier" ? parseCalendar(result) : []), [result, tool.slug]);
+  const displayImageUrl = composedUrl || imageUrl;
 
   useEffect(() => {
     if (searchParams.get("prefill") !== "1") return;
@@ -131,11 +145,14 @@ function Workspace({ tool }: { tool: Tool }) {
     setDemo(false);
     setError("");
     setCopied(false);
+    setComposedUrl("");
+    setComposeError("");
   }
 
-  async function downloadImage() {
-    if (!imageUrl) return;
-    const response = await fetch(imageUrl);
+  async function downloadImage(preferComposed = true) {
+    const source = preferComposed && composedUrl ? composedUrl : imageUrl;
+    if (!source) return;
+    const response = await fetch(source);
     const blob = await response.blob();
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -143,6 +160,57 @@ function Workspace({ tool }: { tool: Tool }) {
     anchor.download = `${(imageTitle || tool.slug).replace(/[^\w\-]+/g, "_").slice(0, 60)}.png`;
     anchor.click();
     URL.revokeObjectURL(objectUrl);
+  }
+
+  async function applyExactOverlay() {
+    if (!imageUrl || !isImageTool) return;
+    const format = resolveImageFormat(values.format ?? "");
+    if (!format) {
+      setComposeError("Format d'image inconnu pour la composition.");
+      return;
+    }
+    const overlay = buildOverlayFromFields(values, overlayLayout);
+    if (!overlayHasContent(overlay)) {
+      setComposeError("Ajoutez un prix, un slogan, une date ou le nom du commerce pour composer le texte.");
+      return;
+    }
+    setComposing(true);
+    setComposeError("");
+    try {
+      const blob = await composeImageWithOverlay({
+        imageUrl,
+        width: format.width,
+        height: format.height,
+        overlay,
+        mime: "image/png",
+      });
+      if (composedUrl) URL.revokeObjectURL(composedUrl);
+      setComposedUrl(URL.createObjectURL(blob));
+    } catch (cause) {
+      setComposeError(cause instanceof Error ? cause.message : "Composition impossible.");
+    } finally {
+      setComposing(false);
+    }
+  }
+
+  async function exportComposedJpeg() {
+    if (!imageUrl) return;
+    const format = resolveImageFormat(values.format ?? "");
+    if (!format) return;
+    const overlay = buildOverlayFromFields(values, overlayLayout);
+    try {
+      const blob = await composeImageWithOverlay({
+        imageUrl,
+        width: format.width,
+        height: format.height,
+        overlay,
+        mime: "image/jpeg",
+        quality: 0.92,
+      });
+      downloadBlob(blob, `${(imageTitle || tool.slug).replace(/[^\w\-]+/g, "_").slice(0, 60)}.jpg`);
+    } catch (cause) {
+      setComposeError(cause instanceof Error ? cause.message : "Export JPEG impossible.");
+    }
   }
 
   async function generate() {
@@ -153,6 +221,8 @@ function Workspace({ tool }: { tool: Tool }) {
     setImageTitle("");
     setDemo(false);
     setCopied(false);
+    setComposedUrl("");
+    setComposeError("");
 
     try {
       const endpoint = isImageTool ? "/api/media/image" : "/api/generate";
@@ -360,10 +430,63 @@ function Workspace({ tool }: { tool: Tool }) {
             )}
           </div>
         )}
-        {imageUrl && (
+        {displayImageUrl && (
           <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-sand/30">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imageUrl} alt={imageTitle || "Visuel publicitaire"} className="mx-auto max-h-[28rem] w-auto object-contain" />
+            <img
+              src={displayImageUrl}
+              alt={imageTitle || "Visuel publicitaire"}
+              className="mx-auto max-h-[28rem] w-auto object-contain"
+            />
+          </div>
+        )}
+        {imageUrl && isImageTool && (
+          <div className="mt-5 space-y-3 rounded-2xl border border-line bg-white/5 p-4">
+            <p className="text-sm font-semibold text-ink">Texte exact (composition hybride)</p>
+            <p className="text-xs leading-5 text-muted">
+              Prix, slogan, date et nom du commerce sont superposés de façon déterministe — pas d&apos;écriture
+              approximative par le modèle d&apos;image.
+            </p>
+            <label className="block text-sm">
+              Disposition
+              <select
+                value={overlayLayout}
+                onChange={(event) => setOverlayLayout(event.target.value as OverlayLayoutId)}
+                className={inputClass}
+              >
+                {OVERLAY_LAYOUT_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <button
+                type="button"
+                onClick={applyExactOverlay}
+                disabled={composing}
+                className="btn-primary disabled:opacity-60"
+              >
+                {composing ? "Composition…" : "Appliquer le texte exact"}
+              </button>
+              {composedUrl && (
+                <button type="button" onClick={() => setComposedUrl("")} className="btn-secondary">
+                  Voir l&apos;image brute
+                </button>
+              )}
+              <button type="button" onClick={() => downloadImage(true)} className="btn-secondary">
+                Télécharger PNG
+              </button>
+              <button type="button" onClick={exportComposedJpeg} className="btn-secondary">
+                Export JPEG
+              </button>
+            </div>
+            {composeError && (
+              <p className="text-sm text-warm" role="alert">
+                {composeError}
+              </p>
+            )}
           </div>
         )}
         {result && days.length === 7 && (
@@ -379,11 +502,6 @@ function Workspace({ tool }: { tool: Tool }) {
         )}
         {result && days.length !== 7 && (
           <p className="mt-5 whitespace-pre-line text-sm leading-7 text-ink">{result}</p>
-        )}
-        {imageUrl && (
-          <button type="button" onClick={downloadImage} className="btn-secondary mt-6">
-            Télécharger le PNG
-          </button>
         )}
         {result && !imageUrl && (
           <button

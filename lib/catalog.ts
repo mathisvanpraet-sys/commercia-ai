@@ -368,7 +368,7 @@ export const tools: Tool[] = [
     menu: "Visuels IA",
     summary: "Visuels publicitaires pour Instagram, Facebook et stories.",
     description:
-      "Décrivez votre produit, choisissez le format et le style. L'image est générée par IA, puis téléchargeable. Le quota image n'est débité qu'après une génération réussie.",
+      "Décrivez votre produit, choisissez le format et le style. L'image est générée par IA (sans texte approximatif), puis vous composez prix, slogan et dates exacts en overlay. Le quota image n'est débité qu'après une génération réussie.",
     minPlan: getToolAccess("visuels")?.minPlan ?? "premium",
     fields: [
       { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
@@ -379,10 +379,20 @@ export const tools: Tool[] = [
         placeholder: "Cuir végétal, fabriqué en France",
         type: "textarea",
       },
-      { name: "prix", label: "Prix (exact)", placeholder: "89 €" },
+      { name: "prix", label: "Prix exact (overlay)", placeholder: "89 €" },
+      {
+        name: "promo",
+        label: "Badge promo (overlay)",
+        placeholder: "-20 %",
+      },
+      {
+        name: "date",
+        label: "Date / validité (overlay)",
+        placeholder: "Jusqu'au dimanche",
+      },
       {
         name: "texte",
-        label: "Texte publicitaire (court)",
+        label: "Slogan exact (overlay)",
         placeholder: "Offre de saison",
         type: "textarea",
       },
@@ -474,6 +484,7 @@ export const tools: Tool[] = [
         options: [
           "Professionnel",
           "Chaleureux",
+          "Concis",
           "Commercial",
           "Élégant",
           "Empathique",
