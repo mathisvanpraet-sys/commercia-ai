@@ -134,6 +134,15 @@ export default function SettingsPage() {
             <Link href="/creations" className="rounded-full border border-line px-5 py-2.5 text-sm">
               Historique
             </Link>
+            <Link href="/outils/avis" className="rounded-full border border-line px-5 py-2.5 text-sm">
+              Assistant avis clients
+            </Link>
+            <Link href="/outils/instagram" className="rounded-full border border-line px-5 py-2.5 text-sm">
+              Instagram
+            </Link>
+            <Link href="/outils/plv" className="rounded-full border border-line px-5 py-2.5 text-sm">
+              Affiches & PLV
+            </Link>
             <button
               type="button"
               onClick={async () => {

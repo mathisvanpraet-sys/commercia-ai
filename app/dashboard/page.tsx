@@ -30,6 +30,14 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
   if (textRemaining > 0 && !usedTools.has("instagram")) {
     tips.push("Lancez une publication Instagram pour alimenter votre fil.");
   }
+  if (
+    textRemaining > 0 &&
+    planAllows(account.plan, "premium") &&
+    isToolOperational("avis") &&
+    !usedTools.has("avis")
+  ) {
+    tips.push("Répondez plus vite aux avis clients avec l'Assistant Avis IA (Premium).");
+  }
   if (planAllows(account.plan, "pro") && isToolOperational("calendrier") && !usedTools.has("calendrier")) {
     tips.push("Planifiez 30 jours avec le calendrier marketing IA (Pro).");
   }
@@ -98,6 +106,9 @@ export default function Dashboard() {
             </Link>
             <Link href="/outils/plv" className="btn-secondary">
               Affiches & PLV
+            </Link>
+            <Link href="/outils/avis" className="btn-secondary">
+              Avis clients
             </Link>
             <Link href="/outils/instagram" className="btn-primary">
               Nouvelle publication

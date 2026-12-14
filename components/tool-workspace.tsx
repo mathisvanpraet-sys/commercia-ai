@@ -8,6 +8,7 @@ import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
 import { parseImageContent } from "@/lib/media/image-content";
 import { AppShell } from "@/components/app-shell";
+import { AvisWorkspace } from "@/components/avis/avis-workspace";
 import { CalendarWorkspace } from "@/components/calendar/calendar-workspace";
 import { PlanGate } from "@/components/plan-gate";
 import { PlvWorkspace } from "@/components/plv/plv-workspace";
@@ -65,6 +66,8 @@ export function ToolScreen({ slug }: { slug: string }) {
         <PlvWorkspace />
       ) : tool.slug === "calendrier" ? (
         <CalendarWorkspace />
+      ) : tool.slug === "avis" ? (
+        <AvisWorkspace />
       ) : (
         <Workspace tool={tool} />
       )}
