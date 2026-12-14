@@ -7,19 +7,46 @@ export default function TermsPage() {
   return (
     <LegalPage title="Conditions d'utilisation">
       <p>
-        Brouillon à faire relire. Ces conditions ne sont pas en vigueur tant que l'éditeur, l'hébergeur et l'encaissement ne sont pas indiqués dans les mentions légales.
+        Brouillon à faire relire par un conseil avant ouverture au public. Ces conditions ne sont pas
+        opposables tant que l&apos;éditeur, l&apos;hébergeur et les mentions d&apos;encaissement ne sont pas
+        finalisés dans les mentions légales.
       </p>
       <p>
-        Commercia AI aide à préparer des textes pour un commerce. Vous restez responsable de ce que vous publiez. Les résultats, surtout en démonstration, doivent être relus avant toute publication.
+        Commercia AI aide les commerces à préparer des textes, visuels et plannings marketing. Vous restez
+        seul responsable de ce que vous publiez. Les contenus générés doivent être relus avant toute
+        diffusion.
       </p>
       <p>
-        Les limites mensuelles affichées sont de 5 générations pour Free, 80 pour Premium, 300 pour Pro et 1 000 pour Business. Instagram, Facebook et les descriptions sont ouverts dès Free. Les promotions et TikTok commencent à Premium. Le calendrier et l'Assistant marketing commencent à Pro. Business reprend les mêmes outils que Pro, avec un volume plus élevé. La gestion de plusieurs établissements, les comptes multiples et les outils marketing multi-établissements ne sont pas encore utilisables.
+        <strong>Âge et éligibilité.</strong> Le service s&apos;adresse aux professionnels. L&apos;utilisateur
+        doit avoir au moins 18 ans et disposer de la capacité juridique pour contracter au nom du commerce
+        concerné. Les comptes créés pour un usage personnel hors activité professionnelle ne sont pas
+        prévus.
       </p>
       <p>
-        Aucun paiement n'est encaissé dans cette version. L'offre d'un compte est attribuée par l'administrateur. Les prix affichés ne deviennent exigibles qu'après l'activation d'un paiement et une relecture juridique.
+        <strong>Offres et quotas.</strong> Les limites mensuelles affichées sur la page Tarifs font foi pour
+        le volume inclus (ex. Free 5 générations texte, Premium / Pro / Business selon barème publié). Les
+        outils disponibles dépendent de l&apos;offre : Instagram, Facebook et descriptions dès Free ;
+        promotions et TikTok à partir de Premium ; calendrier et Assistant marketing à partir de Pro ;
+        volumes élevés en Business. Certains outils (vidéo, Shopify, multi-établissements) peuvent rester
+        non opérationnels jusqu&apos;à activation explicite.
       </p>
       <p>
-        La responsabilité en cas d'interruption, le droit applicable et le tribunal compétent restent à rédiger avec un conseil avant commercialisation.
+        <strong>Abonnements et paiements.</strong> Les abonnements payants sont proposés via Stripe lorsque
+        le paiement est activé sur l&apos;environnement concerné. Les prix affichés TTC/HT selon le
+        paramétrage Stripe. Un paiement refusé peut laisser un accès temporaire (grâce de 7 jours) avant
+        retour à l&apos;offre Free. L&apos;annulation se gère via le portail client Stripe. Aucun
+        changement de prix n&apos;est effectué sans mise à jour visible de la page Tarifs. En environnement
+        de test Stripe, aucun encaissement réel n&apos;a lieu.
+      </p>
+      <p>
+        <strong>Suppression de compte.</strong> Vous pouvez demander la suppression depuis Paramètres. Les
+        créations et fichiers associés sont purgés dans la mesure du techniquement possible ; certaines
+        preuves de facturation (événements Stripe) peuvent être conservées pour obligations légales et
+        comptables.
+      </p>
+      <p>
+        La responsabilité en cas d&apos;interruption, le droit applicable et le tribunal compétent restent à
+        rédiger avec un conseil avant commercialisation.
       </p>
     </LegalPage>
   );

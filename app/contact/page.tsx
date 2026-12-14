@@ -36,7 +36,9 @@ export default function ContactPage() {
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Assistance</p>
         <h1 className="mt-3 font-display text-5xl tracking-tight">Contact</h1>
         <p className="mt-4 text-sm leading-6 text-muted">
-          Le message est enregistré dans la base du projet. Aucun e-mail n'est envoyé tant qu'une adresse d'assistance n'est pas choisie.
+          Support commercial et technique. Le message est enregistré dans la base du projet. Aucun
+          e-mail n&apos;est envoyé tant qu&apos;une adresse d&apos;assistance n&apos;est pas renseignée
+          dans les mentions légales.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-4 rounded-3xl border border-line bg-card p-6">
           <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Votre nom" className="w-full rounded-2xl border border-line px-4 py-3" />

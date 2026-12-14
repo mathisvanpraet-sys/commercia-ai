@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
@@ -209,17 +209,40 @@ export function PlvWorkspace() {
     }
   }, [fields.format, formatOptions]);
 
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const dragSnapshotRef = useRef<PlvLayout | null>(null);
+
   function pushHistory(next: PlvLayout) {
-    setHistoryStack((stack) => [...stack.slice(-29), layout]);
+    setHistoryStack((stack) => [...stack.slice(-29), layoutRef.current]);
     setFutureStack([]);
     setLayout(next);
+  }
+
+  /** Live slider/color tweaks without flooding undo history. */
+  function beginContinuousEdit() {
+    if (!dragSnapshotRef.current) dragSnapshotRef.current = layoutRef.current;
+  }
+
+  function patchLayoutLive(partial: Partial<PlvLayout>) {
+    beginContinuousEdit();
+    setLayout((current) => ({ ...current, ...partial }));
+  }
+
+  function endContinuousEdit() {
+    const snapshot = dragSnapshotRef.current;
+    if (!snapshot) return;
+    dragSnapshotRef.current = null;
+    if (snapshot === layoutRef.current) return;
+    setHistoryStack((stack) => [...stack.slice(-29), snapshot]);
+    setFutureStack([]);
   }
 
   function undo() {
     setHistoryStack((stack) => {
       if (!stack.length) return stack;
       const previous = stack[stack.length - 1]!;
-      setFutureStack((future) => [layout, ...future].slice(0, 30));
+      setFutureStack((future) => [layoutRef.current, ...future].slice(0, 30));
       setLayout(previous);
       return stack.slice(0, -1);
     });
@@ -229,11 +252,32 @@ export function PlvWorkspace() {
     setFutureStack((stack) => {
       if (!stack.length) return stack;
       const next = stack[0]!;
-      setHistoryStack((past) => [...past, layout].slice(-30));
+      setHistoryStack((past) => [...past, layoutRef.current].slice(-30));
       setLayout(next);
       return stack.slice(1);
     });
   }
+
+  useEffect(() => {
+    if (step !== 5) return;
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      const mod = event.metaKey || event.ctrlKey;
+      if (!mod) return;
+      if (event.key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+      } else if (event.key === "y" || (event.key === "z" && event.shiftKey)) {
+        event.preventDefault();
+        redo();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step, historyStack.length, futureStack.length]);
 
   async function refreshPreview(nextLayout = layout, bg = backgroundUrl) {
     try {
@@ -1165,7 +1209,7 @@ export function PlvWorkspace() {
 
       {step === 5 && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="sticky top-2 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] p-2 backdrop-blur-md">
             <button type="button" onClick={undo} disabled={!historyStack.length} className="btn-secondary disabled:opacity-50">
               Annuler
             </button>
@@ -1177,8 +1221,11 @@ export function PlvWorkspace() {
               onClick={() => pushHistory(buildDefaultPlvLayout(fields))}
               className="btn-secondary"
             >
-              Réinitialiser la composition
+              Réinitialiser
             </button>
+            <p className="w-full text-[11px] text-muted sm:ml-auto sm:w-auto">
+              Ctrl/Cmd+Z · Y · Prix et dates restent exacts (overlay)
+            </p>
           </div>
 
           <div>
@@ -1327,9 +1374,9 @@ export function PlvWorkspace() {
                 min={-30}
                 max={30}
                 value={layout.titleOffsetY}
-                onChange={(event) =>
-                  pushHistory({ ...layout, titleOffsetY: Number(event.target.value) })
-                }
+                onChange={(event) => patchLayoutLive({ titleOffsetY: Number(event.target.value) })}
+                onPointerUp={endContinuousEdit}
+                onKeyUp={endContinuousEdit}
                 className="mt-3 w-full"
               />
             </label>
@@ -1340,9 +1387,9 @@ export function PlvWorkspace() {
                 min={-30}
                 max={30}
                 value={layout.priceOffsetY}
-                onChange={(event) =>
-                  pushHistory({ ...layout, priceOffsetY: Number(event.target.value) })
-                }
+                onChange={(event) => patchLayoutLive({ priceOffsetY: Number(event.target.value) })}
+                onPointerUp={endContinuousEdit}
+                onKeyUp={endContinuousEdit}
                 className="mt-3 w-full"
               />
             </label>
@@ -1353,9 +1400,9 @@ export function PlvWorkspace() {
                 min={-30}
                 max={30}
                 value={layout.badgeOffsetY}
-                onChange={(event) =>
-                  pushHistory({ ...layout, badgeOffsetY: Number(event.target.value) })
-                }
+                onChange={(event) => patchLayoutLive({ badgeOffsetY: Number(event.target.value) })}
+                onPointerUp={endContinuousEdit}
+                onKeyUp={endContinuousEdit}
                 className="mt-3 w-full"
               />
             </label>
@@ -1366,9 +1413,9 @@ export function PlvWorkspace() {
                 min={70}
                 max={140}
                 value={Math.round(layout.contentGap * 100)}
-                onChange={(event) =>
-                  pushHistory({ ...layout, contentGap: Number(event.target.value) / 100 })
-                }
+                onChange={(event) => patchLayoutLive({ contentGap: Number(event.target.value) / 100 })}
+                onPointerUp={endContinuousEdit}
+                onKeyUp={endContinuousEdit}
                 className="mt-3 w-full"
               />
             </label>
@@ -1379,7 +1426,9 @@ export function PlvWorkspace() {
                 min={40}
                 max={140}
                 value={layout.titleSize}
-                onChange={(event) => pushHistory({ ...layout, titleSize: Number(event.target.value) })}
+                onChange={(event) => patchLayoutLive({ titleSize: Number(event.target.value) })}
+                onPointerUp={endContinuousEdit}
+                onKeyUp={endContinuousEdit}
                 className="mt-3 w-full"
               />
             </label>
@@ -1390,7 +1439,9 @@ export function PlvWorkspace() {
                 min={40}
                 max={160}
                 value={layout.priceSize}
-                onChange={(event) => pushHistory({ ...layout, priceSize: Number(event.target.value) })}
+                onChange={(event) => patchLayoutLive({ priceSize: Number(event.target.value) })}
+                onPointerUp={endContinuousEdit}
+                onKeyUp={endContinuousEdit}
                 className="mt-3 w-full"
               />
             </label>
@@ -1402,7 +1453,9 @@ export function PlvWorkspace() {
               <input
                 type="color"
                 value={layout.primaryColor}
-                onChange={(event) => pushHistory({ ...layout, primaryColor: event.target.value })}
+                onChange={(event) => patchLayoutLive({ primaryColor: event.target.value })}
+                onPointerUp={endContinuousEdit}
+                onBlur={endContinuousEdit}
                 className="mt-2 h-11 w-full cursor-pointer rounded-xl border border-line bg-transparent"
               />
             </label>
@@ -1411,7 +1464,9 @@ export function PlvWorkspace() {
               <input
                 type="color"
                 value={layout.secondaryColor}
-                onChange={(event) => pushHistory({ ...layout, secondaryColor: event.target.value })}
+                onChange={(event) => patchLayoutLive({ secondaryColor: event.target.value })}
+                onPointerUp={endContinuousEdit}
+                onBlur={endContinuousEdit}
                 className="mt-2 h-11 w-full cursor-pointer rounded-xl border border-line bg-transparent"
               />
             </label>

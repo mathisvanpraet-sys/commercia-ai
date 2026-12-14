@@ -7,19 +7,34 @@ export default function PrivacyPage() {
   return (
     <LegalPage title="Politique de confidentialité">
       <p>
-        Brouillon à faire relire avant publication. Il décrit le fonctionnement prévu de Commercia AI. Il ne remplace pas une déclaration ou une analyse juridique.
+        Brouillon RGPD à faire relire avant publication. Il décrit le fonctionnement prévu de Commercia AI
+        et ne remplace pas une analyse d&apos;impact ni une déclaration formelle.
       </p>
       <p>
-        Le compte enregistre un nom, une adresse e-mail, le nom du commerce, l'offre, le mode démo ou réel, et les textes générés. Le mot de passe est confié à Supabase Auth. L'application ne le conserve pas en clair.
+        <strong>Données de compte.</strong> Nom, e-mail, nom du commerce, offre, mode démo/réel, quotas et
+        historique de créations. Le mot de passe est confié à Supabase Auth ; l&apos;application ne le
+        conserve pas en clair.
       </p>
       <p>
-        Les comptes, offres, quotas et créations sont stockés dans le projet Supabase de l'éditeur. Une personne connectée ne peut lire que les siens. Un message de contact est destiné à la même base, sans être lisible par les autres visiteurs. Aucun e-mail n'est envoyé tant qu'une adresse d'assistance n'est pas choisie.
+        <strong>Facturation.</strong> Identifiants client Stripe, statut d&apos;abonnement et événements de
+        paiement nécessaires à la gestion de l&apos;accès. Les détails de carte ne transitent pas par nos
+        serveurs (Stripe Checkout / Portail).
       </p>
       <p>
-        En mode réel, le contenu du formulaire de génération est transmis à OpenAI pour rédiger le texte. En mode démo, aucun appel n'est fait à OpenAI et le résultat est signalé comme un exemple.
+        <strong>Traitements IA.</strong> En mode réel, le contenu des formulaires utiles à la génération est
+        transmis au fournisseur d&apos;IA (ex. OpenAI) pour produire le résultat. En mode démo, aucun appel
+        externe n&apos;est effectué et le résultat est signalé comme exemple.
       </p>
       <p>
-        Les droits d'accès, de rectification et de suppression, la durée de conservation et la base légale doivent être précisés avec un conseil avant l'ouverture au public. Les nouveaux comptes Supabase et les nouveaux messages de contact ne sont pas écrits dans l'ancien fichier local.
+        <strong>Stockage.</strong> Comptes, quotas et créations dans le projet Supabase de l&apos;éditeur ;
+        fichiers image éventuels dans le stockage associé. Une personne connectée ne lit que ses propres
+        données. Les messages de contact sont destinés à la même base, sans lecture croisée entre visiteurs.
+      </p>
+      <p>
+        <strong>Droits.</strong> Accès, rectification, suppression (Paramètres → suppression de compte),
+        limitation et opposition : contactez le support indiqué dans les mentions légales. Délais de
+        conservation, bases légales et sous-traitants seront précisés avec un conseil avant ouverture au
+        public. Les preuves de paiement peuvent être conservées plus longtemps que le compte utilisateur.
       </p>
     </LegalPage>
   );

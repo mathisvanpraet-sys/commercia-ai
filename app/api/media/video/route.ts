@@ -1,4 +1,5 @@
 import { assertToolCallable } from "@/lib/billing/plan-access";
+import { VIDEO_INTEGRATION } from "@/lib/integrations/upcoming";
 import { accountContext } from "@/lib/server/account-source";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -7,6 +8,20 @@ import { NextResponse } from "next/server";
  * Video generation entry (V2).
  * Never returns a fake completed video. No quota consume without a real provider.
  */
+function notConfiguredResponse() {
+  return NextResponse.json(
+    {
+      error: "Aucun fournisseur vidéo n'est configuré. Aucune vidéo factice n'est renvoyée.",
+      readiness: {
+        status: VIDEO_INTEGRATION.status,
+        estimatedSetupCost: VIDEO_INTEGRATION.estimatedSetupCost,
+        blockers: VIDEO_INTEGRATION.blockers,
+      },
+    },
+    { status: 503 },
+  );
+}
+
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const tool = typeof body?.tool === "string" ? body.tool.trim() : "videos";
@@ -29,10 +44,7 @@ export async function POST(request: Request) {
         { status: gate.reason === "not_operational" ? 503 : 403 },
       );
     }
-    return NextResponse.json(
-      { error: "Aucun fournisseur vidéo n'est configuré. Aucun quota n'a été consommé." },
-      { status: 503 },
-    );
+    return notConfiguredResponse();
   }
 
   const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
@@ -55,8 +67,5 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json(
-    { error: "Aucun fournisseur vidéo n'est configuré. Aucune vidéo factice n'est renvoyée." },
-    { status: 503 },
-  );
+  return notConfiguredResponse();
 }

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CREATION_IMAGES_BUCKET } from "@/lib/media/image-storage";
 
-export const ACCOUNT_DELETE_PHRASE = "SUPPRIMER MON COMPTE";
+export { ACCOUNT_DELETE_PHRASE } from "./account-deletion-phrase";
 
 /**
  * Privacy deletion for a Supabase Auth user.

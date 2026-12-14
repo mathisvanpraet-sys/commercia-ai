@@ -52,6 +52,7 @@ export function CalendarWorkspace() {
   const [calendar, setCalendar] = useState<MarketingCalendar | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>("month");
+  const [focusDate, setFocusDate] = useState("");
   const [filterNetwork, setFilterNetwork] = useState("all");
   const [filterType, setFilterType] = useState("all");
   const [loading, setLoading] = useState(false);
@@ -94,10 +95,43 @@ export function CalendarWorkspace() {
     });
   }, [calendar, filterNetwork, filterType]);
 
-  const weekPosts = useMemo(() => {
-    if (!calendar) return [];
-    return filteredPosts.slice(0, 7);
+  useEffect(() => {
+    if (!calendar) return;
+    const fallback =
+      calendar.brief.startDate ||
+      filteredPosts[0]?.date ||
+      new Date().toISOString().slice(0, 10);
+    setFocusDate((current) => current || fallback);
   }, [calendar, filteredPosts]);
+
+  const weekPosts = useMemo(() => {
+    if (!focusDate) return filteredPosts.slice(0, 7);
+    const start = new Date(`${focusDate}T12:00:00`);
+    if (Number.isNaN(start.getTime())) return filteredPosts.slice(0, 7);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    return filteredPosts.filter((post) => {
+      const day = new Date(`${post.date}T12:00:00`);
+      if (Number.isNaN(day.getTime())) return false;
+      return day >= start && day <= end;
+    });
+  }, [filteredPosts, focusDate]);
+
+  const dayPosts = useMemo(() => {
+    if (!focusDate) return filteredPosts.slice(0, 1);
+    return filteredPosts.filter((post) => post.date === focusDate);
+  }, [filteredPosts, focusDate]);
+
+  function shiftFocus(days: number) {
+    const base = focusDate || new Date().toISOString().slice(0, 10);
+    const next = new Date(`${base}T12:00:00`);
+    if (Number.isNaN(next.getTime())) return;
+    next.setDate(next.getDate() + days);
+    setFocusDate(next.toISOString().slice(0, 10));
+  }
+
+  const visiblePosts =
+    view === "week" ? weekPosts : view === "day" ? dayPosts : filteredPosts;
 
   const lockedByPlan =
     Boolean(account) && !account!.isAdmin && !planAllows(account!.plan, "pro");
@@ -477,7 +511,7 @@ export function CalendarWorkspace() {
       {calendar ? (
         <section className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
           <div className="surface-card p-5 md:p-6">
-            <div className="flex flex-wrap gap-2">
+            <div className="sticky top-2 z-10 -mx-1 flex flex-wrap gap-2 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] p-2 backdrop-blur-md">
               {(["month", "week", "day", "list"] as ViewMode[]).map((mode) => (
                 <button
                   key={mode}
@@ -495,6 +529,35 @@ export function CalendarWorkspace() {
                 </button>
               ))}
             </div>
+
+            {(view === "week" || view === "day") && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => shiftFocus(view === "week" ? -7 : -1)}
+                >
+                  ←
+                </button>
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                  <span className="shrink-0 text-muted">{view === "week" ? "Semaine du" : "Jour"}</span>
+                  <input
+                    type="date"
+                    className="field text-sm"
+                    value={focusDate}
+                    onChange={(event) => setFocusDate(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => shiftFocus(view === "week" ? 7 : 1)}
+                >
+                  →
+                </button>
+              </div>
+            )}
+
             <div className="mt-3 mobile-actions">
               <button type="button" onClick={exportCsv} className="btn-secondary w-full sm:w-auto">
                 CSV
@@ -535,8 +598,12 @@ export function CalendarWorkspace() {
             </div>
 
             <div className="mt-4 grid max-h-[min(34rem,60vh)] gap-2 overflow-auto overscroll-contain sm:grid-cols-2 xl:grid-cols-3">
-              {(view === "week" ? weekPosts : view === "day" ? filteredPosts.slice(0, 1) : filteredPosts).map(
-                (post) => (
+              {visiblePosts.length === 0 ? (
+                <p className="col-span-full rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
+                  Aucune publication pour cette période ou ces filtres.
+                </p>
+              ) : (
+                visiblePosts.map((post) => (
                   <button
                     key={post.id}
                     type="button"
@@ -562,7 +629,7 @@ export function CalendarWorkspace() {
                       {post.contentType} · {CALENDAR_STATUS_LABELS[post.status]}
                     </p>
                   </button>
-                ),
+                ))
               )}
             </div>
 
