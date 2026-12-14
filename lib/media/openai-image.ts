@@ -1,7 +1,10 @@
 import type { OpenAIImageSize } from "@/lib/media/image-formats";
 
 const MODEL = "gpt-image-2.5-flare";
-const QUALITY = "medium";
+/** Rendering quality — high improves realism vs medium; xhigh/max left opt-in (higher spend). */
+const QUALITY = "high";
+/** Planning effort — no separate fee on Flare/Sunburst; helps coherent product scenes. */
+const COMPLEXITY = "high";
 
 export function isImageProviderConfigured() {
   const key = process.env.OPENAI_API_KEY?.trim() ?? "";
@@ -64,6 +67,7 @@ export async function generateOpenAIImage(input: {
         prompt: input.prompt.slice(0, 32000),
         size: input.size,
         quality: QUALITY,
+        complexity: COMPLEXITY,
         output_format: "png",
       }),
     });

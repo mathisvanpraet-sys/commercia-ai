@@ -4,7 +4,13 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BillingReturnNotice } from "@/components/billing-return-notice";
-import { fetchAccount, logoutAccount, updateAccount, type Account } from "@/lib/account";
+import {
+  fetchAccount,
+  logoutAccount,
+  openBillingPortal,
+  updateAccount,
+  type Account,
+} from "@/lib/account";
 import { planName } from "@/lib/catalog";
 import { useRouter } from "next/navigation";
 
@@ -17,6 +23,8 @@ export default function SettingsPage() {
   const [message, setMessage] = useState("");
   const [verifyNote, setVerifyNote] = useState("");
   const [verifyPath, setVerifyPath] = useState("");
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalError, setPortalError] = useState("");
 
   useEffect(() => {
     fetchAccount().then((next) => {
@@ -131,17 +139,31 @@ export default function SettingsPage() {
             ce mois-ci. Les offres payantes sont confirmées uniquement après le webhook Stripe.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
+            <Link href="/tarifs" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white">
+              Voir les offres
+            </Link>
+            <button
+              type="button"
+              disabled={portalBusy || !account?.billing?.hasCustomer}
+              onClick={async () => {
+                setPortalError("");
+                setPortalBusy(true);
+                try {
+                  const url = await openBillingPortal();
+                  window.location.assign(url);
+                } catch (cause) {
+                  setPortalError(
+                    cause instanceof Error ? cause.message : "Portail de facturation indisponible.",
+                  );
+                  setPortalBusy(false);
+                }
+              }}
+              className="rounded-full border border-line px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {portalBusy ? "Ouverture…" : "Gérer le paiement (Stripe)"}
+            </button>
             <Link href="/creations" className="rounded-full border border-line px-5 py-2.5 text-sm">
               Historique
-            </Link>
-            <Link href="/outils/avis" className="rounded-full border border-line px-5 py-2.5 text-sm">
-              Assistant avis clients
-            </Link>
-            <Link href="/outils/instagram" className="rounded-full border border-line px-5 py-2.5 text-sm">
-              Instagram
-            </Link>
-            <Link href="/outils/plv" className="rounded-full border border-line px-5 py-2.5 text-sm">
-              Affiches & PLV
             </Link>
             <button
               type="button"
@@ -154,6 +176,16 @@ export default function SettingsPage() {
               Se déconnecter
             </button>
           </div>
+          {!account?.billing?.hasCustomer && (
+            <p className="mt-3 text-xs text-muted">
+              Le portail Stripe s&apos;active après une première souscription payante.
+            </p>
+          )}
+          {portalError && (
+            <p className="mt-3 text-sm text-warm" role="alert">
+              {portalError}
+            </p>
+          )}
         </section>
       </div>
     </AppShell>

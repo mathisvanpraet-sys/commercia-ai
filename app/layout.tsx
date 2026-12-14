@@ -13,9 +13,28 @@ const sora = Sora({
 });
 
 export const metadata: Metadata = {
-  title: "Commercia AI — Contenu marketing pour commerces",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") || "https://commercia-ai.com",
+  ),
+  title: {
+    default: "Commercia AI — Contenu marketing pour commerces",
+    template: "%s · Commercia AI",
+  },
   description:
-    "Rédigez publications, descriptions et promotions pour votre commerce en quelques minutes avec Commercia AI.",
+    "Rédigez publications, descriptions, promotions et visuels pour votre commerce indépendant. Abonnements Free à Business, paiement Stripe.",
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: "Commercia AI",
+    title: "Commercia AI — Contenu marketing pour commerces",
+    description:
+      "Outils IA pour commerces de proximité : réseaux sociaux, visuels, PLV, avis clients et calendrier marketing.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Commercia AI",
+    description: "Contenu marketing IA pour commerces indépendants.",
+  },
 };
 
 export const viewport: Viewport = {

@@ -3,7 +3,7 @@ function shopLine(fields: Record<string, string>) {
 }
 
 const prompts: Record<string, (fields: Record<string, string>) => string> = {
-  instagram: (fields) => `Tu es un rédacteur social media pour commerces indépendants.
+  instagram: (fields) => `Tu es un rédacteur social media senior pour commerces indépendants français.
 ${shopLine(fields)}
 Sujet : ${fields.sujet}
 Ton : ${fields.style}
@@ -11,15 +11,15 @@ Réseau : Instagram
 
 Rédige UNE publication Instagram prête à coller.
 Contraintes :
-- Accroche forte dès la première ligne (max 12 mots).
-- 2 à 4 phrases courtes, rythme visuel, adapté au mobile.
-- Un appel à l'action concret (passer en boutique, écrire, découvrir).
-- Une ligne finale de 4 à 8 hashtags pertinents (mix local + thématique), sans spam.
-- Français naturel, sans emoji excessifs (0 à 3 max).
-- N'invente aucun prix, adresse, date précise ou stock.
+- Accroche forte dès la première ligne (max 12 mots), spécifique au sujet (pas de formule bateau).
+- 2 à 4 phrases courtes, rythme mobile, vocabulaire concret du commerce.
+- Un bénéfice client clair + un appel à l'action unique (venir, écrire, réserver, découvrir).
+- Une ligne finale de 4 à 8 hashtags (mix local + thématique), sans spam ni hashtags génériques vides.
+- Français naturel, 0 à 3 emojis max, aucune répétition de tournures marketing creuses.
+- N'invente aucun prix, adresse, date précise, stock ni avis client.
 Réponds uniquement avec le texte du post, sans titre de section.`,
 
-  facebook: (fields) => `Tu es un rédacteur social media pour commerces indépendants.
+  facebook: (fields) => `Tu es un rédacteur social media senior pour commerces indépendants français.
 ${shopLine(fields)}
 Sujet : ${fields.sujet}
 Ton : ${fields.style}
@@ -27,11 +27,11 @@ Réseau : Facebook
 
 Rédige UNE publication Facebook prête à coller.
 Contraintes :
-- Ton plus conversationnel et un peu plus long qu'Instagram (4 à 7 phrases).
-- Commence par le bénéfice pour le client, pas par un hashtag.
-- Inclure une invitation claire à venir / écrire / partager.
-- Termine par 0 à 3 hashtags utiles maximum (Facebook n'en a pas besoin de beaucoup).
-- Français clair, chaleureux, sans jargon marketing creux.
+- Ton conversationnel, un peu plus long qu'Instagram (4 à 7 phrases), ancré dans le sujet fourni.
+- Commence par le bénéfice pour le client local, jamais par un hashtag.
+- Une invitation claire et unique à venir / écrire / partager.
+- 0 à 3 hashtags utiles maximum.
+- Français clair, chaleureux, sans jargon ni phrases génériques interchangeables.
 - N'invente aucun prix, adresse ni engagement non fourni.
 Réponds uniquement avec le texte du post.`,
 

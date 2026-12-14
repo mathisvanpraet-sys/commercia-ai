@@ -82,9 +82,9 @@ export const plans: Plan[] = [
     generations: TEXT_QUOTAS.pro,
     features: [
       `${TEXT_QUOTAS.pro} générations texte par mois`,
-      `${IMAGE_QUOTAS.pro} images · ${VIDEO_QUOTAS.pro} vidéos par mois`,
+      `${IMAGE_QUOTAS.pro} images · quota ${VIDEO_QUOTAS.pro} vidéos réservé`,
       "Calendrier marketing et Assistant",
-      "Générateur vidéo (dès activation du fournisseur)",
+      "Vidéos IA dès activation du fournisseur",
       "Tous les outils Premium",
     ],
   },
@@ -98,8 +98,8 @@ export const plans: Plan[] = [
     generations: TEXT_QUOTAS.business,
     features: [
       `${TEXT_QUOTAS.business} générations texte par mois`,
-      `${IMAGE_QUOTAS.business} images · ${VIDEO_QUOTAS.business} vidéos par mois`,
-      "Connexion Shopify (dès activation)",
+      `${IMAGE_QUOTAS.business} images · quota ${VIDEO_QUOTAS.business} vidéos réservé`,
+      "Shopify dès activation de l'app officielle",
       "Tous les outils Pro",
     ],
     upcoming: [
@@ -371,6 +371,7 @@ export const tools: Tool[] = [
       "Décrivez votre produit, choisissez le format et le style. L'image est générée par IA, puis téléchargeable. Le quota image n'est débité qu'après une génération réussie.",
     minPlan: getToolAccess("visuels")?.minPlan ?? "premium",
     fields: [
+      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
       { name: "produit", label: "Nom du produit", placeholder: "Sac cabas camel" },
       {
         name: "description",
@@ -378,12 +379,27 @@ export const tools: Tool[] = [
         placeholder: "Cuir végétal, fabriqué en France",
         type: "textarea",
       },
-      { name: "prix", label: "Prix", placeholder: "89 €" },
+      { name: "prix", label: "Prix (exact)", placeholder: "89 €" },
       {
         name: "texte",
-        label: "Texte publicitaire",
-        placeholder: "Offre de saison — -20 % aujourd'hui",
+        label: "Texte publicitaire (court)",
+        placeholder: "Offre de saison",
         type: "textarea",
+      },
+      {
+        name: "couleurs",
+        label: "Couleurs de marque",
+        placeholder: "Camel, ivoire, noir",
+      },
+      {
+        name: "ambiance",
+        label: "Ambiance",
+        placeholder: "Élégant et chaleureux",
+      },
+      {
+        name: "public",
+        label: "Public visé",
+        placeholder: "Clientèle locale 25-45 ans",
       },
       {
         name: "format",
@@ -394,7 +410,7 @@ export const tools: Tool[] = [
       },
       {
         name: "style",
-        label: "Style graphique",
+        label: "Style photographique",
         placeholder: "Photo produit réaliste",
         type: "select",
         options: [...IMAGE_STYLE_OPTIONS],

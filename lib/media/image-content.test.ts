@@ -41,7 +41,14 @@ test("image prompt includes product and CTA", () => {
   });
   assert.match(prompt, /Sac cabas/);
   assert.match(prompt, /-20 % aujourd'hui/);
-  assert.match(prompt, /Promo flash/);
+  assert.match(prompt, /Promo commerciale|photorealistic|commercial advertising/i);
+});
+
+test("image styles resolve legacy aliases", async () => {
+  const { resolveImageStyle, IMAGE_STYLE_OPTIONS } = await import("./image-formats.ts");
+  assert.ok(IMAGE_STYLE_OPTIONS.includes("Gastronomie"));
+  assert.match(resolveImageStyle("Promo flash").directive, /promotional|retail/i);
+  assert.equal(resolveImageStyle("Minimaliste").label, "Minimaliste haut de gamme");
 });
 
 test("image provider config requires OPENAI_API_KEY", () => {

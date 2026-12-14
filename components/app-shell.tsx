@@ -5,21 +5,11 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
-import { getTool, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
+import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
+import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
 import { BillingGraceBanner } from "@/components/billing-grace-banner";
 import { Logo } from "@/components/logo";
 import { ToolIcon } from "@/components/tool-icon";
-
-const primaryLinks = [
-  { href: "/dashboard", label: "Tableau de bord" },
-  { href: "/creations", label: "Créations" },
-];
-
-const toolLinks = listedTools().map((tool) => ({
-  href: `/outils/${tool.slug}`,
-  label: tool.menu,
-  slug: tool.slug,
-}));
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -80,84 +70,64 @@ function Shell({ children }: { children: React.ReactNode }) {
   const textLimit = account?.quotas?.text.limit ?? account?.limit ?? 0;
   const textRatio = textLimit > 0 ? Math.min(100, Math.round((textUsed / textLimit) * 100)) : 0;
 
+  function linkClass(href: string) {
+    const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
+    return `flex min-h-11 items-center gap-3 rounded-2xl px-3 py-3 text-sm transition ${
+      active
+        ? "bg-accent-soft font-semibold text-electric"
+        : "text-muted hover:bg-white/5 hover:text-ink"
+    }`;
+  }
+
   const nav = (
     <>
-      <nav className="mt-6 flex flex-col gap-1" aria-label="Principal">
-        {primaryLinks.map((link) => {
-          const active = pathname === link.href;
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setOpen(false)}
-              className={`min-h-11 rounded-2xl px-3 py-3 text-sm transition ${
-                active
-                  ? "bg-accent-soft font-semibold text-electric"
-                  : "text-muted hover:bg-white/5 hover:text-ink"
-              }`}
-            >
-              {link.label}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <p className="mt-6 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-        Outils
-      </p>
-      <nav className="mt-2 flex flex-col gap-1" aria-label="Outils">
-        {toolLinks.map((link) => {
-          const active = pathname === link.href;
-          const tool = getTool(link.slug);
-          const planOk =
-            !account || account.isAdmin || !tool || planAllows(account.plan, tool.minPlan);
-          const opsOk = !account || account.isAdmin || isToolOperational(link.slug);
-          const unlocked = planOk && opsOk;
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setOpen(false)}
-              className={`flex min-h-11 items-center gap-3 rounded-2xl px-3 py-3 text-sm transition ${
-                active
-                  ? "bg-accent-soft font-semibold text-electric"
-                  : "text-muted hover:bg-white/5 hover:text-ink"
-              } ${unlocked ? "" : "opacity-70"}`}
-            >
-              <ToolIcon slug={link.slug} size="sm" />
-              <span className="flex-1">{link.label}</span>
-              {!unlocked && tool && (
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
-                  {!planOk ? minPlanLabel(tool.minPlan) : "Bientôt"}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <nav className="mt-6 flex flex-col gap-1" aria-label="Compte">
-        {[
-          { href: "/tarifs", label: "Abonnements" },
-          { href: "/parametres", label: "Paramètres" },
-        ].map((link) => {
-          const active = pathname === link.href;
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setOpen(false)}
-              className={`min-h-11 rounded-2xl px-3 py-3 text-sm transition ${
-                active
-                  ? "bg-accent-soft font-semibold text-electric"
-                  : "text-muted hover:bg-white/5 hover:text-ink"
-              }`}
-            >
-              {link.label}
-            </Link>
-          );
-        })}
-      </nav>
+      {NAV_CATEGORIES.map((category) => {
+        const tools = toolsForCategory(category);
+        const links = category.links ?? [];
+        if (!tools.length && !links.length) return null;
+        return (
+          <div key={category.id} className={category.id === "primary" ? "mt-6" : "mt-5"}>
+            <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+              {category.label}
+            </p>
+            <nav className="mt-2 flex flex-col gap-1" aria-label={category.label}>
+              {links.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setOpen(false)}
+                  className={linkClass(link.href)}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              {tools.map((tool) => {
+                const href = `/outils/${tool.slug}`;
+                const planOk =
+                  !account || account.isAdmin || planAllows(account.plan, tool.minPlan);
+                const opsOk = !account || account.isAdmin || isToolOperational(tool.slug);
+                const unlocked = planOk && opsOk;
+                return (
+                  <Link
+                    key={tool.slug}
+                    href={href}
+                    onClick={() => setOpen(false)}
+                    className={`${linkClass(href)} ${unlocked ? "" : "opacity-70"}`}
+                  >
+                    <ToolIcon slug={tool.slug} size="sm" />
+                    <span className="flex-1">{tool.menu}</span>
+                    {!unlocked && (
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
+                        {!planOk ? minPlanLabel(tool.minPlan) : "Bientôt"}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        );
+      })}
     </>
   );
 
@@ -177,7 +147,6 @@ function Shell({ children }: { children: React.ReactNode }) {
         className={`shell-aside fixed inset-y-0 left-0 z-30 flex w-[min(100vw-3rem,280px)] max-w-full flex-col overflow-y-auto px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition duration-300 md:static md:w-auto md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
-        aria-hidden={!open ? undefined : undefined}
       >
         <div className="flex items-center justify-between gap-3">
           <Link href="/dashboard" onClick={() => setOpen(false)} className="min-w-0">

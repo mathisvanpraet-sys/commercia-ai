@@ -1,8 +1,56 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BillingReturnNotice } from "@/components/billing-return-notice";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 import { PricingGrid } from "@/components/pricing-grid";
+import { IMAGE_QUOTAS, TEXT_QUOTAS, VIDEO_QUOTAS } from "@/lib/billing/plan-access";
+
+export const metadata: Metadata = {
+  title: "Tarifs et abonnements — Commercia AI",
+  description:
+    "Comparez Free, Premium, Pro et Business : quotas texte, images et vidéos pour commerces indépendants. Paiement sécurisé Stripe.",
+};
+
+const comparisonRows: string[][] = [
+  ["Prix / mois", "0 €", "59,90 €", "149,90 €", "299,90 €"],
+  ["Textes / mois", String(TEXT_QUOTAS.free), String(TEXT_QUOTAS.premium), String(TEXT_QUOTAS.pro), String(TEXT_QUOTAS.business)],
+  ["Images / mois", String(IMAGE_QUOTAS.free), String(IMAGE_QUOTAS.premium), String(IMAGE_QUOTAS.pro), String(IMAGE_QUOTAS.business)],
+  ["Vidéos / mois", String(VIDEO_QUOTAS.free), String(VIDEO_QUOTAS.premium), String(VIDEO_QUOTAS.pro), String(VIDEO_QUOTAS.business)],
+  ["Instagram & Facebook", "Oui", "Oui", "Oui", "Oui"],
+  ["Descriptions produits", "Oui", "Oui", "Oui", "Oui"],
+  ["Promotions & TikTok", "Non", "Oui", "Oui", "Oui"],
+  ["Visuels IA & PLV", "Non", "Oui", "Oui", "Oui"],
+  ["Assistant Avis Clients", "Non", "Oui", "Oui", "Oui"],
+  ["Calendrier marketing", "Non", "Non", "Oui", "Oui"],
+  ["Assistant marketing", "Non", "Non", "Oui", "Oui"],
+  ["Vidéos IA (fournisseur)", "Non", "Non", "Prévu", "Prévu"],
+  ["Shopify (connexion)", "Non", "Non", "Non", "Prévu"],
+  ["Multi-établissements", "Non", "Non", "Non", "En préparation"],
+];
+
+const faq = [
+  {
+    q: "Comment fonctionnent les quotas ?",
+    a: "Chaque mois, votre offre crédite un nombre fixe de générations texte, image et vidéo. Une génération réussie consomme 1 crédit du type concerné. Un échec fournisseur ne débite pas.",
+  },
+  {
+    q: "Quand mon abonnement est-il activé ?",
+    a: "Après confirmation du paiement Stripe (webhook). Revenir sur le site sans payer ne change pas l'offre.",
+  },
+  {
+    q: "Que se passe-t-il si un paiement est refusé ?",
+    a: "Votre offre payante reste active pendant une grâce de 7 jours. Régularisez via le portail client pour conserver vos avantages. Passé ce délai, l'accès repasse en Free.",
+  },
+  {
+    q: "Puis-je annuler ou changer d'offre ?",
+    a: "Oui, via le portail client Stripe (carte, factures, annulation). Les Price ID Stripe existants ne sont pas modifiés dans Commercia AI.",
+  },
+  {
+    q: "Les vidéos et Shopify sont-ils inclus ?",
+    a: "Les quotas vidéo Pro/Business sont réservés. La génération vidéo et la connexion Shopify s'activeront lorsque le fournisseur ou l'application officielle sera configuré — aucun rendu fictif n'est proposé aujourd'hui.",
+  },
+];
 
 export default function TarifsPage() {
   return (
@@ -11,12 +59,12 @@ export default function TarifsPage() {
       <main className="mx-auto max-w-7xl px-5 py-16">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Abonnements</p>
         <h1 className="mt-3 max-w-3xl font-display text-5xl tracking-tight">
-          Une offre pour chaque rythme de publication.
+          Des offres claires pour publier avec méthode.
         </h1>
         <p className="mt-4 max-w-2xl text-muted">
-          Free pour essayer. Premium pour les promotions et TikTok. Pro pour le calendrier et l&apos;Assistant.
-          Business offre les mêmes outils que Pro avec 1 000 générations. La gestion multi-établissements et les
-          comptes multiples ne sont pas encore ouverts.
+          Free pour essayer. Premium pour promotions, visuels et avis clients. Pro pour le calendrier et
+          l&apos;Assistant. Business pour un volume élevé. Prix et quotas alignés sur le serveur — sans
+          surprise.
         </p>
         <Suspense fallback={null}>
           <BillingReturnNotice kind="cancel" />
@@ -24,42 +72,73 @@ export default function TarifsPage() {
         <div className="mt-10">
           <PricingGrid />
         </div>
-        <div className="mt-10 overflow-x-auto rounded-3xl border border-line bg-card">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="text-muted">
-              <tr>
-                <th className="px-5 py-4 font-medium">Fonction</th>
-                <th className="px-5 py-4 font-medium">Free</th>
-                <th className="px-5 py-4 font-medium">Premium</th>
-                <th className="px-5 py-4 font-medium">Pro</th>
-                <th className="px-5 py-4 font-medium">Business</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ["Prix / mois", "0 €", "59,90 €", "149,90 €", "299,90 €"],
-                ["Générations / mois", "5", "80", "300", "1 000"],
-                ["Instagram et Facebook", "Oui", "Oui", "Oui", "Oui"],
-                ["Descriptions", "Oui", "Oui", "Oui", "Oui"],
-                ["Promotions", "Non", "Oui", "Oui", "Oui"],
-                ["Idées TikTok", "Non", "Oui", "Oui", "Oui"],
-                ["Calendrier", "Non", "Non", "Oui", "Oui"],
-                ["Assistant marketing", "Non", "Non", "Oui", "Oui"],
-                ["Plusieurs établissements", "Non", "Non", "Non", "En préparation"],
-                ["Plusieurs utilisateurs", "Non", "Non", "Non", "En préparation"],
-                ["Outils marketing avancés", "Non", "Non", "Non", "En préparation"],
-              ].map((row) => (
-                <tr key={row[0]} className="border-t border-line">
-                  {row.map((cell, index) => (
-                    <td key={`${row[0]}-${index}`} className="px-5 py-3">
-                      {cell}
-                    </td>
-                  ))}
+
+        <section className="mt-14">
+          <h2 className="font-display text-3xl tracking-tight">Comparatif détaillé</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Quotas identiques à ceux appliqués par l&apos;API et Supabase. « Prévu » = réservé dans l&apos;offre,
+            activation fournisseur encore requise.
+          </p>
+          <div className="mt-6 overflow-x-auto rounded-3xl border border-line bg-card">
+            <table className="w-full min-w-[860px] text-left text-sm">
+              <thead className="text-muted">
+                <tr>
+                  <th className="px-5 py-4 font-medium">Fonction</th>
+                  <th className="px-5 py-4 font-medium">Free</th>
+                  <th className="px-5 py-4 font-medium">Premium</th>
+                  <th className="px-5 py-4 font-medium">Pro</th>
+                  <th className="px-5 py-4 font-medium">Business</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {comparisonRows.map((row) => (
+                  <tr key={row[0]} className="border-t border-line">
+                    {row.map((cell, index) => (
+                      <td
+                        key={`${row[0]}-${index}`}
+                        className={`px-5 py-3 ${index === 2 ? "bg-accent-soft/40 font-medium text-ink" : ""}`}
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="mt-14 grid gap-6 lg:grid-cols-2">
+          <article className="surface-card p-6 md:p-8">
+            <h2 className="font-display text-2xl">Avantages concrets</h2>
+            <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
+              <li>Contenus adaptés aux commerces de proximité, pas du marketing générique.</li>
+              <li>Visuels et PLV avec quotas image séparés du texte.</li>
+              <li>Paiement Stripe sécurisé · portail client pour factures et carte.</li>
+              <li>Grâce de 7 jours en cas de paiement refusé, puis retour Free automatique.</li>
+            </ul>
+          </article>
+          <article className="surface-card p-6 md:p-8">
+            <h2 className="font-display text-2xl">Gérer votre abonnement</h2>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              Après souscription, ouvrez le portail Stripe depuis le tableau de bord ou Paramètres pour
+              mettre à jour la carte, télécharger une facture ou annuler. Les changements d&apos;offre ne
+              contournent jamais les quotas déjà consommés du mois.
+            </p>
+          </article>
+        </section>
+
+        <section className="mt-14">
+          <h2 className="font-display text-3xl tracking-tight">FAQ</h2>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            {faq.map((item) => (
+              <article key={item.q} className="rounded-3xl border border-line bg-card/80 p-5">
+                <h3 className="font-semibold text-ink">{item.q}</h3>
+                <p className="mt-2 text-sm leading-6 text-muted">{item.a}</p>
+              </article>
+            ))}
+          </div>
+        </section>
       </main>
       <MarketingFooter />
     </div>

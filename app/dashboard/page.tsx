@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
-import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
+import { fetchAccount, fetchCreations, openBillingPortal, type Account, type Creation } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { getPlan, getTool, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
+import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
 
 function quotaPercent(used: number, limit: number) {
   if (limit <= 0) return 0;
@@ -14,7 +15,7 @@ function quotaPercent(used: number, limit: number) {
 }
 
 function buildSuggestions(account: Account | null, creations: Creation[]) {
-  const tips: string[] = [];
+  const tips: Array<{ text: string; href?: string }> = [];
   if (!account) return tips;
 
   const imagesRemaining = account.quotas?.images.remaining ?? 0;
@@ -22,13 +23,16 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
   const usedTools = new Set(creations.map((item) => item.tool));
 
   if (imagesRemaining > 0 && isToolOperational("visuels") && planAllows(account.plan, "premium")) {
-    tips.push(`Il vous reste ${imagesRemaining} visuel${imagesRemaining > 1 ? "s" : ""} ce mois-ci — testez Visuels IA.`);
+    tips.push({
+      text: `Il vous reste ${imagesRemaining} visuel${imagesRemaining > 1 ? "s" : ""} ce mois-ci.`,
+      href: "/outils/visuels",
+    });
   }
   if (textRemaining > 0 && !usedTools.has("promotions") && planAllows(account.plan, "premium")) {
-    tips.push("Aucune promotion générée récemment : préparez une offre pour le week-end.");
+    tips.push({ text: "Préparez une offre promotionnelle pour le week-end.", href: "/outils/promotions" });
   }
   if (textRemaining > 0 && !usedTools.has("instagram")) {
-    tips.push("Lancez une publication Instagram pour alimenter votre fil.");
+    tips.push({ text: "Publiez sur Instagram pour alimenter votre fil.", href: "/outils/instagram" });
   }
   if (
     textRemaining > 0 &&
@@ -36,16 +40,16 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
     isToolOperational("avis") &&
     !usedTools.has("avis")
   ) {
-    tips.push("Répondez plus vite aux avis clients avec l'Assistant Avis IA (Premium).");
+    tips.push({ text: "Répondez plus vite aux avis clients (Premium).", href: "/outils/avis" });
   }
   if (planAllows(account.plan, "pro") && isToolOperational("calendrier") && !usedTools.has("calendrier")) {
-    tips.push("Planifiez 30 jours avec le calendrier marketing IA (Pro).");
+    tips.push({ text: "Planifiez 30 jours avec le calendrier marketing (Pro).", href: "/outils/calendrier" });
   }
   if (account.mode === "demo" && !account.isAdmin) {
-    tips.push("Vous êtes en mode démo : passez en mode réel dans Paramètres pour OpenAI.");
+    tips.push({ text: "Mode démo actif : passez en mode réel dans Paramètres pour OpenAI.", href: "/parametres" });
   }
   if (tips.length === 0) {
-    tips.push("Continuez sur vos outils débloqués — les suggestions s'adaptent à votre activité réelle.");
+    tips.push({ text: "Continuez sur vos outils débloqués — les suggestions s'adaptent à votre activité." });
   }
   return tips.slice(0, 4);
 }
@@ -53,6 +57,8 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
 export default function Dashboard() {
   const [account, setAccount] = useState<Account | null>(null);
   const [creations, setCreations] = useState<Creation[]>([]);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalError, setPortalError] = useState("");
 
   useEffect(() => {
     fetchAccount().then(setAccount);
@@ -69,13 +75,32 @@ export default function Dashboard() {
 
   const suggestions = useMemo(() => buildSuggestions(account, creations), [account, creations]);
   const recentActivity = creations.slice(0, 6);
-  const quickTools = listedTools()
+  const favoriteTools = listedTools()
     .filter((tool) => {
-      if (!account) return isToolOperational(tool.slug);
-      if (account.isAdmin) return isToolOperational(tool.slug);
-      return planAllows(account.plan, tool.minPlan) && isToolOperational(tool.slug);
+      if (!isToolOperational(tool.slug)) return false;
+      if (!account) return true;
+      if (account.isAdmin) return true;
+      return planAllows(account.plan, tool.minPlan);
     })
-    .slice(0, 4);
+    .slice(0, 6);
+
+  const shopLabel = account?.shopName?.trim() || account?.name || "votre commerce";
+
+  async function manageSubscription() {
+    if (!account?.billing?.hasCustomer) {
+      window.location.assign("/tarifs");
+      return;
+    }
+    setPortalError("");
+    setPortalBusy(true);
+    try {
+      const url = await openBillingPortal();
+      window.location.assign(url);
+    } catch (cause) {
+      setPortalError(cause instanceof Error ? cause.message : "Portail indisponible.");
+      setPortalBusy(false);
+    }
+  }
 
   return (
     <AppShell>
@@ -95,8 +120,8 @@ export default function Dashboard() {
             <p className="mt-3 max-w-xl text-sm leading-6 text-muted">
               {account
                 ? account.isAdmin
-                  ? `Mode test administrateur · quotas texte ${textUsed}/${textLimit} · images ${imageUsed}/${imageLimit}.`
-                  : `Offre ${planName(account.plan)} · suivi réel de vos quotas et créations.`
+                  ? `Mode test administrateur · ${shopLabel}.`
+                  : `Bienvenue dans l'espace de ${shopLabel}. Offre ${planName(account.plan)} · quotas du mois en cours.`
                 : "Chargement de votre offre…"}
             </p>
           </div>
@@ -110,11 +135,21 @@ export default function Dashboard() {
             <Link href="/outils/plv" className="btn-secondary w-full sm:w-auto">
               Affiches & PLV
             </Link>
-            <Link href="/outils/avis" className="btn-secondary w-full sm:w-auto">
-              Avis clients
-            </Link>
+            <button
+              type="button"
+              onClick={manageSubscription}
+              disabled={portalBusy}
+              className="btn-secondary w-full sm:w-auto disabled:opacity-60"
+            >
+              {portalBusy ? "Ouverture…" : "Gérer l'abonnement"}
+            </button>
           </div>
         </header>
+        {portalError && (
+          <p className="mt-3 text-sm text-warm" role="alert">
+            {portalError}
+          </p>
+        )}
 
         <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {[
@@ -148,20 +183,32 @@ export default function Dashboard() {
             <p className="mt-2 text-sm text-muted">
               {account?.isAdmin ? "Quota de test séparé" : `${plan.price}${plan.period}`}
             </p>
-            <Link href="/tarifs" className="mt-4 inline-block text-sm font-semibold text-electric">
-              Gérer l&apos;offre →
-            </Link>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link href="/tarifs" className="text-sm font-semibold text-electric">
+                Voir les offres →
+              </Link>
+              {account?.billing?.hasCustomer && (
+                <button
+                  type="button"
+                  onClick={manageSubscription}
+                  disabled={portalBusy}
+                  className="text-sm font-semibold text-turquoise disabled:opacity-60"
+                >
+                  Portail Stripe →
+                </button>
+              )}
+            </div>
           </article>
         </section>
 
         <section className="mt-8 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
           <article className="surface-card p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-2xl">Accès rapide</h2>
+              <h2 className="font-display text-2xl">Raccourcis</h2>
               <span className="text-xs text-muted">Outils débloqués</span>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {quickTools.map((tool) => (
+              {favoriteTools.map((tool) => (
                 <Link
                   key={tool.slug}
                   href={`/outils/${tool.slug}`}
@@ -171,22 +218,34 @@ export default function Dashboard() {
                   <span className="text-sm font-semibold">{tool.menu}</span>
                 </Link>
               ))}
-              {quickTools.length === 0 && (
+              {favoriteTools.length === 0 && (
                 <p className="text-sm text-muted sm:col-span-2">Aucun outil opérationnel sur votre offre actuelle.</p>
               )}
             </div>
           </article>
 
           <article className="mesh-panel rounded-[1.5rem] border border-line p-6">
-            <h2 className="font-display text-2xl">Suggestions marketing</h2>
+            <h2 className="font-display text-2xl">Recommandations</h2>
             <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
               {suggestions.map((tip) => (
-                <li key={tip} className="flex gap-3">
+                <li key={tip.text} className="flex gap-3">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-turquoise" />
-                  <span>{tip}</span>
+                  {tip.href ? (
+                    <Link href={tip.href} className="text-ink transition hover:text-electric">
+                      {tip.text}
+                    </Link>
+                  ) : (
+                    <span>{tip.text}</span>
+                  )}
                 </li>
               ))}
             </ul>
+            <div className="mt-5 rounded-2xl border border-line/80 bg-white/5 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-turquoise">Nouveauté</p>
+              <p className="mt-2 text-sm text-muted">
+                Visuels IA : styles photo premium, formats Story / bannière et brief commerce enrichi.
+              </p>
+            </div>
           </article>
         </section>
 
@@ -256,10 +315,9 @@ export default function Dashboard() {
             </div>
 
             <div className="surface-card p-6">
-              <h2 className="font-display text-2xl">Campagnes en cours</h2>
+              <h2 className="font-display text-2xl">Calendrier</h2>
               <p className="mt-3 text-sm leading-6 text-muted">
-                Aucune campagne active pour l&apos;instant. Utilisez le calendrier éditorial (Pro) pour préparer une
-                semaine de contenus — aucune statistique fictive n&apos;est affichée ici.
+                Planifiez une semaine de contenus avec le calendrier éditorial (Pro). Aucune statistique fictive.
               </p>
               {account && planAllows(account.plan, "pro") ? (
                 <Link href="/outils/calendrier" className="mt-4 inline-block text-sm font-semibold text-electric">
@@ -277,43 +335,49 @@ export default function Dashboard() {
         <section className="mt-10">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-3xl">Tous les outils</h2>
-              <p className="mt-2 text-sm text-muted">Accès selon votre abonnement et l&apos;état opérationnel.</p>
+              <h2 className="font-display text-3xl">Outils par catégorie</h2>
+              <p className="mt-2 text-sm text-muted">Organisation claire — seuls les outils réellement présents.</p>
             </div>
           </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {listedTools().map((tool) => {
-              const planOk =
-                !account || account.isAdmin || planAllows(account.plan, tool.minPlan);
-              const opsOk = account?.isAdmin || isToolOperational(tool.slug);
-              const unlocked = planOk && opsOk;
-              const badge = !planOk
-                ? `Verrouillé · ${minPlanLabel(tool.minPlan)}`
-                : !opsOk
-                  ? "Bientôt"
-                  : minPlanLabel(tool.minPlan);
-              return (
-                <Link
-                  key={tool.slug}
-                  href={`/outils/${tool.slug}`}
-                  className={`group surface-card surface-card-hover flex flex-col p-6 ${
-                    unlocked ? "" : "opacity-85"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <ToolIcon slug={tool.slug} />
-                    <span className="badge-glow rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet">
-                      {badge}
-                    </span>
-                  </div>
-                  <h3 className="mt-4 font-display text-2xl">{tool.menu}</h3>
-                  <p className="mt-2 flex-1 text-sm leading-6 text-muted">{tool.summary}</p>
-                  <span className="mt-4 text-sm font-semibold text-electric transition group-hover:translate-x-1">
-                    {unlocked ? "Ouvrir →" : "Découvrir →"}
-                  </span>
-                </Link>
-              );
-            })}
+          <div className="mt-6 space-y-8">
+            {NAV_CATEGORIES.filter((category) => toolsForCategory(category).length > 0).map((category) => (
+              <div key={category.id}>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{category.label}</h3>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {toolsForCategory(category).map((tool) => {
+                    const planOk = !account || account.isAdmin || planAllows(account.plan, tool.minPlan);
+                    const opsOk = account?.isAdmin || isToolOperational(tool.slug);
+                    const unlocked = planOk && opsOk;
+                    const badge = !planOk
+                      ? `Verrouillé · ${minPlanLabel(tool.minPlan)}`
+                      : !opsOk
+                        ? "Bientôt"
+                        : minPlanLabel(tool.minPlan);
+                    return (
+                      <Link
+                        key={tool.slug}
+                        href={`/outils/${tool.slug}`}
+                        className={`group surface-card surface-card-hover flex flex-col p-6 ${
+                          unlocked ? "" : "opacity-85"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <ToolIcon slug={tool.slug} />
+                          <span className="badge-glow rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet">
+                            {badge}
+                          </span>
+                        </div>
+                        <h4 className="mt-4 font-display text-2xl">{tool.menu}</h4>
+                        <p className="mt-2 flex-1 text-sm leading-6 text-muted">{tool.summary}</p>
+                        <span className="mt-4 text-sm font-semibold text-electric transition group-hover:translate-x-1">
+                          {unlocked ? "Ouvrir →" : "Découvrir →"}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       </div>

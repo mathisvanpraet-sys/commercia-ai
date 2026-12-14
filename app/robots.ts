@@ -1,0 +1,14 @@
+import type { MetadataRoute } from "next";
+
+const SITE = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") || "https://commercia-ai.com";
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      disallow: ["/dashboard", "/creations", "/parametres", "/outils", "/api"],
+    },
+    sitemap: `${SITE}/sitemap.xml`,
+  };
+}
