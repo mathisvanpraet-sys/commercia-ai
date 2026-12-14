@@ -23,6 +23,9 @@ export type User = {
   plan: PlanId;
   usageMonth: string;
   usageCount: number;
+  /** Local-only image quota tracking (Supabase uses usage_media_months). */
+  imageUsageMonth?: string;
+  imageUsageCount?: number;
   mode: Mode;
   createdAt: string;
   emailVerified?: boolean;
@@ -111,10 +114,15 @@ export function verifySession(token: string) {
   return userId;
 }
 
+export function localImageUsed(user: User) {
+  return user.imageUsageMonth === currentMonth() ? (user.imageUsageCount ?? 0) : 0;
+}
+
 export function publicUser(user: User) {
   const limit = getPlan(user.plan).generations;
   const used = user.usageMonth === currentMonth() ? user.usageCount : 0;
   const limits = mediaLimitsForPlan(user.plan);
+  const imageUsed = localImageUsed(user);
   return {
     name: user.name,
     email: user.email,
@@ -128,7 +136,7 @@ export function publicUser(user: User) {
     isAdmin: false,
     quotas: {
       text: quotaSlice(used, limit),
-      images: quotaSlice(0, limits.images),
+      images: quotaSlice(imageUsed, limits.images),
       videos: quotaSlice(0, limits.videos),
     },
   };
@@ -225,6 +233,36 @@ export function incrementUsage(id: string) {
     user.usageCount = 0;
   }
   user.usageCount += 1;
+  writeDatabase(database);
+  return user;
+}
+
+export function assertImageQuota(id: string) {
+  const database = readDatabase();
+  const user = database.users.find((item) => item.id === id);
+  if (!user) return { error: "Compte introuvable." as const };
+  const limits = mediaLimitsForPlan(user.plan);
+  const used = localImageUsed(user);
+  if (limits.images <= 0) {
+    return { error: "Les images ne sont pas incluses dans votre offre actuelle." as const };
+  }
+  if (used >= limits.images) {
+    return {
+      error: `Vous avez utilisé vos ${limits.images} images de l'offre ${getPlan(user.plan).name} ce mois-ci.` as const,
+    };
+  }
+  return { user, used, limit: limits.images };
+}
+
+export function incrementImageUsage(id: string) {
+  const database = readDatabase();
+  const user = database.users.find((item) => item.id === id);
+  if (!user) return null;
+  if (user.imageUsageMonth !== currentMonth()) {
+    user.imageUsageMonth = currentMonth();
+    user.imageUsageCount = 0;
+  }
+  user.imageUsageCount = (user.imageUsageCount ?? 0) + 1;
   writeDatabase(database);
   return user;
 }

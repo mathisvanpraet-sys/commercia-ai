@@ -1,6 +1,9 @@
 import { accountContext } from "@/lib/server/account-source";
 import { listCreations } from "@/lib/server/store";
+import { parseImageContent } from "@/lib/media/image-content";
+import { signCreationImageUrl } from "@/lib/media/image-storage";
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const tools = new Set([
   "instagram",
@@ -11,7 +14,40 @@ const tools = new Set([
   "tiktok",
   "calendrier",
   "assistant",
+  "visuels",
+  "plv",
+  "avis",
+  "videos",
+  "shopify",
 ]);
+
+async function enrichCreation(
+  creation: {
+    id: string;
+    tool: string;
+    title: string;
+    content: string;
+    demo: boolean;
+    createdAt: string;
+  },
+  supabase?: SupabaseClient,
+) {
+  const image = parseImageContent(creation.content);
+  if (!image) {
+    return { ...creation, kind: "text" as const, imageUrl: null };
+  }
+  let imageUrl: string | null = image.dataUrl ?? null;
+  if (!imageUrl && image.path && supabase) {
+    imageUrl = await signCreationImageUrl(supabase, image.path);
+  }
+  return {
+    ...creation,
+    kind: "image" as const,
+    imageUrl,
+    // Avoid shipping raw storage JSON / huge data URLs twice in list UIs.
+    content: image.dataUrl ? "[image]" : creation.content,
+  };
+}
 
 export async function GET(request: Request) {
   const context = await accountContext();
@@ -20,7 +56,19 @@ export async function GET(request: Request) {
   const tool = tools.has(requested) ? requested : undefined;
 
   if (context.kind === "local") {
-    return NextResponse.json({ creations: listCreations(context.localUser.id, tool) });
+    const creations = await Promise.all(
+      listCreations(context.localUser.id, tool).map((creation) =>
+        enrichCreation({
+          id: creation.id,
+          tool: creation.tool,
+          title: creation.title,
+          content: creation.content,
+          demo: creation.demo,
+          createdAt: creation.createdAt,
+        }),
+      ),
+    );
+    return NextResponse.json({ creations });
   }
 
   let query = context.supabase
@@ -31,14 +79,22 @@ export async function GET(request: Request) {
   if (tool) query = query.eq("tool", tool);
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: "Lecture des créations impossible." }, { status: 500 });
-  return NextResponse.json({
-    creations: (data ?? []).map((creation) => ({
-      id: creation.id,
-      tool: creation.tool,
-      title: creation.title,
-      content: creation.content,
-      demo: creation.demo,
-      createdAt: creation.created_at,
-    })),
-  });
+
+  const creations = await Promise.all(
+    (data ?? []).map((creation) =>
+      enrichCreation(
+        {
+          id: creation.id,
+          tool: creation.tool,
+          title: creation.title,
+          content: creation.content,
+          demo: creation.demo,
+          createdAt: creation.created_at,
+        },
+        context.supabase,
+      ),
+    ),
+  );
+
+  return NextResponse.json({ creations });
 }

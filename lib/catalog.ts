@@ -6,6 +6,7 @@ import {
   planAllows as accessPlanAllows,
   type PlanId,
 } from "./billing/plan-access.ts";
+import { IMAGE_FORMAT_OPTIONS, IMAGE_STYLE_OPTIONS } from "./media/image-formats.ts";
 
 export type { PlanId };
 
@@ -67,7 +68,8 @@ export const plans: Plan[] = [
       `${TEXT_QUOTAS.premium} générations texte par mois`,
       `${IMAGE_QUOTAS.premium} générations image par mois`,
       "Promotions commerciales et idées TikTok",
-      "Visuels publicitaires, affiches / PLV et réponses aux avis (dès activation)",
+      "Visuels publicitaires IA (formats réseaux + téléchargement)",
+      "Affiches / PLV et réponses aux avis (dès activation)",
       "Tous les outils Free",
     ],
   },
@@ -366,7 +368,7 @@ export const tools: Tool[] = [
     menu: "Visuels IA",
     summary: "Visuels publicitaires pour Instagram, Facebook et stories.",
     description:
-      "Décrivez votre produit et le format souhaité. La génération d'images sera activée dès que le fournisseur IA image est configuré.",
+      "Décrivez votre produit, choisissez le format et le style. L'image est générée par IA, puis téléchargeable. Le quota image n'est débité qu'après une génération réussie.",
     minPlan: getToolAccess("visuels")?.minPlan ?? "premium",
     fields: [
       { name: "produit", label: "Nom du produit", placeholder: "Sac cabas camel" },
@@ -378,11 +380,24 @@ export const tools: Tool[] = [
       },
       { name: "prix", label: "Prix", placeholder: "89 €" },
       {
+        name: "texte",
+        label: "Texte publicitaire",
+        placeholder: "Offre de saison — -20 % aujourd'hui",
+        type: "textarea",
+      },
+      {
         name: "format",
         label: "Format",
         placeholder: "Instagram carré",
         type: "select",
-        options: ["Instagram carré", "Story 9:16", "Facebook", "Promotion"],
+        options: [...IMAGE_FORMAT_OPTIONS],
+      },
+      {
+        name: "style",
+        label: "Style graphique",
+        placeholder: "Photo produit réaliste",
+        type: "select",
+        options: [...IMAGE_STYLE_OPTIONS],
       },
     ],
   },

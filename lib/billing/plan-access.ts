@@ -50,7 +50,7 @@ export const TOOL_ACCESS: Record<string, ToolAccess> = {
   descriptions: { slug: "descriptions", minPlan: "free", kind: "text", operational: true },
   promotions: { slug: "promotions", minPlan: "premium", kind: "text", operational: true },
   tiktok: { slug: "tiktok", minPlan: "premium", kind: "text", operational: true },
-  visuels: { slug: "visuels", minPlan: "premium", kind: "image", operational: false },
+  visuels: { slug: "visuels", minPlan: "premium", kind: "image", operational: true },
   plv: { slug: "plv", minPlan: "premium", kind: "image", operational: false },
   avis: { slug: "avis", minPlan: "premium", kind: "text", operational: false },
   calendrier: { slug: "calendrier", minPlan: "pro", kind: "text", operational: true },

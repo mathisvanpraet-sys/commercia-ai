@@ -28,12 +28,12 @@ test("Free — Instagram OK, promotions/visuels/calendrier/vidéos/shopify refus
   assert.equal(VIDEO_QUOTAS.free, 0);
 });
 
-test("Premium — promotions OK ; visuels/avis gated ops ; calendrier/vidéos/shopify refusés ; images 20", () => {
+test("Premium — promotions OK ; visuels OK ; avis gated ops ; calendrier/vidéos/shopify refusés ; images 20", () => {
   assert.equal(assertToolCallable("premium", "promotions").ok, true);
   assert.equal(assertToolCallable("premium", "tiktok").ok, true);
   const visuels = assertToolCallable("premium", "visuels");
-  assert.equal(visuels.ok, false);
-  if (!visuels.ok) assert.equal(visuels.reason, "not_operational");
+  assert.equal(visuels.ok, true);
+  if (visuels.ok) assert.equal(visuels.access.kind, "image");
   const avis = assertToolCallable("premium", "avis");
   assert.equal(avis.ok, false);
   if (!avis.ok) assert.equal(avis.reason, "not_operational");
@@ -86,7 +86,8 @@ test("Grâce expirée — free", () => {
 });
 
 test("operational false → assertToolCallable refuse même avec le bon plan", () => {
-  for (const slug of ["visuels", "plv", "avis", "videos", "shopify"] as const) {
+  assert.equal(TOOL_ACCESS.visuels.operational, true);
+  for (const slug of ["plv", "avis", "videos", "shopify"] as const) {
     const access = TOOL_ACCESS[slug];
     assert.equal(access.operational, false);
     const result = assertToolCallable(access.minPlan, slug);

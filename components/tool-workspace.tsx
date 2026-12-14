@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
-import { isToolOperational } from "@/lib/billing/plan-access";
+import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
+import { parseImageContent } from "@/lib/media/image-content";
 import { AppShell } from "@/components/app-shell";
 import { PlanGate } from "@/components/plan-gate";
 import { ToolIcon } from "@/components/tool-icon";
@@ -31,6 +32,14 @@ function parseCalendar(content: string) {
     .filter((item): item is { day: string; title: string; idea: string } => Boolean(item));
 }
 
+function creationPreview(creation: Creation) {
+  const image = parseImageContent(creation.content);
+  if (image) {
+    return image.dataUrl ?? null;
+  }
+  return null;
+}
+
 export function ToolScreen({ slug }: { slug: string }) {
   const tool = getTool(slug);
 
@@ -55,8 +64,12 @@ export function ToolScreen({ slug }: { slug: string }) {
 }
 
 function Workspace({ tool }: { tool: Tool }) {
+  const access = getToolAccess(tool.slug);
+  const isImageTool = access?.kind === "image";
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(tool));
   const [result, setResult] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageTitle, setImageTitle] = useState("");
   const [demo, setDemo] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -86,20 +99,37 @@ function Workspace({ tool }: { tool: Tool }) {
   function restart() {
     setValues(initialValues(tool));
     setResult("");
+    setImageUrl("");
+    setImageTitle("");
     setDemo(false);
     setError("");
     setCopied(false);
+  }
+
+  async function downloadImage() {
+    if (!imageUrl) return;
+    const response = await fetch(imageUrl);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = `${(imageTitle || tool.slug).replace(/[^\w\-]+/g, "_").slice(0, 60)}.png`;
+    anchor.click();
+    URL.revokeObjectURL(objectUrl);
   }
 
   async function generate() {
     setLoading(true);
     setError("");
     setResult("");
+    setImageUrl("");
+    setImageTitle("");
     setDemo(false);
     setCopied(false);
 
     try {
-      const response = await fetch("/api/generate", {
+      const endpoint = isImageTool ? "/api/media/image" : "/api/generate";
+      const response = await fetch(endpoint, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -109,15 +139,56 @@ function Workspace({ tool }: { tool: Tool }) {
       if (!response.ok) {
         throw new Error(data.error || "La génération a échoué.");
       }
-      setResult(String(data.result ?? ""));
-      setDemo(Boolean(data.demo));
-      if (account) {
-        setAccount({
-          ...account,
-          used: data.used,
-          limit: data.limit,
-          remaining: data.remaining,
-        });
+
+      if (isImageTool) {
+        const url = typeof data.imageUrl === "string" ? data.imageUrl : "";
+        if (!url) throw new Error("Aucune image n'a été renvoyée.");
+        setImageUrl(url);
+        setImageTitle(typeof data.title === "string" ? data.title : tool.title);
+        if (account) {
+          const images = data.quotas?.images ?? {
+            used: data.used,
+            limit: data.limit,
+            remaining: data.remaining,
+          };
+          setAccount({
+            ...account,
+            quotas: {
+              text: account.quotas?.text ?? {
+                used: account.used,
+                limit: account.limit,
+                remaining: account.remaining,
+              },
+              images: {
+                used: Number(images.used ?? 0),
+                limit: Number(images.limit ?? 0),
+                remaining: Number(images.remaining ?? 0),
+              },
+              videos: account.quotas?.videos ?? { used: 0, limit: 0, remaining: 0 },
+            },
+          });
+        }
+      } else {
+        setResult(String(data.result ?? ""));
+        setDemo(Boolean(data.demo));
+        if (account) {
+          setAccount({
+            ...account,
+            used: data.used,
+            limit: data.limit,
+            remaining: data.remaining,
+            quotas: account.quotas
+              ? {
+                  ...account.quotas,
+                  text: {
+                    used: Number(data.used ?? account.used),
+                    limit: Number(data.limit ?? account.limit),
+                    remaining: Number(data.remaining ?? account.remaining),
+                  },
+                }
+              : account.quotas,
+          });
+        }
       }
       setHistory(await fetchCreations(tool.slug));
     } catch (cause) {
@@ -178,12 +249,16 @@ function Workspace({ tool }: { tool: Tool }) {
           className="btn-primary flex-1 disabled:opacity-60"
         >
           {loading
-            ? "Rédaction en cours…"
+            ? isImageTool
+              ? "Création du visuel…"
+              : "Rédaction en cours…"
             : lockedByOps
               ? "Bientôt disponible"
               : lockedByPlan
                 ? `Réservé ${minPlanLabel(tool.minPlan)}`
-                : "Générer"}
+                : isImageTool
+                  ? "Générer le visuel"
+                  : "Générer"}
         </button>
         <button type="button" onClick={restart} className="btn-secondary">
           Recommencer
@@ -206,7 +281,7 @@ function Workspace({ tool }: { tool: Tool }) {
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
             ? account.isAdmin
-              ? `Mode test administrateur · ${account.used} / ${account.limit} utilisées · ${account.remaining} restante${account.remaining > 1 ? "s" : ""} · mode réel (OpenAI) · tous les outils débloqués`
+              ? `Mode test administrateur · texte ${account.used} / ${account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · mode réel`
               : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos ${account.quotas?.videos.used ?? 0} / ${account.quotas?.videos.limit ?? 0} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
             : "Connectez-vous pour générer un contenu."}
         </p>
@@ -230,9 +305,11 @@ function Workspace({ tool }: { tool: Tool }) {
 
       <section className="rise surface-card p-6 md:p-8" style={{ animationDelay: "80ms" }}>
         <h2 className="font-display text-2xl">Résultat</h2>
-        {!result && !error && (
+        {!result && !imageUrl && !error && (
           <p className="mt-4 text-sm leading-6 text-muted">
-            Le texte apparaîtra ici. Vous pourrez le copier et le retrouver dans Créations.
+            {isImageTool
+              ? "Le visuel apparaîtra ici. Vous pourrez le télécharger et le retrouver dans Créations."
+              : "Le texte apparaîtra ici. Vous pourrez le copier et le retrouver dans Créations."}
           </p>
         )}
         {demo && result && (
@@ -256,6 +333,12 @@ function Workspace({ tool }: { tool: Tool }) {
             )}
           </div>
         )}
+        {imageUrl && (
+          <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-sand/30">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imageUrl} alt={imageTitle || "Visuel publicitaire"} className="mx-auto max-h-[28rem] w-auto object-contain" />
+          </div>
+        )}
         {result && days.length === 7 && (
           <ol className="mt-5 space-y-3">
             {days.map((day) => (
@@ -270,7 +353,12 @@ function Workspace({ tool }: { tool: Tool }) {
         {result && days.length !== 7 && (
           <p className="mt-5 whitespace-pre-line text-sm leading-7 text-ink">{result}</p>
         )}
-        {result && (
+        {imageUrl && (
+          <button type="button" onClick={downloadImage} className="btn-secondary mt-6">
+            Télécharger le PNG
+          </button>
+        )}
+        {result && !imageUrl && (
           <button
             type="button"
             onClick={async () => {
@@ -287,15 +375,27 @@ function Workspace({ tool }: { tool: Tool }) {
         <section className="surface-card p-6 lg:col-span-2">
           <h2 className="font-display text-2xl">Derniers résultats de cet outil</h2>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {history.slice(0, 4).map((creation) => (
-              <article key={creation.id} className="rounded-2xl border border-line bg-white/70 px-4 py-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warm">
-                  {creation.demo ? "Démonstration" : "Génération"}
-                </p>
-                <p className="mt-1 font-medium">{creation.title}</p>
-                <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted">{creation.content}</p>
-              </article>
-            ))}
+            {history.slice(0, 4).map((creation) => {
+              const previewUrl = creation.imageUrl || creationPreview(creation);
+              return (
+                <article key={creation.id} className="rounded-2xl border border-line bg-white/70 px-4 py-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warm">
+                    {creation.demo ? "Démonstration" : isImageTool ? "Visuel" : "Génération"}
+                  </p>
+                  <p className="mt-1 font-medium">{creation.title}</p>
+                  {previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={previewUrl}
+                      alt={creation.title}
+                      className="mt-3 max-h-40 w-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted">{creation.content}</p>
+                  )}
+                </article>
+              );
+            })}
           </div>
         </section>
       )}

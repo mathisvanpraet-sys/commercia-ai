@@ -1,4 +1,4 @@
-import { assertToolCallable } from "@/lib/billing/plan-access";
+import { assertToolCallable, getToolAccess } from "@/lib/billing/plan-access";
 import { getPlan, getTool, planName } from "@/lib/catalog";
 import { demoResult } from "@/lib/demo";
 import { buildPrompt } from "@/lib/prompts";
@@ -224,6 +224,20 @@ export async function POST(request: Request) {
     const context = await accountContext();
     if (context.kind === "none") {
       return NextResponse.json({ error: "Connectez-vous pour générer un contenu." }, { status: 401 });
+    }
+
+    const toolKind = getToolAccess(tool)?.kind;
+    if (toolKind === "image") {
+      return NextResponse.json(
+        { error: "Utilisez /api/media/image pour les visuels. Aucun quota texte n'a été consommé." },
+        { status: 400 },
+      );
+    }
+    if (toolKind === "video") {
+      return NextResponse.json(
+        { error: "Utilisez /api/media/video pour les vidéos. Aucun quota texte n'a été consommé." },
+        { status: 400 },
+      );
     }
 
     const cleaned = cleanFields(tool, body.fields);

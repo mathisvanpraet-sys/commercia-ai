@@ -44,6 +44,9 @@ export type Creation = {
   content: string;
   demo: boolean;
   createdAt: string;
+  /** Signed or data URL when content is an image creation. */
+  imageUrl?: string | null;
+  kind?: "text" | "image";
 };
 
 async function send(url: string, init?: RequestInit) {
