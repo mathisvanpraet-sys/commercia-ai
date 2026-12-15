@@ -39,11 +39,16 @@ export async function POST(request: Request) {
   }
 
   const admin = createSupabaseAdminClient();
-  if (admin) {
-    const billingGate = await assertOrgBillingOwner(admin, context.authUser.id);
-    if (!billingGate.ok) {
-      return NextResponse.json({ error: billingGate.error }, { status: billingGate.status });
-    }
+  // Fail closed: never skip org billing ownership when admin client is unavailable.
+  if (!admin) {
+    return NextResponse.json(
+      { error: "Le portail de paiement n'est pas disponible pour le moment." },
+      { status: 503 },
+    );
+  }
+  const billingGate = await assertOrgBillingOwner(admin, context.authUser.id);
+  if (!billingGate.ok) {
+    return NextResponse.json({ error: billingGate.error }, { status: billingGate.status });
   }
 
   const { data: subscription, error } = await context.supabase

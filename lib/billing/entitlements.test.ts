@@ -180,6 +180,27 @@ test("past_due sans date de grâce → fail closed free", () => {
   );
 });
 
+test("paused → free même si plan colonne encore premium", () => {
+  assert.equal(
+    effectivePlan({ plan: "premium", stripeStatus: "paused", graceExpiresAt: null }, now),
+    "free",
+  );
+});
+
+test("canceled / incomplete_expired → free (défense en profondeur)", () => {
+  assert.equal(
+    effectivePlan({ plan: "pro", stripeStatus: "canceled", graceExpiresAt: null }, now),
+    "free",
+  );
+  assert.equal(
+    effectivePlan(
+      { plan: "business", stripeStatus: "incomplete_expired", graceExpiresAt: null },
+      now,
+    ),
+    "free",
+  );
+});
+
 test("abo active normal → pas d'avertissement paiement", () => {
   assert.equal(
     billingPaymentIssue(

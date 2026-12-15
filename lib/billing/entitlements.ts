@@ -8,6 +8,8 @@ export type SubscriptionEntitlementInput = {
 
 const PAID: ReadonlySet<PlanId> = new Set(["premium", "pro", "business"]);
 const FAILURE_STATUSES = new Set(["past_due", "unpaid"]);
+/** Stripe statuses that must never retain paid entitlements (even if plan column lags). */
+const DENY_PAID_STATUSES = new Set(["paused", "canceled", "incomplete_expired"]);
 
 function asTime(value: string | Date | null | undefined): number | null {
   if (value == null) return null;
@@ -39,6 +41,9 @@ export function effectivePlan(
   if (!PAID.has(input.plan)) return input.plan;
 
   const status = (input.stripeStatus ?? "").trim().toLowerCase();
+  // Defense in depth: paused/canceled rows must not keep Premium/Pro/Business rights.
+  if (DENY_PAID_STATUSES.has(status)) return "free";
+
   if (!FAILURE_STATUSES.has(status)) return input.plan;
 
   const expires = asTime(input.graceExpiresAt);

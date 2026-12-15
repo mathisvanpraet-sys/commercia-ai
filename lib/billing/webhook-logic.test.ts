@@ -289,6 +289,50 @@ test("subscription.updated canceled + payment_failed → past_due", () => {
   assert.equal(decision.action, "mark_past_due");
 });
 
+test("subscription.updated paused → deactivate (pas de Premium)", () => {
+  const decision = decideSubscriptionUpdated({
+    status: "paused",
+    userId: "user-pause",
+    customerId: "cus_pause",
+    subscriptionId: "sub_pause",
+    priceId: prices.premium,
+    prices,
+  });
+  assert.equal(decision.action, "deactivate");
+  if (decision.action === "deactivate") {
+    assert.equal(decision.userId, "user-pause");
+    assert.equal(decision.subscriptionId, "sub_pause");
+  }
+});
+
+test("gate activation refuse paused", () => {
+  const blocked = gateSubscriptionForActivation("paused");
+  assert.ok(blocked);
+  assert.equal(blocked?.action, "ignore");
+  if (blocked?.action === "ignore") {
+    assert.equal(blocked.reason, "subscription_paused_not_activatable");
+  }
+});
+
+test("Reducer local: paused → free", () => {
+  const before: LocalBillingSnapshot = {
+    plan: "premium",
+    stripeStatus: "active",
+    subscriptionId: "sub_pause",
+  };
+  const decision = decideSubscriptionUpdated({
+    status: "paused",
+    userId: "user-pause",
+    customerId: "cus_pause",
+    subscriptionId: "sub_pause",
+    priceId: prices.premium,
+    prices,
+  });
+  const after = applyDecisionLocally(before, decision);
+  assert.equal(after.plan, "free");
+  assert.equal(after.stripeStatus, "canceled");
+});
+
 test("invoice.payment_failed après cancel volontaire → ignore", () => {
   const decision = decideInvoicePaymentFailed({
     userId: "user-late",

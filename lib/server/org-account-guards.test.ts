@@ -15,6 +15,11 @@ test("billing portal and account delete wire org.billing / org teardown guards",
   assert.match(checkout, /usePortal/);
   assert.match(checkout, /idempotencyKey/);
   assert.match(checkout, /stripe_customer_id/);
+  // Fail closed: org billing gate must not be skipped when admin client is null.
+  assert.match(portal, /if\s*\(\s*!admin\s*\)/);
+  assert.match(checkout, /if\s*\(\s*!admin\s*\)/);
+  assert.doesNotMatch(portal, /if\s*\(\s*admin\s*\)\s*\{\s*const billingGate/);
+  assert.doesNotMatch(checkout, /if\s*\(\s*admin\s*\)\s*\{\s*const billingGate/);
   assert.match(del, /assertAccountDeleteAllowed/);
   assert.match(guards, /billingUserId/);
   assert.match(guards, /collaborateurs/);

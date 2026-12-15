@@ -1,7 +1,13 @@
 import type { PaidPlanId, StripeMode, StripePriceMap } from "./prices.ts";
 import { planFromPriceId } from "./prices.ts";
 
-export type StripeStatus = "active" | "past_due" | "canceled" | "unpaid" | "incomplete";
+export type StripeStatus =
+  | "active"
+  | "past_due"
+  | "canceled"
+  | "unpaid"
+  | "incomplete"
+  | "paused";
 
 /**
  * Days of paid entitlements kept after Stripe ends a subscription for payment failure.
@@ -16,6 +22,7 @@ export const STRIPE_PAYMENT_GRACE_DAYS = 7;
  * - customer.subscription.deleted|updated canceled with cancellation_details.reason in
  *   { payment_failed, payment_disputed } → same as past_due (do NOT drop to free yet).
  * - Voluntary / other cancellation (cancellation_requested, missing reason, etc.) → free immediately.
+ * - subscription.updated status=paused → free immediately (no paid entitlements while paused).
  * - After grace_expires_at: effectivePlan → free; record_generation materializes free; cron expires rows.
  * - Never activate from payment_failed. Late activation blocked unless live sub is active|trialing (H3).
  * - Late payment_failed after voluntary free → ignore / SQL no-op on non-paid plans.
@@ -76,6 +83,9 @@ export function gateSubscriptionForActivation(
   }
   if (status === "incomplete_expired") {
     return { action: "ignore", reason: "subscription_incomplete_expired_not_activatable" };
+  }
+  if (status === "paused") {
+    return { action: "ignore", reason: "subscription_paused_not_activatable" };
   }
   return { action: "ignore", reason: "subscription_status_not_activatable" };
 }
@@ -270,6 +280,14 @@ export function decideSubscriptionUpdated(input: {
       userId: input.userId,
       subscriptionId: input.subscriptionId,
       cancellationReason: input.cancellationReason,
+    });
+  }
+  // Paused = no billing collection; fail closed to free (resume via active/trialing → activate).
+  if (status === "paused") {
+    return decideSubscriptionDeleted({
+      userId: input.userId,
+      subscriptionId: input.subscriptionId,
+      cancellationReason: "cancellation_requested",
     });
   }
   return { action: "ignore", reason: `subscription_status_${status || "unknown"}` };
