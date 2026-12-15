@@ -20,15 +20,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Connexion manquante." }, { status: 400 });
   }
 
-  const { error } = await ctx.admin
+  const { data, error } = await ctx.admin
     .from("shopify_connections")
     .update({ revoked_at: new Date().toISOString() })
     .eq("id", connectionId)
     .eq("organization_id", ctx.membership.organizationId)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .select("id");
 
   if (error) {
     return NextResponse.json({ error: "Déconnexion impossible." }, { status: 400 });
   }
-  return NextResponse.json({ ok: true });
+  if (!data?.length) {
+    return NextResponse.json({ error: "Connexion introuvable ou déjà révoquée." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true, revoked: data.length });
 }

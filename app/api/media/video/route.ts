@@ -1,6 +1,10 @@
 import { assertToolCallable, VIDEO_QUOTAS } from "@/lib/billing/plan-access";
 import { VIDEO_INTEGRATION } from "@/lib/integrations/upcoming";
-import { assertVideoJobOwner, registerVideoJobOwner } from "@/lib/media/video-job-owners";
+import {
+  assertVideoJobOwner,
+  registerVideoJobOwner,
+  signVideoJobOwner,
+} from "@/lib/media/video-job-owners";
 import { buildVideoPrompt, resolveVideoProvider } from "@/lib/media/video-resolve";
 import {
   isVideoLiveEnabled,
@@ -48,7 +52,8 @@ export async function GET(request: Request) {
 
   const pollUserId =
     context.kind === "supabase" ? context.authUser.id : context.kind === "local" ? "local" : "";
-  if (!pollUserId || !assertVideoJobOwner(jobId, pollUserId)) {
+  const ownerProof = url.searchParams.get("ownerProof")?.trim() ?? "";
+  if (!pollUserId || !assertVideoJobOwner(jobId, pollUserId, ownerProof)) {
     return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
   }
 
@@ -204,11 +209,13 @@ export async function POST(request: Request) {
       durationSeconds: Number(fields.durationSeconds) || 5,
     });
     registerVideoJobOwner(job.id, userId);
+    const ownerProof = signVideoJobOwner(job.id, userId);
 
     const isMock = job.provider === "mock";
     const payload = {
       kind: "video-job" as const,
       debited: false as const,
+      ownerProof,
       job: {
         id: job.id,
         status: job.status,
@@ -230,12 +237,13 @@ export async function POST(request: Request) {
   }
 
   if (action === "save") {
-    // Debit only after completed job — persistence via record_video_creation when SQL ready.
+    // Debit only after completed job — RPC must run as authenticated user (auth.uid()).
     const jobId = typeof body?.jobId === "string" ? body.jobId.trim() : "";
+    const ownerProof = typeof body?.ownerProof === "string" ? body.ownerProof.trim() : "";
     if (!jobId) {
       return NextResponse.json({ error: "jobId manquant." }, { status: 400 });
     }
-    if (!assertVideoJobOwner(jobId, userId)) {
+    if (!assertVideoJobOwner(jobId, userId, ownerProof)) {
       return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
     }
     const job = await provider.getJob(jobId);
@@ -271,9 +279,6 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
-    if (!adminClient) {
-      return NextResponse.json({ error: "Client admin indisponible." }, { status: 503 });
-    }
 
     const title = (typeof body?.title === "string" ? body.title : "Vidéo IA").slice(0, 200);
     const content = JSON.stringify({
@@ -287,7 +292,7 @@ export async function POST(request: Request) {
       videoPath: job.videoPath?.startsWith("mock://") ? null : job.videoPath ?? null,
     });
 
-    const { data, error } = await adminClient.rpc("record_video_creation", {
+    const { data, error } = await context.supabase.rpc("record_video_creation", {
       p_tool: "videos",
       p_title: title,
       p_content: content,

@@ -32,6 +32,7 @@ export function VideoWorkspace() {
     ),
   );
   const [job, setJob] = useState<JobState | null>(null);
+  const [ownerProof, setOwnerProof] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,8 +52,11 @@ export function VideoWorkspace() {
 
   useEffect(() => {
     if (!job?.id || job.status === "completed" || job.status === "failed") return;
+    const proofQuery = ownerProof
+      ? `&ownerProof=${encodeURIComponent(ownerProof)}`
+      : "";
     const t = setInterval(() => {
-      void fetch(`/api/media/video?jobId=${encodeURIComponent(job.id)}`, {
+      void fetch(`/api/media/video?jobId=${encodeURIComponent(job.id)}${proofQuery}`, {
         credentials: "same-origin",
       })
         .then((r) => r.json())
@@ -62,7 +66,7 @@ export function VideoWorkspace() {
         .catch(() => undefined);
     }, 1500);
     return () => clearInterval(t);
-  }, [job?.id, job?.status]);
+  }, [job?.id, job?.status, ownerProof]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -81,6 +85,7 @@ export function VideoWorkspace() {
       setError(typeof data.error === "string" ? data.error : "Création impossible.");
       return;
     }
+    setOwnerProof(typeof data.ownerProof === "string" ? data.ownerProof : "");
     setJob(data.job);
     setInfo(typeof data.notice === "string" ? data.notice : "Job créé.");
   }
@@ -92,7 +97,12 @@ export function VideoWorkspace() {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "save", jobId: job.id, title: fields.produit || "Vidéo IA" }),
+      body: JSON.stringify({
+        action: "save",
+        jobId: job.id,
+        ownerProof,
+        title: fields.produit || "Vidéo IA",
+      }),
     });
     const data = await response.json().catch(() => ({}));
     setBusy(false);

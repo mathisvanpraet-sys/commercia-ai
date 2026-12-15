@@ -1,9 +1,14 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+  normalizeShopifyWebhookShop,
+  verifyShopifyWebhookHmac,
+} from "@/lib/integrations/shopify-webhook";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { NextResponse } from "next/server";
 
 /**
  * Shopify webhook receiver (HMAC verified).
- * Acknowledges topics; no store mutation from webhooks.
+ * app/uninstalled → revoke matching connections (ciphertext retained until purge policy).
+ * Never mutates product data from webhooks.
  */
 export async function POST(request: Request) {
   const secret = process.env.SHOPIFY_CLIENT_SECRET?.trim();
@@ -13,22 +18,36 @@ export async function POST(request: Request) {
 
   const raw = Buffer.from(await request.arrayBuffer());
   const hmacHeader = request.headers.get("x-shopify-hmac-sha256") ?? "";
-  const digest = createHmac("sha256", secret).update(raw).digest("base64");
-  const a = Buffer.from(hmacHeader);
-  const b = Buffer.from(digest);
-  if (!hmacHeader || a.length !== b.length || !timingSafeEqual(a, b)) {
+  if (!verifyShopifyWebhookHmac(raw, hmacHeader, secret)) {
     return NextResponse.json({ error: "Signature invalide." }, { status: 401 });
   }
 
   const topic = request.headers.get("x-shopify-topic") ?? "unknown";
-  const shop = request.headers.get("x-shopify-shop-domain") ?? "";
+  const shop = normalizeShopifyWebhookShop(request.headers.get("x-shopify-shop-domain") ?? "");
 
-  // Acknowledge only — never trust webhook body to mutate another org's data.
+  let revoked = 0;
+  if (topic === "app/uninstalled" && shop) {
+    const admin = createSupabaseAdminClient();
+    if (admin) {
+      const { data, error } = await admin
+        .from("shopify_connections")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("shop_domain", shop)
+        .is("revoked_at", null)
+        .select("id");
+      if (!error) revoked = data?.length ?? 0;
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     received: true,
     topic,
     shop: shop.slice(0, 80),
-    notice: "Webhook accepté. Aucune écriture boutique ni débit de quota.",
+    revoked,
+    notice:
+      topic === "app/uninstalled"
+        ? "Désinstallation reçue. Connexions révoquées côté serveur si présentes."
+        : "Webhook accepté. Aucune écriture boutique ni débit de quota.",
   });
 }
