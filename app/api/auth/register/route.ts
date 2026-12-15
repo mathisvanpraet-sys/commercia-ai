@@ -1,3 +1,4 @@
+import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { appOrigin } from "@/lib/site";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
@@ -5,6 +6,14 @@ import { accountFromAuthUser, authErrorMessage } from "@/lib/supabase/session-ac
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const ip = clientIpFromRequest(request);
+  if (!claimIpRateLimit(`auth:register:${ip}`, 8, 3600)) {
+    return NextResponse.json(
+      { error: "Trop d'inscriptions depuis cette adresse. Réessayez plus tard." },
+      { status: 429 },
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim() : "";

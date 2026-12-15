@@ -1,8 +1,10 @@
 -- =============================================================================
 -- SHOPIFY CONNECTIONS — OPTIONAL Preview migration
 -- =============================================================================
--- DO NOT apply without explicit owner confirmation.
+-- Owner authorized Preview apply when Preview service-role / Dashboard is used
+-- (MISSION FINALE). NEVER apply via .env.local if it points at Production.
 -- Preview ONLY: livffvwtlwlyrfqetbwz — NEVER Production.
+-- Apply helper: node scripts/apply-preview-sql.mjs --dry-run
 --
 -- What it creates:
 --   public.shopify_connections — one row per org+shop (active), ciphertext token only

@@ -146,6 +146,19 @@ export default function Dashboard() {
             >
               {portalBusy ? "Ouverture…" : "Gérer l'abonnement"}
             </button>
+            {account && (account.isAdmin || planAllows(account.plan, "business")) ? (
+              <>
+                <Link href="/etablissements" className="btn-secondary w-full sm:w-auto">
+                  Établissements
+                </Link>
+                <Link href="/parametres/equipe" className="btn-secondary w-full sm:w-auto">
+                  Équipe
+                </Link>
+                <Link href="/marketing" className="btn-secondary w-full sm:w-auto">
+                  Campagnes
+                </Link>
+              </>
+            ) : null}
           </div>
         </header>
         {portalError && (

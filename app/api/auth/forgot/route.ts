@@ -1,3 +1,4 @@
+import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { appOrigin } from "@/lib/site";
 import { mailConfig, recoveryEmail, sendMail } from "@/lib/server/mail";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
@@ -29,6 +30,14 @@ function resetError(code: string | undefined, message: string) {
 }
 
 export async function POST(request: Request) {
+  const ip = clientIpFromRequest(request);
+  if (!claimIpRateLimit(`auth:forgot:${ip}`, 5, 600)) {
+    return NextResponse.json(
+      { error: "Trop de demandes de réinitialisation. Réessayez dans quelques minutes." },
+      { status: 429 },
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

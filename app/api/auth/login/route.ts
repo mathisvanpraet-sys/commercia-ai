@@ -1,9 +1,18 @@
+import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { authErrorMessage } from "@/lib/supabase/session-account";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const ip = clientIpFromRequest(request);
+  if (!claimIpRateLimit(`auth:login:${ip}`, 20, 600)) {
+    return NextResponse.json(
+      { error: "Trop de tentatives de connexion. Réessayez dans quelques minutes." },
+      { status: 429 },
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";

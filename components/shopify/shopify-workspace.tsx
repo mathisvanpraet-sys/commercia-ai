@@ -137,6 +137,8 @@ export function ShopifyWorkspace() {
       body: JSON.stringify({
         title: product.title,
         description: product.description,
+        productId: product.id,
+        shopDomain: connections[0]?.shopDomain ?? "",
       }),
     });
     const data = await response.json().catch(() => ({}));
@@ -168,6 +170,7 @@ export function ShopifyWorkspace() {
         productId: selected.id,
         title: preview.after.title,
         description: preview.after.description,
+        shopDomain: connections[0]?.shopDomain ?? "",
       }),
     });
     const data = await response.json().catch(() => ({}));

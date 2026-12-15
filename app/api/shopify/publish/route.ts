@@ -1,5 +1,6 @@
 import { isShopifyPublishEnabled } from "@/lib/integrations/shopify-copy";
 import { withBusinessOrg } from "@/lib/server/org-route";
+import { appendShopifyChangeLog } from "@/lib/server/shopify-change-log";
 import { gateShopifyToolCall } from "@/lib/server/shopify-tool-gate";
 import { NextResponse } from "next/server";
 
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
   const productId = typeof body?.productId === "string" ? body.productId.trim() : "";
   const title = typeof body?.title === "string" ? body.title.trim() : "";
   const description = typeof body?.description === "string" ? body.description : "";
+  const shopDomain = typeof body?.shopDomain === "string" ? body.shopDomain : "unknown.myshopify.com";
 
   if (!confirmed) {
     return NextResponse.json(
@@ -34,6 +36,16 @@ export async function POST(request: Request) {
   }
 
   if (!isShopifyPublishEnabled()) {
+    await appendShopifyChangeLog(ctx.admin, {
+      organizationId: ctx.membership.organizationId,
+      shopDomain,
+      productId,
+      action: "publish_blocked",
+      afterTitle: title,
+      afterDescription: description,
+      actorUserId: ctx.authUser.id,
+      meta: { reason: "SHOPIFY_PUBLISH_ENABLED≠1" },
+    });
     return NextResponse.json(
       {
         error:
@@ -44,8 +56,28 @@ export async function POST(request: Request) {
     );
   }
 
+  await appendShopifyChangeLog(ctx.admin, {
+    organizationId: ctx.membership.organizationId,
+    shopDomain,
+    productId,
+    action: "publish_attempt",
+    afterTitle: title,
+    afterDescription: description,
+    actorUserId: ctx.authUser.id,
+  });
+
   // Live GraphQL write intentionally not executed in this build until owner enables
   // SHOPIFY_PUBLISH_ENABLED and validates a disposable shop. Fail closed.
+  await appendShopifyChangeLog(ctx.admin, {
+    organizationId: ctx.membership.organizationId,
+    shopDomain,
+    productId,
+    action: "publish_error",
+    afterTitle: title,
+    afterDescription: description,
+    actorUserId: ctx.authUser.id,
+    meta: { reason: "live_write_not_wired" },
+  });
   return NextResponse.json(
     {
       error:
