@@ -13,12 +13,18 @@ type ProductRow = {
   imageUrl: string | null;
 };
 
-async function loadActiveToken(admin: SupabaseClient, organizationId: string) {
-  const { data } = await admin
+async function loadActiveToken(
+  admin: SupabaseClient,
+  organizationId: string,
+  connectionId?: string | null,
+) {
+  let query = admin
     .from("shopify_connections")
     .select("id, shop_domain, access_token_ciphertext")
     .eq("organization_id", organizationId)
-    .is("revoked_at", null)
+    .is("revoked_at", null);
+  if (connectionId) query = query.eq("id", connectionId);
+  const { data } = await query
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -26,7 +32,7 @@ async function loadActiveToken(admin: SupabaseClient, organizationId: string) {
 }
 
 /** List products for the connected shop. Tokens stay server-side. */
-export async function GET() {
+export async function GET(request: Request) {
   const ctx = await withBusinessOrg("content.view");
   if ("error" in ctx) return ctx.error;
   const toolGate = gateShopifyToolCall({
@@ -35,7 +41,12 @@ export async function GET() {
   });
   if (toolGate) return toolGate;
 
-  const conn = await loadActiveToken(ctx.admin, ctx.membership.organizationId);
+  const connectionId = new URL(request.url).searchParams.get("connectionId")?.trim() || null;
+  const conn = await loadActiveToken(
+    ctx.admin,
+    ctx.membership.organizationId,
+    connectionId,
+  );
   if (!conn) {
     return NextResponse.json({ error: "Aucune boutique Shopify connectée." }, { status: 404 });
   }
@@ -116,6 +127,7 @@ export async function GET() {
     });
 
     return NextResponse.json({
+      connectionId: conn.id,
       shopDomain: conn.shop_domain,
       products,
       notice: "Aucune modification boutique n'a été effectuée.",

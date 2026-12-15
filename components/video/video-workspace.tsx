@@ -17,6 +17,7 @@ type JobState = {
   liveBilled: boolean;
   hasVideo?: boolean;
   downloadable?: boolean;
+  previewUrl?: string | null;
 };
 
 export function VideoWorkspace() {
@@ -110,7 +111,33 @@ export function VideoWorkspace() {
       setError(typeof data.error === "string" ? data.error : "Sauvegarde impossible.");
       return;
     }
+    if (typeof data.previewUrl === "string") {
+      setJob((prev) =>
+        prev
+          ? { ...prev, previewUrl: data.previewUrl, downloadable: true, hasVideo: true }
+          : prev,
+      );
+    }
     setInfo(typeof data.notice === "string" ? data.notice : "Vidéo sauvegardée.");
+  }
+
+  async function cancelJob() {
+    if (!job?.id) return;
+    setBusy(true);
+    const response = await fetch("/api/media/video", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "cancel", jobId: job.id, ownerProof }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok || !data.ok) {
+      setError(typeof data.notice === "string" ? data.notice : "Annulation impossible.");
+      return;
+    }
+    setJob((prev) => (prev ? { ...prev, status: "cancelled", error: data.notice ?? null } : prev));
+    setInfo(typeof data.notice === "string" ? data.notice : "Job annulé.");
   }
 
   const jobIsMock = Boolean(job?.isMock || job?.provider === "mock");
@@ -203,6 +230,16 @@ export function VideoWorkspace() {
                 réel.
               </p>
             ) : null}
+            {job.status === "queued" || job.status === "processing" ? (
+              <button
+                type="button"
+                className="btn-secondary text-sm disabled:opacity-60"
+                disabled={busy}
+                onClick={() => void cancelJob()}
+              >
+                Annuler (sans débit)
+              </button>
+            ) : null}
             {job.status === "completed" && !jobIsMock ? (
               <button
                 type="button"
@@ -212,6 +249,18 @@ export function VideoWorkspace() {
               >
                 Sauvegarder dans Mes créations (débite 1 crédit)
               </button>
+            ) : null}
+            {job.previewUrl && job.downloadable ? (
+              <p className="text-sm">
+                <a
+                  href={job.previewUrl}
+                  className="font-semibold text-accent"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Prévisualiser / télécharger (URL signée)
+                </a>
+              </p>
             ) : null}
             <p className="text-sm">
               <Link href="/creations" className="font-semibold text-accent">

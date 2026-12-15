@@ -5,12 +5,18 @@ import {
   registerVideoJobOwner,
   signVideoJobOwner,
 } from "@/lib/media/video-job-owners";
+import { serializeVideoContent } from "@/lib/media/video-content";
+import { bindOpenAIVideoJobUser } from "@/lib/media/video-openai-provider";
 import { buildVideoPrompt, resolveVideoProvider } from "@/lib/media/video-resolve";
 import {
   isVideoLiveEnabled,
   isVideoProviderReady,
   parseVideoFormat,
 } from "@/lib/media/video-provider";
+import {
+  isPrivateVideoStoragePath,
+  signCreationVideoUrl,
+} from "@/lib/media/video-storage";
 import { accountContext } from "@/lib/server/account-source";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
@@ -66,6 +72,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
   }
   const isMock = job.provider === "mock" || Boolean(job.videoPath?.startsWith("mock://"));
+  const hasStored = isPrivateVideoStoragePath(job.videoPath);
+  let previewUrl: string | null = null;
+  if (hasStored && context.kind === "supabase" && job.videoPath) {
+    previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath);
+  }
   return NextResponse.json({
     job: {
       id: job.id,
@@ -75,11 +86,10 @@ export async function GET(request: Request) {
       isMock,
       error: job.error ?? null,
       durationSeconds: job.durationSeconds ?? null,
-      hasVideo: Boolean(job.videoPath) && !isMock,
+      hasVideo: hasStored && !isMock,
       liveBilled: job.liveBilled,
-      // Mock paths are never playable; live signed URLs wired after first approved live job.
-      previewUrl: null,
-      downloadable: false,
+      previewUrl,
+      downloadable: Boolean(previewUrl),
     },
   });
 }
@@ -209,6 +219,9 @@ export async function POST(request: Request) {
       durationSeconds: Number(fields.durationSeconds) || 5,
     });
     registerVideoJobOwner(job.id, userId);
+    if (job.provider === "openai") {
+      bindOpenAIVideoJobUser(job.id, userId);
+    }
     const ownerProof = signVideoJobOwner(job.id, userId);
 
     const isMock = job.provider === "mock";
@@ -236,6 +249,25 @@ export async function POST(request: Request) {
     return NextResponse.json(payload, { status: job.status === "failed" ? 422 : 200 });
   }
 
+  if (action === "cancel") {
+    const jobId = typeof body?.jobId === "string" ? body.jobId.trim() : "";
+    const ownerProof = typeof body?.ownerProof === "string" ? body.ownerProof.trim() : "";
+    if (!jobId) {
+      return NextResponse.json({ error: "jobId manquant." }, { status: 400 });
+    }
+    if (!assertVideoJobOwner(jobId, userId, ownerProof)) {
+      return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
+    }
+    const cancelled = provider.cancelJob ? await provider.cancelJob(jobId) : false;
+    return NextResponse.json({
+      ok: cancelled,
+      debited: false,
+      notice: cancelled
+        ? "Job annulé. Aucun crédit vidéo débité."
+        : "Annulation impossible (job déjà terminé ou non supportée).",
+    });
+  }
+
   if (action === "save") {
     // Debit only after completed job — RPC must run as authenticated user (auth.uid()).
     const jobId = typeof body?.jobId === "string" ? body.jobId.trim() : "";
@@ -246,9 +278,18 @@ export async function POST(request: Request) {
     if (!assertVideoJobOwner(jobId, userId, ownerProof)) {
       return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
     }
+    if (provider.id === "openai") {
+      bindOpenAIVideoJobUser(jobId, userId);
+    }
     const job = await provider.getJob(jobId);
     if (!job) {
       return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
+    }
+    if (job.status === "cancelled") {
+      return NextResponse.json(
+        { error: "Job annulé. Aucun crédit n'a été débité.", debited: false },
+        { status: 409 },
+      );
     }
     if (job.status !== "completed") {
       return NextResponse.json(
@@ -269,11 +310,11 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    if (!job.videoPath || job.videoPath.startsWith("openai://")) {
+    if (!isPrivateVideoStoragePath(job.videoPath)) {
       return NextResponse.json(
         {
           error:
-            "Fichier vidéo non disponible en Storage. Aucun crédit n'a été débité.",
+            "Fichier vidéo non disponible en Storage privé. Aucun crédit n'a été débité.",
           debited: false,
         },
         { status: 409 },
@@ -281,15 +322,14 @@ export async function POST(request: Request) {
     }
 
     const title = (typeof body?.title === "string" ? body.title : "Vidéo IA").slice(0, 200);
-    const content = JSON.stringify({
+    const content = serializeVideoContent({
       kind: "video",
       jobId: job.id,
       format: job.format,
       provider: job.provider,
       durationSeconds: job.durationSeconds ?? null,
       status: "completed",
-      // mock paths are not public URLs
-      videoPath: job.videoPath?.startsWith("mock://") ? null : job.videoPath ?? null,
+      videoPath: job.videoPath!,
     });
 
     const { data, error } = await context.supabase.rpc("record_video_creation", {
@@ -309,11 +349,15 @@ export async function POST(request: Request) {
         { status: 403 },
       );
     }
+
+    const previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath!);
     return NextResponse.json({
       ok: true,
       debited: true,
       creation: data,
-      notice: "Vidéo sauvegardée. Crédit vidéo débité après succès.",
+      previewUrl,
+      downloadable: Boolean(previewUrl),
+      notice: "Vidéo sauvegardée en Storage privé. Crédit vidéo débité après succès.",
     });
   }
 

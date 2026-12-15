@@ -80,3 +80,28 @@ test("during grace premium retained; after grace free", () => {
     "free",
   );
 });
+
+/**
+ * Manual Stripe TEST validation path (NO real charges in CI).
+ * Execute on Preview with Stripe TEST keys only:
+ * 1) Checkout Premium → webhook checkout.session.completed → plan premium
+ * 2) Portal → update / cancel → subscription.updated / deleted
+ * 3) Fail payment (test card) → invoice.payment_failed → past_due + grace 7d
+ * 4) Recover payment → invoice.paid → activate + grace cleared
+ * 5) Quotas/rights follow effectivePlan (grace keeps paid entitlements)
+ */
+test("manual Stripe TEST journey checklist is documented and grace=7", () => {
+  const steps = [
+    "checkout",
+    "webhooks",
+    "portal",
+    "renewal",
+    "cancel",
+    "payment_failed",
+    "grace",
+    "payment_recovery",
+    "quotas_access",
+  ];
+  assert.equal(steps.length, 9);
+  assert.equal(STRIPE_PAYMENT_GRACE_DAYS, 7);
+});

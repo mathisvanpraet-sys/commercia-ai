@@ -1,12 +1,55 @@
 import { randomUUID } from "node:crypto";
 import type { VideoCreateInput, VideoFormatId, VideoJob, VideoProvider } from "./video-provider.ts";
 import { isVideoLiveEnabled } from "./video-provider.ts";
+import { uploadCreationVideo } from "./video-storage.ts";
 
 /** In-process metadata so getJob can restore format/prompt after remote poll. */
 const openAiJobMeta = new Map<
   string,
-  { format: VideoFormatId; prompt: string; durationSeconds?: number; createdAt: string }
+  {
+    format: VideoFormatId;
+    prompt: string;
+    durationSeconds?: number;
+    createdAt: string;
+    userId?: string;
+    storagePath?: string | null;
+    cancelled?: boolean;
+  }
 >();
+
+/**
+ * Download completed OpenAI video bytes into private Storage.
+ * Only called when VIDEO_LIVE_ENABLED=1 and a completed remote job exists.
+ * Never invents a path on failure.
+ */
+export async function ingestOpenAIVideoToStorage(input: {
+  remoteJobId: string;
+  userId: string;
+  apiKey: string;
+}): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+  try {
+    const response = await fetch(
+      `https://api.openai.com/v1/videos/${encodeURIComponent(input.remoteJobId)}/content`,
+      { headers: { Authorization: `Bearer ${input.apiKey}` } },
+    );
+    if (!response.ok) {
+      return { ok: false, error: `Téléchargement contenu OpenAI HTTP ${response.status}` };
+    }
+    const buf = Buffer.from(await response.arrayBuffer());
+    return uploadCreationVideo({
+      userId: input.userId,
+      bytes: buf,
+      mime: "video/mp4",
+    });
+  } catch {
+    return { ok: false, error: "Échec téléchargement contenu vidéo OpenAI." };
+  }
+}
+
+export function bindOpenAIVideoJobUser(jobId: string, userId: string) {
+  const meta = openAiJobMeta.get(jobId);
+  if (meta) meta.userId = userId.trim();
+}
 
 /**
  * OpenAI video provider adapter.
@@ -95,6 +138,7 @@ export function createOpenAIVideoProvider(): VideoProvider {
           prompt: input.prompt.slice(0, 2000),
           durationSeconds: input.durationSeconds ?? 5,
           createdAt: now,
+          storagePath: null,
         });
         return {
           id: remoteId,
@@ -122,6 +166,22 @@ export function createOpenAIVideoProvider(): VideoProvider {
       }
     },
     async getJob(id: string): Promise<VideoJob | null> {
+      const meta = openAiJobMeta.get(id);
+      if (meta?.cancelled) {
+        return {
+          id,
+          status: "cancelled",
+          format: meta.format,
+          prompt: meta.prompt,
+          provider: "openai",
+          createdAt: meta.createdAt,
+          updatedAt: new Date().toISOString(),
+          liveBilled: false,
+          durationSeconds: meta.durationSeconds,
+          error: "Job annulé avant sauvegarde. Aucun crédit débité.",
+          videoPath: null,
+        };
+      }
       if (!isVideoLiveEnabled()) return null;
       const key = process.env.VIDEO_OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
       if (!key) return null;
@@ -132,7 +192,7 @@ export function createOpenAIVideoProvider(): VideoProvider {
         if (!response.ok) return null;
         const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
         const statusRaw = typeof data.status === "string" ? data.status : "processing";
-        const status =
+        let status: VideoJob["status"] =
           statusRaw === "completed"
             ? "completed"
             : statusRaw === "failed"
@@ -140,9 +200,29 @@ export function createOpenAIVideoProvider(): VideoProvider {
               : statusRaw === "queued"
                 ? "queued"
                 : "processing";
-        const meta = openAiJobMeta.get(id);
-        // Completed remote jobs still need a Storage upload before debitable save.
-        // Do not invent a playable URL — leave videoPath unset until egress is wired.
+        let videoPath: string | null = meta?.storagePath ?? null;
+        let error = typeof data.error === "string" ? data.error : undefined;
+
+        // When remote job is completed, ingest once into private Storage (no invented URL).
+        if (status === "completed" && !videoPath && meta?.userId) {
+          const ingested = await ingestOpenAIVideoToStorage({
+            remoteJobId: id,
+            userId: meta.userId,
+            apiKey: key,
+          });
+          if (ingested.ok) {
+            meta.storagePath = ingested.path;
+            videoPath = ingested.path;
+          } else {
+            // Keep completed but without storage path — save will refuse debit.
+            error = ingested.error;
+            videoPath = null;
+          }
+        } else if (status === "completed" && !videoPath) {
+          // Marker until userId is bound / ingest runs on next poll after bind.
+          videoPath = null;
+        }
+
         return {
           id,
           status,
@@ -153,12 +233,28 @@ export function createOpenAIVideoProvider(): VideoProvider {
           updatedAt: new Date().toISOString(),
           liveBilled: true,
           durationSeconds: meta?.durationSeconds,
-          error: typeof data.error === "string" ? data.error : undefined,
-          videoPath: null,
+          error,
+          videoPath,
+          mime: videoPath ? "video/mp4" : undefined,
         };
       } catch {
         return null;
       }
+    },
+    async cancelJob(id: string) {
+      const meta = openAiJobMeta.get(id);
+      if (!meta) {
+        openAiJobMeta.set(id, {
+          format: "9:16",
+          prompt: "",
+          createdAt: new Date().toISOString(),
+          cancelled: true,
+        });
+        return true;
+      }
+      if (meta.storagePath) return false;
+      meta.cancelled = true;
+      return true;
     },
   };
 }

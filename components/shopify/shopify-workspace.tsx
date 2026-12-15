@@ -91,10 +91,15 @@ export function ShopifyWorkspace() {
     }
   }
 
-  async function loadProducts() {
+  async function loadProducts(connectionId: string) {
     setBusy(true);
     setError("");
-    const response = await fetch("/api/shopify/products", { credentials: "same-origin" });
+    const qs = connectionId
+      ? `?connectionId=${encodeURIComponent(connectionId)}`
+      : "";
+    const response = await fetch(`/api/shopify/products${qs}`, {
+      credentials: "same-origin",
+    });
     const data = await response.json().catch(() => ({}));
     setBusy(false);
     if (!response.ok) {
@@ -155,11 +160,16 @@ export function ShopifyWorkspace() {
     if (!selected || !preview) return;
     if (
       !confirm(
-        "Confirmer l'envoi vers Shopify ? (Bloqué tant que SHOPIFY_PUBLISH_ENABLED≠1 — aucune écriture réelle sans votre accord.)",
+        "Confirmer l'envoi vers Shopify ? (Bloqué tant que SHOPIFY_PUBLISH_ENABLED / SHOPIFY_LIVE_WRITE ≠ 1.)",
       )
     ) {
       return;
     }
+    const phrase = window.prompt(
+      'Pour confirmer, saisissez exactement : PUBLIER SUR SHOPIFY',
+      "",
+    );
+    if (phrase === null) return;
     setBusy(true);
     const response = await fetch("/api/shopify/publish", {
       method: "POST",
@@ -167,19 +177,25 @@ export function ShopifyWorkspace() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         confirm: true,
+        confirmPhrase: phrase,
         productId: selected.id,
         title: preview.after.title,
         description: preview.after.description,
         shopDomain: connections[0]?.shopDomain ?? "",
+        connectionId: connections[0]?.id ?? "",
       }),
     });
     const data = await response.json().catch(() => ({}));
     setBusy(false);
-    if (!response.ok) {
-      setError(typeof data.error === "string" ? data.error : "Publication refusée.");
+    if (!response.ok || data.published !== true) {
+      setError(
+        typeof data.error === "string"
+          ? data.error
+          : "Publication non effectuée (aucune écriture boutique confirmée).",
+      );
       return;
     }
-    setInfo("Publication acceptée.");
+    setInfo("Publication confirmée par Shopify.");
   }
 
   // App secrets unlock the workspace; tableReady still gates OAuth connect.
@@ -251,7 +267,7 @@ export function ShopifyWorkspace() {
                     type="button"
                     className="btn-secondary text-xs"
                     disabled={busy}
-                    onClick={() => void loadProducts()}
+                    onClick={() => void loadProducts(c.id)}
                   >
                     Charger produits
                   </button>

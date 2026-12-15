@@ -5,7 +5,12 @@
 
 export type VideoFormatId = "9:16" | "1:1" | "16:9";
 
-export type VideoJobStatus = "queued" | "processing" | "completed" | "failed";
+export type VideoJobStatus =
+  | "queued"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 export type VideoCreateInput = {
   prompt: string;
@@ -40,6 +45,8 @@ export type VideoProvider = {
   id: string;
   createJob(input: VideoCreateInput): Promise<VideoJob>;
   getJob(id: string): Promise<VideoJob | null>;
+  /** Soft cancel when supported (mock / local meta). No paid remote cancel required. */
+  cancelJob?(id: string): Promise<boolean>;
 };
 
 export function parseVideoFormat(raw: string | null | undefined): VideoFormatId | null {

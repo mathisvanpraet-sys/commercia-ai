@@ -40,13 +40,14 @@ export const VIDEO_INTEGRATION: IntegrationReadiness = {
   blockers: [
     "VIDEO_PROVIDER unset on this deployment",
     "VIDEO_LIVE_ENABLED≠1 blocks paid OpenAI calls (intentional)",
-    "Private Storage signed URLs for completed live videos still to harden after first live job",
+    "Bucket creation-videos requires Preview migration add-video-storage-v1.sql",
     "No human budget approval for per-second spend",
   ],
   nextSteps: [
-    "Set VIDEO_PROVIDER=openai on Preview + OPENAI/VIDEO key",
+    "Apply add-video-storage-v1.sql on Preview",
+    "Set VIDEO_PROVIDER=openai on Preview + OPENAI/VIDEO key (Sora model default)",
     "Owner sets VIDEO_LIVE_ENABLED=1 only when ready to spend",
-    "Save completed jobs via record_video_creation (Wave 7 SQL)",
+    "Completed jobs ingest to private Storage then record_video_creation (debit on save only)",
   ],
 };
 
@@ -73,14 +74,15 @@ export const SHOPIFY_INTEGRATION: IntegrationReadiness = {
     "SHOPIFY_CLIENT_ID / SECRET / TOKEN_ENCRYPTION_KEY unset",
     "Table shopify_connections requires Preview migration confirmation",
     "Partner custom app + callback URL must match Preview host",
-    "SHOPIFY_PUBLISH_ENABLED≠1 blocks live product writes (intentional)",
+    "SHOPIFY_PUBLISH_ENABLED≠1 blocks publish route (intentional)",
+    "SHOPIFY_LIVE_WRITE≠1 blocks GraphQL productUpdate (intentional)",
     "No merchant authorization to connect a real shop yet",
   ],
   nextSteps: [
     "Create Partner custom app; set env on Preview",
-    "Apply add-shopify-connections-v1.sql on Preview after owner OK",
+    "Apply add-shopify-connections-v1.sql + add-shopify-change-log-v1.sql on Preview",
     "Connect a disposable shop; verify product read",
-    "Preview copy via /api/shopify/preview; publish only with SHOPIFY_PUBLISH_ENABLED=1 + human confirm",
+    "Preview via /api/shopify/preview; publish only with PUBLISH_ENABLED + LIVE_WRITE + phrase PUBLIER SUR SHOPIFY",
   ],
 };
 

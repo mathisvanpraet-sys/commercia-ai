@@ -57,6 +57,25 @@ test("live flag defaults off", () => {
   if (prev !== undefined) process.env.VIDEO_LIVE_ENABLED = prev;
 });
 
+test("mock cancel prevents completion debit path", async () => {
+  resetMockVideoJobs();
+  const prev = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = "preview";
+  try {
+    const provider = createMockVideoProvider();
+    const job = await provider.createJob({ prompt: "Annulation mock test", format: "9:16" });
+    assert.equal(await provider.cancelJob?.(job.id), true);
+    const polled = await provider.getJob(job.id);
+    assert.equal(polled?.status, "cancelled");
+    assert.equal(polled?.liveBilled, false);
+    assert.equal(polled?.videoPath, null);
+  } finally {
+    if (prev === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prev;
+    resetMockVideoJobs();
+  }
+});
+
 test("mock completed jobs are marked mock and use mock:// path", async () => {
   resetMockVideoJobs();
   const prev = process.env.VERCEL_ENV;

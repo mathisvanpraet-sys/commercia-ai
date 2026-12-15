@@ -1,3 +1,5 @@
+import { parseVideoContent } from "@/lib/media/video-content";
+import { deleteCreationVideo } from "@/lib/media/video-storage";
 import { accountContext } from "@/lib/server/account-source";
 import { deleteCreation } from "@/lib/server/store";
 import { NextResponse } from "next/server";
@@ -19,8 +21,27 @@ export async function DELETE(
     return NextResponse.json({ ok: true });
   }
 
-  const { data, error } = await context.supabase.from("creations").delete().eq("id", id).select("id");
+  const { data: existing } = await context.supabase
+    .from("creations")
+    .select("id, content, user_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!existing) {
+    return NextResponse.json({ error: "Création introuvable." }, { status: 404 });
+  }
+
+  const video = parseVideoContent(existing.content ?? "");
+  const { data, error } = await context.supabase
+    .from("creations")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", context.authUser.id)
+    .select("id");
   if (error) return NextResponse.json({ error: "Suppression impossible." }, { status: 400 });
   if (!data?.length) return NextResponse.json({ error: "Création introuvable." }, { status: 404 });
+
+  if (video?.videoPath) {
+    await deleteCreationVideo(video.videoPath);
+  }
   return NextResponse.json({ ok: true });
 }

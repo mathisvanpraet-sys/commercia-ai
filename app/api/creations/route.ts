@@ -2,6 +2,8 @@ import { accountContext } from "@/lib/server/account-source";
 import { listCreations } from "@/lib/server/store";
 import { parseImageContent } from "@/lib/media/image-content";
 import { signCreationImageUrl } from "@/lib/media/image-storage";
+import { parseVideoContent } from "@/lib/media/video-content";
+import { signCreationVideoUrl } from "@/lib/media/video-storage";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -32,9 +34,25 @@ async function enrichCreation(
   },
   supabase?: SupabaseClient,
 ) {
+  const video = parseVideoContent(creation.content);
+  if (video) {
+    let videoUrl: string | null = null;
+    if (video.videoPath && supabase) {
+      videoUrl = await signCreationVideoUrl(supabase, video.videoPath);
+    }
+    return {
+      ...creation,
+      kind: "video" as const,
+      imageUrl: null,
+      videoUrl,
+      downloadable: Boolean(videoUrl),
+      content: "[video]",
+    };
+  }
+
   const image = parseImageContent(creation.content);
   if (!image) {
-    return { ...creation, kind: "text" as const, imageUrl: null };
+    return { ...creation, kind: "text" as const, imageUrl: null, videoUrl: null };
   }
   let imageUrl: string | null = image.dataUrl ?? null;
   if (!imageUrl && image.path && supabase) {
@@ -44,6 +62,7 @@ async function enrichCreation(
     ...creation,
     kind: "image" as const,
     imageUrl,
+    videoUrl: null,
     // Avoid shipping raw storage JSON / huge data URLs twice in list UIs.
     content: image.dataUrl ? "[image]" : creation.content,
   };
