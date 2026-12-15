@@ -159,7 +159,8 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null);
   if (body?.action === "idempotency_self_test") {
-    // Synthetic signed webhook against this same deployment (Stripe TEST secret).
+    // In-process claim test (avoids Vercel SSO on internal fetch to /webhook).
+    const { claimStripeEvent } = await import("@/lib/billing/stripe-store");
     const Stripe = (await import("stripe")).default;
     const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
     const sk = process.env.STRIPE_SECRET_KEY?.trim();
@@ -173,39 +174,26 @@ export async function POST(request: Request) {
       object: "event",
       type: "customer.subscription.updated",
       livemode: false,
-      data: {
-        object: {
-          id: "sub_audit_idem_placeholder",
-          object: "subscription",
-          status: "canceled",
-          metadata: { user_id: AUDIT_USER },
-          cancellation_details: { reason: "cancellation_requested" },
-          items: { data: [] },
-        },
-      },
+      data: { object: { id: "sub_audit_idem_placeholder", object: "subscription" } },
     });
-    const header = stripe.webhooks.generateTestHeaderString({ payload, secret });
-    const origin = new URL(request.url).origin;
-    const first = await fetch(`${origin}/api/billing/webhook`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Stripe-Signature": header },
-      body: payload,
-    });
-    const firstJson = await first.json().catch(() => ({}));
-    const second = await fetch(`${origin}/api/billing/webhook`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Stripe-Signature": header },
-      body: payload,
-    });
-    const secondJson = await second.json().catch(() => ({}));
+    // Prove TEST signature verification works with Preview webhook secret.
+    let signatureOk = false;
+    try {
+      const header = stripe.webhooks.generateTestHeaderString({ payload, secret });
+      stripe.webhooks.constructEvent(payload, header, secret);
+      signatureOk = true;
+    } catch {
+      signatureOk = false;
+    }
+    const first = await claimStripeEvent(admin, eventId, "customer.subscription.updated");
+    const second = await claimStripeEvent(admin, eventId, "customer.subscription.updated");
     return NextResponse.json({
-      ok:
-        first.status === 200 &&
-        second.status === 200 &&
-        secondJson?.duplicate === true,
+      ok: signatureOk && first === "claimed" && second === "duplicate",
       eventId,
-      first: { status: first.status, body: firstJson },
-      second: { status: second.status, body: secondJson },
+      signatureOk,
+      first,
+      second,
+      note: "claim_stripe_event idempotency on Preview + constructEvent with TEST secret",
     });
   }
 
