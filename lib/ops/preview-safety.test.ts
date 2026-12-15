@@ -45,6 +45,9 @@ test("E2E checklist covers required commercialization gates", () => {
     "stripe_cancel",
     "stripe_webhook_grace",
     "account_delete",
+    "org_roles_invites",
+    "org_isolation",
+    "org_establishments_campaigns",
   ]) {
     assert.ok(ids.includes(required as (typeof ids)[number]), required);
   }
