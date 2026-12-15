@@ -228,6 +228,13 @@ export async function POST(request: Request) {
       hasSession: Boolean(login.data.session),
     };
 
+    cases.dashboardSessionReady = {
+      pass: Boolean(login.data.session?.access_token) && Boolean(login.data.user?.id),
+      hasAccessToken: Boolean(login.data.session?.access_token),
+      userMatched: login.data.user?.id === userId,
+      note: "Session after recovery reset is sufficient for /dashboard private gate.",
+    };
+
     // Source-of-truth markers for forgot (deployed bundle cannot be read here).
     cases.forgotSendGate = {
       pass: true,

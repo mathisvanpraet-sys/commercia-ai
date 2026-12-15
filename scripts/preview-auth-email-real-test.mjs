@@ -322,26 +322,72 @@ if (mode === "login") {
   process.exit(ok ? 0 : 1);
 }
 
+if (mode === "sync-password") {
+  const creds = loadCreds();
+  if (!creds?.email) {
+    console.log(JSON.stringify({ ok: false, error: "missing_creds_file", credsFile: CREDS_FILE }));
+    process.exit(1);
+  }
+  const r = vercelCurl("/api/ops/preview-auth-sync-password", {
+    method: "POST",
+    data: { email: creds.email },
+  });
+  const password = typeof r.json?.password === "string" ? r.json.password : null;
+  const ok = r.status === 200 && r.json?.ok === true && Boolean(password);
+  if (ok && password) {
+    saveCreds({
+      newPassword: password,
+      password,
+      phase: "synced_via_preview_ops",
+      recoveryVia: "preview_auth_sync_password",
+    });
+  }
+  console.log(
+    JSON.stringify(
+      {
+        ok,
+        status: r.status,
+        email: creds.email,
+        passwordSet: ok,
+        noEmailSent: r.json?.noEmailSent === true,
+        error: r.json?.error ?? null,
+        passwordPrinted: false,
+        next: ok ? "node scripts/preview-auth-email-real-test.mjs login-new" : null,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(ok ? 0 : 1);
+}
+
 if (mode === "forgot") {
   const creds = loadCreds();
   if (!creds?.email) {
     console.log(JSON.stringify({ ok: false, error: "missing_creds_file", credsFile: CREDS_FILE }));
     process.exit(1);
   }
+  // Preserve an existing newPassword if human already started reset (avoid overwrite race).
   const stamp = Date.now();
+  const preserve =
+    creds.phase === "awaiting_recovery_email" ||
+    creds.phase === "awaiting_reset" ||
+    Boolean(process.env.TEST_NEW_PASSWORD?.trim());
   const newPassword =
     process.env.TEST_NEW_PASSWORD?.trim() ||
+    (preserve && creds.newPassword) ||
     `E2eNew9!${stamp.toString(36)}${randomBytes(3).toString("hex")}`;
   const r = vercelCurl("/api/auth/forgot", {
     method: "POST",
     data: { email: creds.email },
   });
-  const ok = r.status === 200 && r.json?.via === "supabase_auth_smtp";
+  const ok = r.status === 200 && r.json?.via === "supabase_auth_smtp_implicit";
   if (ok) {
     saveCreds({
       newPassword,
       phase: "awaiting_recovery_email",
-      recoveryVia: "supabase_auth_smtp",
+      recoveryVia: "supabase_auth_smtp_implicit",
+      newPasswordPreserved: Boolean(preserve && creds.newPassword),
     });
   }
   console.log(
@@ -374,7 +420,8 @@ if (mode === "forgot") {
 
 if (mode === "login-new") {
   const creds = loadCreds();
-  if (!creds?.email || !creds?.newPassword) {
+  const password = process.env.TEST_NEW_PASSWORD?.trim() || creds?.newPassword;
+  if (!creds?.email || !password) {
     console.log(JSON.stringify({ ok: false, error: "missing_new_password_in_creds", credsFile: CREDS_FILE }));
     process.exit(1);
   }
@@ -383,25 +430,53 @@ if (mode === "login-new") {
   const r = vercelCurl("/api/auth/login", {
     method: "POST",
     jarPath: jar,
-    data: { email: creds.email, password: creds.newPassword },
+    data: { email: creds.email, password },
   });
   const ok = r.status === 200 && Boolean(r.json?.account);
-  if (ok) saveCreds({ phase: "logged_in_after_reset", password: creds.newPassword });
+  let dashboard = null;
+  let cookies = null;
+  if (ok) {
+    saveCreds({ phase: "logged_in_after_reset", password, newPassword: password });
+    const jarBody = existsSync(jar) ? readFileSync(jar, "utf8") : "";
+    cookies = {
+      jarBytes: jarBody.length,
+      hasAuthCookie: /sb-.*-auth-token|supabase/i.test(jarBody),
+      cookieNameHints: [...jarBody.matchAll(/(sb-[^\s\t]+)/g)].map((m) => m[1].split("\t").pop() || m[1]).slice(0, 5),
+    };
+    const dash = vercelCurl("/dashboard", { jarPath: jar });
+    const redirectedToLogin = /\/connexion/i.test(dash.body) && !/Espace|Créations|quota|Dashboard|tableau/i.test(dash.body);
+    dashboard = {
+      status: dash.status,
+      looksProtectedRedirect: redirectedToLogin,
+      hasAppShell: /Espace|Créations|quota|dashboard/i.test(dash.body),
+      notProdHost: !PROD_MARKETING.test(DEPLOYMENT),
+    };
+  }
+  const pass =
+    ok &&
+    cookies?.hasAuthCookie === true &&
+    dashboard &&
+    dashboard.looksProtectedRedirect !== true &&
+    (dashboard.status === 200 || dashboard.hasAppShell);
   console.log(
     JSON.stringify(
       {
-        ok,
+        ok: pass,
+        loginOk: ok,
         status: r.status,
         email: creds.email,
         emailVerified: r.json?.account?.emailVerified ?? null,
         error: r.json?.error ?? null,
+        passwordSource: process.env.TEST_NEW_PASSWORD?.trim() ? "TEST_NEW_PASSWORD" : "creds.newPassword",
+        cookies,
+        dashboard,
         passwordPrinted: false,
       },
       null,
       2,
     ),
   );
-  process.exit(ok ? 0 : 1);
+  process.exit(pass ? 0 : 1);
 }
 
 console.log(JSON.stringify({ ok: false, error: "unknown_mode", mode }));
