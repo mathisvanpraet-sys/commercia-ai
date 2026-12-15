@@ -161,14 +161,33 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: created.error }, { status: created.status });
     }
     const origin = appOrigin(request);
+    const acceptUrl = `${origin}/parametres/equipe?invite=${encodeURIComponent(created.invitation.acceptToken!)}`;
+    let emailSent = false;
+    if (mailConfig()) {
+      const mailed = await sendMail({
+        to: created.invitation.email,
+        subject: `Invitation Commercia AI — ${ctx.membership.orgName}`,
+        html: organizationInviteEmail({
+          organizationName: ctx.membership.orgName,
+          roleLabel: ROLE_LABEL[created.invitation.role] ?? created.invitation.role,
+          acceptUrl,
+          expiresAt: created.invitation.expiresAt,
+        }),
+      });
+      emailSent = mailed.ok;
+    }
     return NextResponse.json({
       invitation: {
         id: created.invitation.id,
         email: created.invitation.email,
         role: created.invitation.role,
         expiresAt: created.invitation.expiresAt,
-        acceptUrl: `${origin}/parametres/equipe?invite=${encodeURIComponent(created.invitation.acceptToken!)}`,
+        acceptUrl,
+        emailSent,
       },
+      notice: emailSent
+        ? "Invitation renvoyée par e-mail. Conservez aussi le lien (affiché une seule fois)."
+        : "Copiez le nouveau lien d'invitation. Le jeton n'est affiché qu'une seule fois.",
     });
   }
 

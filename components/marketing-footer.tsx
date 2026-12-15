@@ -1,7 +1,23 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
+import { fetchAccount } from "@/lib/account";
 
 export function MarketingFooter() {
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAccount().then((account) => {
+      if (!cancelled) setSignedIn(Boolean(account));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <footer className="border-t border-line bg-white/50">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-12 md:flex-row md:items-start md:justify-between">
@@ -16,15 +32,28 @@ export function MarketingFooter() {
           <Link href="/tarifs" className="hover:text-ink">
             Abonnements
           </Link>
-          <Link href="/connexion" className="hover:text-ink">
-            Connexion
-          </Link>
-          <Link href="/inscription" className="hover:text-ink">
-            Inscription
-          </Link>
-          <Link href="/dashboard" className="hover:text-ink">
-            Tableau de bord
-          </Link>
+          {signedIn ? (
+            <>
+              <Link href="/dashboard" className="hover:text-ink">
+                Tableau de bord
+              </Link>
+              <Link href="/outils" className="hover:text-ink">
+                Mes outils
+              </Link>
+              <Link href="/parametres" className="hover:text-ink">
+                Mon compte
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link href="/connexion" className="hover:text-ink">
+                Connexion
+              </Link>
+              <Link href="/inscription" className="hover:text-ink">
+                Inscription
+              </Link>
+            </>
+          )}
           <Link href="/contact" className="hover:text-ink">
             Contact
           </Link>

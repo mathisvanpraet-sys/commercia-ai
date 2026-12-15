@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CommerceHeroArt } from "@/components/commerce-hero-art";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
+import { MarketingHeroCtas } from "@/components/marketing-hero-ctas";
 import { PricingGrid } from "@/components/pricing-grid";
 import { ToolIcon } from "@/components/tool-icon";
 import { isToolOperational } from "@/lib/billing/plan-access";
@@ -106,15 +107,7 @@ export default function Home() {
                 Préparez publications, descriptions, promotions, visuels et affiches sans y passer la soirée.
                 Des quotas clairs, un historique partagé, un abonnement que vous contrôlez.
               </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/inscription" className="btn-primary">
-                  Créer un compte gratuit
-                </Link>
-                <Link href="/tarifs" className="btn-secondary">
-                  Comparer les offres
-                </Link>
-              </div>
-              <p className="mt-5 text-sm text-muted">5 textes offerts · sans carte pour démarrer</p>
+              <MarketingHeroCtas />
             </div>
             <CommerceHeroArt />
           </div>

@@ -13,10 +13,10 @@ import {
 } from "@/lib/plv/validate";
 import { accountContext } from "@/lib/server/account-source";
 import {
-  assertCanGenerateWithOrgRole,
   loadEstablishmentForUser,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
+import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import {
   assertPlvBackgroundAllowed,
   createRequestGuard,
@@ -244,8 +244,9 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      if (gated.mode === "supabase") {
+      if (gated.mode === "supabase" && gated.account) {
         const adminClient = createSupabaseAdminClient();
+        let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
         if (adminClient) {
           const loadedEst = await loadEstablishmentForUser(
             adminClient,
@@ -256,13 +257,7 @@ export async function POST(request: Request) {
             if (idemKey) await guard.failIdempotent(idemKey);
             return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
           }
-          const roleGate = assertCanGenerateWithOrgRole(
-            loadedEst.role ?? gated.account?.organization?.role ?? null,
-          );
-          if (!roleGate.ok) {
-            if (idemKey) await guard.failIdempotent(idemKey);
-            return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
-          }
+          establishmentRole = loadedEst.role;
           if (loadedEst.establishment) {
             fields = {
               ...fields,
@@ -272,6 +267,16 @@ export async function POST(request: Request) {
               secondaryColor: fields.secondaryColor || loadedEst.establishment.brandSecondary,
             };
           }
+        }
+        const orgGate = await gateOrgGeneration({
+          adminClient,
+          userId,
+          account: gated.account,
+          establishmentRole,
+        });
+        if (!orgGate.ok) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
         }
       }
       const format = resolvePlvFormat(fields.format)!;
@@ -336,21 +341,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Champs affiche invalides." }, { status: 400 });
     }
     let establishmentId: string | null = parseEstablishmentId(body);
-    if (gated.mode === "supabase") {
+    if (gated.mode === "supabase" && gated.account) {
       const adminClient = createSupabaseAdminClient();
+      let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
           if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
         }
-        const roleGate = assertCanGenerateWithOrgRole(
-          loadedEst.role ?? gated.account?.organization?.role ?? null,
-        );
-        if (!roleGate.ok) {
-          if (idemKey) await guard.failIdempotent(idemKey);
-          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
-        }
+        establishmentRole = loadedEst.role;
         establishmentId = loadedEst.establishment?.id ?? null;
         if (loadedEst.establishment) {
           fields = {
@@ -361,6 +361,16 @@ export async function POST(request: Request) {
             secondaryColor: fields.secondaryColor || loadedEst.establishment.brandSecondary,
           };
         }
+      }
+      const orgGate = await gateOrgGeneration({
+        adminClient,
+        userId,
+        account: gated.account,
+        establishmentRole,
+      });
+      if (!orgGate.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
     }
     const format = resolvePlvFormat(fields.format)!;

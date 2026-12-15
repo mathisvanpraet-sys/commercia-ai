@@ -41,6 +41,26 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Seul le propriétaire peut nommer un administrateur." }, { status: 403 });
   }
 
+  const { data: target } = await ctx.admin
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", ctx.membership.organizationId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!target) {
+    return NextResponse.json({ error: "Membre introuvable." }, { status: 404 });
+  }
+  if (target.role === "owner") {
+    return NextResponse.json({ error: "Le rôle du propriétaire ne peut pas être modifié." }, { status: 403 });
+  }
+  // Admin cannot demote/change another admin — owner only.
+  if (target.role === "admin" && ctx.membership.role !== "owner") {
+    return NextResponse.json(
+      { error: "Seul le propriétaire peut modifier le rôle d'un administrateur." },
+      { status: 403 },
+    );
+  }
+
   const { error } = await ctx.admin
     .from("organization_members")
     .update({ role })
@@ -63,6 +83,22 @@ export async function DELETE(request: Request) {
   }
   if (userId === ctx.membership.billingUserId) {
     return NextResponse.json({ error: "Le propriétaire ne peut pas être retiré." }, { status: 403 });
+  }
+
+  const { data: target } = await ctx.admin
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", ctx.membership.organizationId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!target) {
+    return NextResponse.json({ error: "Membre introuvable." }, { status: 404 });
+  }
+  if (target.role === "admin" && ctx.membership.role !== "owner") {
+    return NextResponse.json(
+      { error: "Seul le propriétaire peut retirer un administrateur." },
+      { status: 403 },
+    );
   }
 
   const { error } = await ctx.admin

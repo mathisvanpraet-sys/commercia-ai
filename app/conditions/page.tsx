@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
 
-export const metadata: Metadata = { title: "Conditions · Commercia AI" };
+export const metadata: Metadata = {
+  title: "Conditions · Commercia AI",
+  robots: { index: false, follow: false },
+};
 
 export default function TermsPage() {
   return (

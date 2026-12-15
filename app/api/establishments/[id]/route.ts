@@ -24,8 +24,35 @@ export async function PATCH(request: Request, { params }: Params) {
   if (typeof body?.brandSecondary === "string") patch.brand_secondary = body.brandSecondary;
   if (typeof body?.logoUrl === "string") patch.logo_url = body.logoUrl.slice(0, 500);
 
-  if (Object.keys(patch).length === 0) {
+  const setPrimary = body?.isPrimary === true;
+
+  if (Object.keys(patch).length === 0 && !setPrimary) {
     return NextResponse.json({ error: "Aucune modification." }, { status: 400 });
+  }
+
+  if (setPrimary) {
+    const { data: target } = await ctx.admin
+      .from("establishments")
+      .select("id, archived_at")
+      .eq("id", id)
+      .eq("organization_id", ctx.membership.organizationId)
+      .maybeSingle();
+    if (!target) {
+      return NextResponse.json({ error: "Établissement introuvable." }, { status: 404 });
+    }
+    if (target.archived_at) {
+      return NextResponse.json(
+        { error: "Impossible de désigner un établissement archivé comme principal." },
+        { status: 400 },
+      );
+    }
+    // Clear previous primary then set the new one (app-level; unique index optional via migration).
+    await ctx.admin
+      .from("establishments")
+      .update({ is_primary: false })
+      .eq("organization_id", ctx.membership.organizationId)
+      .eq("is_primary", true);
+    patch.is_primary = true;
   }
 
   const { data, error } = await ctx.admin

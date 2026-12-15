@@ -11,10 +11,10 @@ import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { parseAvisInput } from "@/lib/avis/validate";
 import { accountContext } from "@/lib/server/account-source";
 import {
-  assertCanGenerateWithOrgRole,
   loadEstablishmentForUser,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
+import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
@@ -166,23 +166,28 @@ export async function POST(request: Request) {
       const adminClient = createSupabaseAdminClient();
       let establishmentId: string | null = parseEstablishmentId(body);
       let workingInput = { ...input };
+      let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
           if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
         }
-        const roleGate = assertCanGenerateWithOrgRole(
-          loadedEst.role ?? account.organization?.role ?? null,
-        );
-        if (!roleGate.ok) {
-          if (idemKey) await guard.failIdempotent(idemKey);
-          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
-        }
+        establishmentRole = loadedEst.role;
         establishmentId = loadedEst.establishment?.id ?? null;
         if (loadedEst.establishment && !workingInput.companyName?.trim()) {
           workingInput = { ...workingInput, companyName: loadedEst.establishment.name };
         }
+      }
+      const orgGate = await gateOrgGeneration({
+        adminClient,
+        userId,
+        account,
+        establishmentRole,
+      });
+      if (!orgGate.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
 
       const used = account.used ?? 0;

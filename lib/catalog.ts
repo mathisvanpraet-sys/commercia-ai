@@ -82,11 +82,11 @@ export const plans: Plan[] = [
     generations: TEXT_QUOTAS.pro,
     features: [
       `${TEXT_QUOTAS.pro} générations texte par mois`,
-      `${IMAGE_QUOTAS.pro} images · quota ${VIDEO_QUOTAS.pro} vidéos réservé`,
+      `${IMAGE_QUOTAS.pro} images par mois`,
       "Calendrier marketing et Assistant",
-      "Vidéos IA dès activation du fournisseur",
       "Tous les outils Premium",
     ],
+    upcoming: [`Vidéos IA (quota ${VIDEO_QUOTAS.pro}/mois réservé)`],
   },
   {
     id: "business",
@@ -94,16 +94,19 @@ export const plans: Plan[] = [
     price: "299,90 €",
     period: "/ mois",
     description:
-      "Pour un volume élevé chaque mois, avec préparation Shopify et multi-établissements.",
+      "Pour un volume élevé chaque mois, multi-établissements et équipe — Shopify en préparation.",
     generations: TEXT_QUOTAS.business,
     features: [
       `${TEXT_QUOTAS.business} générations texte par mois`,
-      `${IMAGE_QUOTAS.business} images · quota ${VIDEO_QUOTAS.business} vidéos réservé`,
+      `${IMAGE_QUOTAS.business} images par mois`,
       "Plusieurs établissements (jusqu'à 5)",
       "Équipe multi-utilisateurs (jusqu'à 10)",
       "Marketing avancé multi-établissements",
-      "Shopify dès activation de l'app officielle",
       "Tous les outils Pro",
+    ],
+    upcoming: [
+      `Vidéos IA (quota ${VIDEO_QUOTAS.business}/mois réservé)`,
+      "Connexion boutique Shopify (app officielle)",
     ],
   },
 ];

@@ -4,11 +4,11 @@ import { demoResult } from "@/lib/demo";
 import { buildPrompt } from "@/lib/prompts";
 import { accountContext } from "@/lib/server/account-source";
 import {
-  assertCanGenerateWithOrgRole,
   loadEstablishmentForUser,
   mergeEstablishmentIntoFields,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
+import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
@@ -318,26 +318,26 @@ export async function POST(request: Request) {
       const adminClient = createSupabaseAdminClient();
       let establishmentId: string | null = parseEstablishmentId(body);
       let generationFields = cleaned.fields;
+      let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
           if (idemKey) await guard.failIdempotent(idemKey);
           return NextResponse.json({ error: loadedEst.error }, { status: loadedEst.status });
         }
-        const roleGate = assertCanGenerateWithOrgRole(loadedEst.role);
-        if (!roleGate.ok) {
-          if (idemKey) await guard.failIdempotent(idemKey);
-          return NextResponse.json({ error: roleGate.error }, { status: roleGate.status });
-        }
-        if (account.organization?.role) {
-          const orgGate = assertCanGenerateWithOrgRole(account.organization.role);
-          if (!orgGate.ok) {
-            if (idemKey) await guard.failIdempotent(idemKey);
-            return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
-          }
-        }
+        establishmentRole = loadedEst.role;
         establishmentId = loadedEst.establishment?.id ?? null;
         generationFields = mergeEstablishmentIntoFields(cleaned.fields, loadedEst.establishment, tool);
+      }
+      const orgGate = await gateOrgGeneration({
+        adminClient,
+        userId,
+        account,
+        establishmentRole,
+      });
+      if (!orgGate.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
 
       if (account.used >= account.limit) {

@@ -3,12 +3,20 @@ import type { OrgAction } from "@/lib/org/permissions";
 import { accountContext } from "@/lib/server/account-source";
 import {
   ensureBusinessOrganization,
+  getMembershipForUser,
   requireOrgAction,
 } from "@/lib/server/org";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
+/**
+ * Authorize a Business org action.
+ * Important: do NOT auto-create an organization for invitees who have no membership yet —
+ * that would trap them into a personal org and block invitation accept.
+ * Bootstrap (ensureBusinessOrganization) runs only when the user has no membership
+ * and holds a Business plan (billing owner path).
+ */
 export async function withBusinessOrg(action: OrgAction) {
   const context = await accountContext();
   if (context.kind === "none") {
@@ -38,14 +46,30 @@ export async function withBusinessOrg(action: OrgAction) {
     };
   }
 
-  const ensured = await ensureBusinessOrganization(admin, {
-    userId: context.authUser.id,
-    plan: loaded.account.plan,
-    displayName: loaded.account.name,
-    shopName: loaded.account.shopName,
-  });
-  if (!ensured.ok) {
-    return { error: NextResponse.json({ error: ensured.error }, { status: ensured.status }) };
+  const existing = await getMembershipForUser(admin, context.authUser.id);
+  if (!existing) {
+    const ensured = await ensureBusinessOrganization(admin, {
+      userId: context.authUser.id,
+      plan: loaded.account.plan,
+      displayName: loaded.account.name,
+      shopName: loaded.account.shopName,
+    });
+    if (!ensured.ok) {
+      // Invitee on Free/Premium visiting /equipe before accept → clear message, no org created.
+      if (ensured.status === 403) {
+        return {
+          error: NextResponse.json(
+            {
+              error:
+                "Aucune organisation associée. Si vous avez reçu une invitation, acceptez-la d'abord (lien reçu par e-mail).",
+              code: "org_membership_required",
+            },
+            { status: 404 },
+          ),
+        };
+      }
+      return { error: NextResponse.json({ error: ensured.error }, { status: ensured.status }) };
+    }
   }
 
   const authorized = await requireOrgAction(admin, context.authUser.id, action);

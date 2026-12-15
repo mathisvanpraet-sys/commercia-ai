@@ -76,27 +76,48 @@ export function TeamWorkspace() {
     void load();
   }, [load]);
 
+  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(null);
+
   useEffect(() => {
     const token = search.get("invite");
-    if (!token) return;
+    if (!token || token.length < 20) return;
+    // Require explicit confirm — do not auto-accept (Referer / accidental open).
+    setPendingInviteToken(token);
+  }, [search]);
+
+  async function resolveInvite(action: "accept" | "refuse") {
+    if (!pendingInviteToken) return;
     setBusy(true);
-    fetch("/api/org/invitations/accept", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-    })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) {
-          setError(data.error || "Invitation refusée.");
-          return;
-        }
-        setInfo("Invitation acceptée. Bienvenue dans l'équipe.");
-        await load();
-      })
-      .finally(() => setBusy(false));
-  }, [search, load]);
+    setError("");
+    const response = await fetch(
+      action === "accept" ? "/api/org/invitations/accept" : "/api/org/invitations/refuse",
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: pendingInviteToken }),
+      },
+    );
+    const data = await response.json();
+    setBusy(false);
+    if (!response.ok) {
+      setError(data.error || (action === "accept" ? "Acceptation impossible." : "Refus impossible."));
+      return;
+    }
+    setPendingInviteToken(null);
+    setInfo(
+      action === "accept"
+        ? "Invitation acceptée. Bienvenue dans l'équipe."
+        : "Invitation refusée. Aucune organisation n'a été créée.",
+    );
+    if (action === "accept") await load();
+    // Clear token from URL without full reload.
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("invite");
+      window.history.replaceState({}, "", url.pathname + url.search);
+    }
+  }
 
   async function invite(event: FormEvent) {
     event.preventDefault();
@@ -214,8 +235,37 @@ export function TeamWorkspace() {
           Limite {BUSINESS_ORG_LIMITS.maxMembers} membres · invitations valides{" "}
           {BUSINESS_ORG_LIMITS.invitationTtlDays} jours · quotas IA partagés sur le compte propriétaire.
         </p>
+        {pendingInviteToken ? (
+          <div className="mt-4 rounded-2xl border border-accent/40 bg-accent-soft/40 p-4 text-sm">
+            <p className="font-medium text-ink">Invitation en attente</p>
+            <p className="mt-1 text-muted">
+              Confirmez pour rejoindre l&apos;organisation, ou refusez sans créer de compte d&apos;équipe.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn-primary text-xs disabled:opacity-60"
+                disabled={busy}
+                onClick={() => void resolveInvite("accept")}
+              >
+                Accepter
+              </button>
+              <button
+                type="button"
+                className="btn-secondary text-xs disabled:opacity-60"
+                disabled={busy}
+                onClick={() => void resolveInvite("refuse")}
+              >
+                Refuser
+              </button>
+            </div>
+          </div>
+        ) : null}
         {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
         {info ? <p className="mt-4 text-sm text-turquoise">{info}</p> : null}
+        <p className="mt-3 text-xs text-muted">
+          Le transfert de propriété n&apos;est pas disponible dans cette version.
+        </p>
         {acceptUrl ? (
           <div className="mt-4 rounded-2xl border border-line bg-white/5 p-4 text-sm">
             <p className="font-medium">Lien d&apos;invitation</p>
@@ -294,7 +344,10 @@ export function TeamWorkspace() {
                       value={member.role}
                       onChange={(event) => void changeRole(member.userId, event.target.value as OrgRole)}
                     >
-                      <option value="admin">Admin</option>
+                      {role === "owner" ? <option value="admin">Admin</option> : null}
+                      {member.role === "admin" && role !== "owner" ? (
+                        <option value="admin">Admin</option>
+                      ) : null}
                       <option value="editor">Éditeur</option>
                       <option value="viewer">Lecteur</option>
                     </select>

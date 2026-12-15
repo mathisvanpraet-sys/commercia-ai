@@ -173,6 +173,24 @@ export function EstablishmentsWorkspace() {
     await load();
   }
 
+  async function setAsPrimary(id: string) {
+    if (!confirm("Désigner cet établissement comme principal de l'organisation ?")) return;
+    setError("");
+    const response = await fetch(`/api/establishments/${id}`, {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isPrimary: true }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      setError(data.error || "Impossible de définir le principal.");
+      return;
+    }
+    setInfo("Établissement principal mis à jour.");
+    await load();
+  }
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <section className="surface-card p-5 md:p-8">
@@ -248,6 +266,15 @@ export function EstablishmentsWorkspace() {
                   {!item.archivedAt ? (
                     <button type="button" className="btn-secondary text-xs" onClick={() => startEdit(item)}>
                       Modifier
+                    </button>
+                  ) : null}
+                  {!item.isPrimary && !item.archivedAt ? (
+                    <button
+                      type="button"
+                      className="btn-secondary text-xs"
+                      onClick={() => void setAsPrimary(item.id)}
+                    >
+                      Définir principal
                     </button>
                   ) : null}
                   {!item.isPrimary && !item.archivedAt ? (

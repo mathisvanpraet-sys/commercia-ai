@@ -32,7 +32,10 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
     tips.push({ text: "Préparez une offre promotionnelle pour le week-end.", href: "/outils/promotions" });
   }
   if (textRemaining > 0 && !usedTools.has("instagram")) {
-    tips.push({ text: "Publiez sur Instagram pour alimenter votre fil.", href: "/outils/instagram" });
+    tips.push({
+      text: "Préparez un post Instagram (aucune publication automatique sur les réseaux).",
+      href: "/outils/instagram",
+    });
   }
   if (
     textRemaining > 0 &&

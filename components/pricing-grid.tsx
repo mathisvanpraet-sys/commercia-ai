@@ -127,8 +127,10 @@ export function PricingGrid() {
         </p>
       )}
       <p className="mt-5 text-center text-sm text-muted">
-        Les offres payantes ouvrent une page de paiement Stripe. Votre abonnement n&apos;est mis à
-        jour qu&apos;après confirmation du paiement, pas au simple retour sur le site.
+        Les offres payantes ouvrent une page de paiement Stripe (mode test tant que le live n&apos;est
+        pas activé). Votre abonnement n&apos;est mis à jour qu&apos;après confirmation du paiement,
+        pas au simple retour sur le site. Vidéo et Shopify restent « en préparation » jusqu&apos;à
+        activation réelle du fournisseur.
       </p>
     </div>
   );

@@ -36,4 +36,15 @@ describe("org permissions matrix", () => {
     assert.equal(denied.ok, false);
     if (!denied.ok) assert.match(denied.error, /Permission/i);
   });
+
+  it("editor cannot manage members or invite (admin floor)", () => {
+    assert.equal(canOrgRole("editor", "members.manage"), false);
+    assert.equal(canOrgRole("editor", "members.invite"), false);
+    assert.equal(canOrgRole("editor", "establishments.write"), false);
+  });
+
+  it("admin cannot take billing ownership actions", () => {
+    assert.equal(canOrgRole("admin", "org.billing"), false);
+    assert.equal(canOrgRole("admin", "org.delete"), false);
+  });
 });
