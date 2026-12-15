@@ -45,8 +45,18 @@ export async function POST(request: Request) {
   });
   if (error || !data.user) {
     const status = error?.code === "user_already_exists" ? 409 : 400;
+    const previewDebug =
+      process.env.VERCEL_ENV === "preview"
+        ? {
+            debugCode: error?.code ?? "no_user",
+            debugStatus: typeof error?.status === "number" ? error.status : null,
+          }
+        : {};
     return route.applyCookies(
-      NextResponse.json({ error: authErrorMessage(error?.code, error?.message ?? "") }, { status })
+      NextResponse.json(
+        { error: authErrorMessage(error?.code, error?.message ?? ""), ...previewDebug },
+        { status },
+      ),
     );
   }
 
