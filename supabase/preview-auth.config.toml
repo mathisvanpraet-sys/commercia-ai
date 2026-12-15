@@ -1,0 +1,18 @@
+# Preview-only Auth URL fragment for project livffvwtlwlyrfqetbwz.
+# Do NOT push this to Production (syptbvgoahwbhxqotmdr).
+# Applied via: scripts/apply-preview-auth-urls.mjs (Management API)
+# or supabase config push --remote=livffvwtlwlyrfqetbwz after a Preview-scoped login.
+
+[auth]
+site_url = "https://commercia-ai-git-stripe-test-mathisvanpraet-6611.vercel.app"
+additional_redirect_urls = [
+  "https://commercia-ai-git-stripe-test-mathisvanpraet-6611.vercel.app/auth/recuperation",
+  "https://commercia-ai-git-stripe-test-mathisvanpraet-6611.vercel.app/auth/recuperation?**",
+  "https://commercia-ai-git-stripe-test-mathisvanpraet-6611.vercel.app/**",
+  "https://commercia-*-mathisvanpraet-6611.vercel.app/**",
+  "http://localhost:3000/auth/recuperation",
+  "http://localhost:3000/auth/recuperation?**",
+]
+
+[auth.email]
+enable_confirmations = true
