@@ -45,8 +45,15 @@ export function priceIdForPlan(plan: PaidPlanId, prices: StripePriceMap): string
 
 export type StripeMode = "test" | "live";
 
-/** Absent or invalid STRIPE_MODE always falls back to test (fail closed for live). */
-export function readStripeMode(raw: string | null | undefined = process.env.STRIPE_MODE): StripeMode {
+/**
+ * Absent or invalid STRIPE_MODE → test (fail closed for live).
+ * VERCEL_ENV=preview always forces test — Preview must never run Live Stripe.
+ */
+export function readStripeMode(
+  raw: string | null | undefined = process.env.STRIPE_MODE,
+  vercelEnv: string | null | undefined = process.env.VERCEL_ENV,
+): StripeMode {
+  if ((vercelEnv ?? "").trim() === "preview") return "test";
   return raw?.trim().toLowerCase() === "live" ? "live" : "test";
 }
 

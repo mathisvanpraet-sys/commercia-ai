@@ -356,6 +356,8 @@ test("STRIPE_MODE absent ou invalide retombe sur test", () => {
   assert.equal(readStripeMode("TEST"), "test");
   assert.equal(readStripeMode("live"), "live");
   assert.equal(readStripeMode("LIVE"), "live");
+  assert.equal(readStripeMode("live", "preview"), "test");
+  assert.equal(readStripeMode("live", "production"), "live");
 });
 
 test("Mode test n'accepte que sk_test_", () => {
