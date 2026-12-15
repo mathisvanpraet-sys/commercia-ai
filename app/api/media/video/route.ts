@@ -24,9 +24,13 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const jobId = url.searchParams.get("jobId")?.trim() ?? "";
   if (!jobId) {
+    const provider = resolveVideoProvider();
+    const providerId = provider?.id ?? null;
     return NextResponse.json({
       ready: isVideoProviderReady(),
       liveEnabled: isVideoLiveEnabled(),
+      providerId,
+      isMock: providerId === "mock",
       readiness: VIDEO_INTEGRATION,
     });
   }
@@ -44,18 +48,21 @@ export async function GET(request: Request) {
   if (!job) {
     return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
   }
+  const isMock = job.provider === "mock" || Boolean(job.videoPath?.startsWith("mock://"));
   return NextResponse.json({
     job: {
       id: job.id,
       status: job.status,
       format: job.format,
       provider: job.provider,
+      isMock,
       error: job.error ?? null,
       durationSeconds: job.durationSeconds ?? null,
-      hasVideo: Boolean(job.videoPath),
+      hasVideo: Boolean(job.videoPath) && !isMock,
       liveBilled: job.liveBilled,
-      // Never return mock:// as a playable URL to the client as if it were Storage
-      previewUrl: job.videoPath?.startsWith("mock://") ? null : null,
+      // Mock paths are never playable; live signed URLs wired after first approved live job.
+      previewUrl: null,
+      downloadable: false,
     },
   });
 }
@@ -177,6 +184,7 @@ export async function POST(request: Request) {
       durationSeconds: Number(fields.durationSeconds) || 5,
     });
 
+    const isMock = job.provider === "mock";
     const payload = {
       kind: "video-job" as const,
       debited: false as const,
@@ -185,13 +193,16 @@ export async function POST(request: Request) {
         status: job.status,
         format: job.format,
         provider: job.provider,
+        isMock,
         error: job.error ?? null,
         liveBilled: job.liveBilled,
       },
       notice:
         job.status === "failed"
           ? job.error
-          : "Job créé. Aucun crédit vidéo n'est débité tant que la vidéo n'est pas terminée et sauvegardée.",
+          : isMock
+            ? "Mode MOCK — simulation asynchrone uniquement. Ce n'est pas une vraie vidéo. Aucun appel payant."
+            : "Job créé. Aucun crédit vidéo n'est débité tant que la vidéo n'est pas terminée et sauvegardée.",
     };
     if (idemKey) await guard.completeIdempotent(idemKey, job.status === "failed" ? 422 : 200, payload);
     return NextResponse.json(payload, { status: job.status === "failed" ? 422 : 200 });

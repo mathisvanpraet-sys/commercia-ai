@@ -47,4 +47,49 @@ describe("org permissions matrix", () => {
     assert.equal(canOrgRole("admin", "org.billing"), false);
     assert.equal(canOrgRole("admin", "org.delete"), false);
   });
+
+  it("exhaustive matrix: every role × action matches floor", () => {
+    const roles = ["viewer", "editor", "admin", "owner"] as const;
+    const actions = [
+      "org.read",
+      "org.billing",
+      "org.delete",
+      "members.read",
+      "members.invite",
+      "members.manage",
+      "establishments.read",
+      "establishments.write",
+      "campaigns.read",
+      "campaigns.write",
+      "content.generate",
+      "content.edit",
+      "content.view",
+    ] as const;
+    const expectedMin = {
+      "org.read": "viewer",
+      "org.billing": "owner",
+      "org.delete": "owner",
+      "members.read": "viewer",
+      "members.invite": "admin",
+      "members.manage": "admin",
+      "establishments.read": "viewer",
+      "establishments.write": "admin",
+      "campaigns.read": "viewer",
+      "campaigns.write": "editor",
+      "content.generate": "editor",
+      "content.edit": "editor",
+      "content.view": "viewer",
+    } as const;
+    const rank = { viewer: 0, editor: 1, admin: 2, owner: 3 } as const;
+    for (const role of roles) {
+      for (const action of actions) {
+        const allowed = rank[role] >= rank[expectedMin[action]];
+        assert.equal(
+          canOrgRole(role, action),
+          allowed,
+          `${role} × ${action} should be ${allowed}`,
+        );
+      }
+    }
+  });
 });

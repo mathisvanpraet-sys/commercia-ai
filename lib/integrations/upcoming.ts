@@ -73,12 +73,14 @@ export const SHOPIFY_INTEGRATION: IntegrationReadiness = {
     "SHOPIFY_CLIENT_ID / SECRET / TOKEN_ENCRYPTION_KEY unset",
     "Table shopify_connections requires Preview migration confirmation",
     "Partner custom app + callback URL must match Preview host",
+    "SHOPIFY_PUBLISH_ENABLED≠1 blocks live product writes (intentional)",
     "No merchant authorization to connect a real shop yet",
   ],
   nextSteps: [
     "Create Partner custom app; set env on Preview",
     "Apply add-shopify-connections-v1.sql on Preview after owner OK",
-    "Connect a disposable shop; verify product read; publish only after human confirm",
+    "Connect a disposable shop; verify product read",
+    "Preview copy via /api/shopify/preview; publish only with SHOPIFY_PUBLISH_ENABLED=1 + human confirm",
   ],
 };
 

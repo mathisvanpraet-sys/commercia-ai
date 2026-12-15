@@ -11,8 +11,11 @@ type JobState = {
   status: string;
   format: string;
   provider: string;
+  isMock?: boolean;
   error: string | null;
   liveBilled: boolean;
+  hasVideo?: boolean;
+  downloadable?: boolean;
 };
 
 export function VideoWorkspace() {
@@ -20,6 +23,8 @@ export function VideoWorkspace() {
   const [account, setAccount] = useState<Account | null>(null);
   const [ready, setReady] = useState(false);
   const [liveEnabled, setLiveEnabled] = useState(false);
+  const [providerId, setProviderId] = useState<string | null>(null);
+  const [isMock, setIsMock] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       tool.fields.map((f) => [f.name, f.type === "select" ? f.options?.[0] ?? "" : ""]),
@@ -37,6 +42,8 @@ export function VideoWorkspace() {
       .then((data) => {
         setReady(Boolean(data.ready));
         setLiveEnabled(Boolean(data.liveEnabled));
+        setProviderId(typeof data.providerId === "string" ? data.providerId : null);
+        setIsMock(Boolean(data.isMock));
       })
       .catch(() => undefined);
   }, []);
@@ -95,6 +102,8 @@ export function VideoWorkspace() {
     setInfo(typeof data.notice === "string" ? data.notice : "Vidéo sauvegardée.");
   }
 
+  const jobIsMock = Boolean(job?.isMock || job?.provider === "mock");
+
   return (
     <AppShell>
       <div className="mx-auto max-w-3xl space-y-6">
@@ -107,9 +116,19 @@ export function VideoWorkspace() {
             sauvegarde d&apos;une vidéo terminée.
           </p>
           <p className="mt-2 text-xs text-muted">
-            Fournisseur prêt : {ready ? "oui" : "non"} · Live payant : {liveEnabled ? "oui" : "non"} ·
-            Quota vidéos : {account?.quotas?.videos.used ?? 0}/{account?.quotas?.videos.limit ?? 0}
+            Fournisseur : {providerId ?? "non configuré"} · prêt : {ready ? "oui" : "non"} · Live
+            payant : {liveEnabled ? "oui" : "non"} · Quota : {account?.quotas?.videos.used ?? 0}/
+            {account?.quotas?.videos.limit ?? 0}
           </p>
+          {isMock ? (
+            <p
+              className="mt-4 rounded-2xl border border-amber-400/50 bg-amber-500/10 p-4 text-sm text-amber-100"
+              role="status"
+            >
+              Mode <strong>MOCK</strong> actif — simulation technique uniquement. Aucun fichier MP4
+              réel, aucune facturation, ne confondez pas avec une génération Sora live.
+            </p>
+          ) : null}
           {!ready ? (
             <p className="mt-4 rounded-2xl border border-line bg-white/5 p-4 text-sm text-muted">
               Configurez <code>VIDEO_PROVIDER=openai</code> (ou <code>mock</code> hors Production) sur
@@ -154,7 +173,7 @@ export function VideoWorkspace() {
             </label>
           ))}
           <button type="submit" className="btn-primary mt-2 disabled:opacity-60" disabled={busy || !ready}>
-            Lancer la génération
+            {isMock ? "Lancer une simulation mock" : "Lancer la génération"}
           </button>
         </form>
 
@@ -164,9 +183,16 @@ export function VideoWorkspace() {
             <p className="text-sm text-muted">
               Statut : <strong className="text-ink">{job.status}</strong> · format {job.format} ·{" "}
               {job.provider}
+              {jobIsMock ? " · MOCK (pas une vraie vidéo)" : ""}
               {job.liveBilled ? " · appel live" : " · sans facturation live"}
             </p>
             {job.error ? <p className="text-sm text-rose-300">{job.error}</p> : null}
+            {job.status === "completed" && jobIsMock ? (
+              <p className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+                Job mock terminé. Prévisualisation / téléchargement MP4 désactivés — ce n&apos;est
+                pas un média réel. La sauvegarde enregistre uniquement les métadonnées du job.
+              </p>
+            ) : null}
             {job.status === "completed" ? (
               <button
                 type="button"
@@ -174,7 +200,9 @@ export function VideoWorkspace() {
                 disabled={busy}
                 onClick={() => void saveCompleted()}
               >
-                Sauvegarder dans Mes créations (débite 1 crédit)
+                {jobIsMock
+                  ? "Enregistrer métadonnées mock (débite 1 crédit si RPC OK)"
+                  : "Sauvegarder dans Mes créations (débite 1 crédit)"}
               </button>
             ) : null}
             <p className="text-sm">

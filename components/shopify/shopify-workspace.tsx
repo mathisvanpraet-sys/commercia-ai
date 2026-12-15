@@ -14,6 +14,13 @@ type Product = {
   price: string | null;
   imageUrl: string | null;
 };
+type Preview = {
+  before: { title: string; description: string };
+  after: { title: string; description: string };
+  changes: string[];
+  paidAiUsed: boolean;
+  notice: string;
+};
 
 export function ShopifyWorkspace() {
   const search = useSearchParams();
@@ -22,6 +29,8 @@ export function ShopifyWorkspace() {
   const [tableReady, setTableReady] = useState(true);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [selected, setSelected] = useState<Product | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,7 +107,62 @@ export function ShopifyWorkspace() {
       return;
     }
     setProducts([]);
+    setSelected(null);
+    setPreview(null);
     await loadStatus();
+  }
+
+  async function runPreview(product: Product) {
+    setBusy(true);
+    setError("");
+    setSelected(product);
+    const response = await fetch("/api/shopify/preview", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: product.title,
+        description: product.description,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) {
+      setError(typeof data.error === "string" ? data.error : "Prévisualisation impossible.");
+      return;
+    }
+    setPreview(data.preview);
+    setInfo(data.preview?.notice ?? "Prévisualisation prête.");
+  }
+
+  async function requestPublish() {
+    if (!selected || !preview) return;
+    if (
+      !confirm(
+        "Confirmer l'envoi vers Shopify ? (Bloqué tant que SHOPIFY_PUBLISH_ENABLED≠1 — aucune écriture réelle sans votre accord.)",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    const response = await fetch("/api/shopify/publish", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        confirm: true,
+        productId: selected.id,
+        title: preview.after.title,
+        description: preview.after.description,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) {
+      setError(typeof data.error === "string" ? data.error : "Publication refusée.");
+      return;
+    }
+    setInfo("Publication acceptée.");
   }
 
   return (
@@ -108,8 +172,8 @@ export function ShopifyWorkspace() {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Business</p>
           <h1 className="page-title mt-1 font-display">Shopify</h1>
           <p className="mt-3 text-sm text-muted">
-            OAuth officiel. Jetons chiffrés serveur. Aucune publication automatique — prévisualisation
-            obligatoire avant toute écriture boutique.
+            OAuth officiel. Jetons chiffrés serveur. Prévisualisation obligatoire avant toute
+            écriture. Publication live verrouillée (`SHOPIFY_PUBLISH_ENABLED`).
           </p>
           <p className="mt-2 text-xs text-muted">
             App configurée : {appConfigured ? "oui" : "non"} · Table connexions :{" "}
@@ -138,7 +202,7 @@ export function ShopifyWorkspace() {
           <button
             type="submit"
             className="btn-primary disabled:opacity-60"
-            disabled={busy || !appConfigured}
+            disabled={busy || !appConfigured || !tableReady}
           >
             Connecter via OAuth
           </button>
@@ -183,7 +247,7 @@ export function ShopifyWorkspace() {
 
         {products.length ? (
           <section className="surface-card space-y-3 p-5 md:p-6">
-            <h2 className="font-display text-xl">Produits (lecture seule)</h2>
+            <h2 className="font-display text-xl">Produits</h2>
             <ul className="space-y-3">
               {products.map((p) => (
                 <li key={p.id} className="rounded-2xl border border-line bg-white/5 p-4">
@@ -192,14 +256,50 @@ export function ShopifyWorkspace() {
                     {p.status}
                     {p.price ? ` · ${p.price}` : ""}
                   </p>
-                  <p className="mt-2 line-clamp-3 text-sm text-muted">{p.description || "Sans description"}</p>
-                  <p className="mt-2 text-xs text-muted">
-                    Génération IA / publication : utilisez les outils texte après copie manuelle — écriture
-                    Shopify réservée à une validation humaine (pas d&apos;auto-push ici).
+                  <p className="mt-2 line-clamp-3 text-sm text-muted">
+                    {p.description || "Sans description"}
                   </p>
+                  <button
+                    type="button"
+                    className="btn-secondary mt-3 text-xs"
+                    disabled={busy}
+                    onClick={() => void runPreview(p)}
+                  >
+                    Prévisualiser amélioration (sans IA payante)
+                  </button>
                 </li>
               ))}
             </ul>
+          </section>
+        ) : null}
+
+        {preview && selected ? (
+          <section className="surface-card space-y-4 p-5 md:p-6">
+            <h2 className="font-display text-xl">Avant / après</h2>
+            <p className="text-xs text-muted">
+              {preview.paidAiUsed ? "IA payante utilisée" : "Heuristique locale — pas d'appel payant"}{" "}
+              · champs : {preview.changes.join(", ") || "aucun"}
+            </p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-2xl border border-line bg-white/5 p-3">
+                <p className="text-xs font-semibold uppercase text-muted">Avant</p>
+                <p className="mt-2 font-medium">{preview.before.title}</p>
+                <p className="mt-2 text-sm text-muted">{preview.before.description}</p>
+              </div>
+              <div className="rounded-2xl border border-accent/40 bg-accent-soft/20 p-3">
+                <p className="text-xs font-semibold uppercase text-muted">Après (proposition)</p>
+                <p className="mt-2 font-medium">{preview.after.title}</p>
+                <p className="mt-2 text-sm text-muted">{preview.after.description}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-primary text-sm disabled:opacity-60"
+              disabled={busy}
+              onClick={() => void requestPublish()}
+            >
+              Demander publication (validation humaine)
+            </button>
           </section>
         ) : null}
 

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { BUSINESS_ORG_LIMITS } from "@/lib/org/limits";
+import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
+import { canOrgRole } from "@/lib/org/permissions";
 import {
   readActiveEstablishment,
   writeActiveEstablishment,
@@ -32,6 +33,7 @@ export function EstablishmentsWorkspace() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(true);
+  const [role, setRole] = useState<OrgRole | "">("");
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -53,12 +55,19 @@ export function EstablishmentsWorkspace() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const response = await fetch(`/api/establishments?archived=${showArchived ? "1" : "0"}`, {
-      credentials: "same-origin",
-    });
-    const data = await response.json();
+    const [estRes, orgRes] = await Promise.all([
+      fetch(`/api/establishments?archived=${showArchived ? "1" : "0"}`, {
+        credentials: "same-origin",
+      }),
+      fetch("/api/org", { credentials: "same-origin" }),
+    ]);
+    const data = await estRes.json();
+    const orgData = await orgRes.json().catch(() => ({}));
     setLoading(false);
-    if (!response.ok) {
+    if (orgRes.ok && orgData.organization?.role) {
+      setRole(orgData.organization.role as OrgRole);
+    }
+    if (!estRes.ok) {
       setError(data.error || "Chargement impossible.");
       return;
     }
@@ -70,6 +79,8 @@ export function EstablishmentsWorkspace() {
     const current = readActiveEstablishment();
     setActiveId(current?.id ?? null);
   }, [load]);
+
+  const canWrite = role ? canOrgRole(role, "establishments.write") : false;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -199,7 +210,14 @@ export function EstablishmentsWorkspace() {
         <p className="mt-3 text-sm text-muted">
           Gérez plusieurs magasins. L&apos;établissement actif personnalise les outils IA (nom, secteur,
           identité). Limite {BUSINESS_ORG_LIMITS.maxEstablishments} établissements actifs.
+          {role ? ` · votre rôle : ${role}` : null}
         </p>
+        {role && !canWrite ? (
+          <p className="mt-3 rounded-2xl border border-line bg-white/5 p-3 text-xs text-muted">
+            Lecture seule pour votre rôle. La création / modification / archivage est réservée aux
+            administrateurs et au propriétaire.
+          </p>
+        ) : null}
         {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
         {info ? <p className="mt-4 text-sm text-turquoise">{info}</p> : null}
         <p className="mt-4 text-sm">
@@ -263,12 +281,12 @@ export function EstablishmentsWorkspace() {
                       {activeId === item.id ? "Actif" : "Sélectionner"}
                     </button>
                   ) : null}
-                  {!item.archivedAt ? (
+                  {canWrite && !item.archivedAt ? (
                     <button type="button" className="btn-secondary text-xs" onClick={() => startEdit(item)}>
                       Modifier
                     </button>
                   ) : null}
-                  {!item.isPrimary && !item.archivedAt ? (
+                  {canWrite && !item.isPrimary && !item.archivedAt ? (
                     <button
                       type="button"
                       className="btn-secondary text-xs"
@@ -277,7 +295,7 @@ export function EstablishmentsWorkspace() {
                       Définir principal
                     </button>
                   ) : null}
-                  {!item.isPrimary && !item.archivedAt ? (
+                  {canWrite && !item.isPrimary && !item.archivedAt ? (
                     <button type="button" className="btn-secondary text-xs" onClick={() => void archive(item.id)}>
                       Archiver
                     </button>
@@ -289,6 +307,7 @@ export function EstablishmentsWorkspace() {
         </div>
       </section>
 
+      {canWrite ? (
       <section className="surface-card p-5 md:p-6">
         <h2 className="font-display text-xl">
           {editingId ? "Modifier l'établissement" : "Ajouter un établissement"}
@@ -399,6 +418,7 @@ export function EstablishmentsWorkspace() {
           </div>
         </form>
       </section>
+      ) : null}
     </div>
   );
 }

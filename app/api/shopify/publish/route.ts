@@ -1,0 +1,52 @@
+import { isShopifyPublishEnabled } from "@/lib/integrations/shopify-copy";
+import { withBusinessOrg } from "@/lib/server/org-route";
+import { NextResponse } from "next/server";
+
+/**
+ * Human-confirmed Shopify product update.
+ * Blocked unless SHOPIFY_PUBLISH_ENABLED=1 (explicit owner opt-in).
+ * Never auto-publishes from preview alone.
+ */
+export async function POST(request: Request) {
+  const ctx = await withBusinessOrg("content.edit");
+  if ("error" in ctx) return ctx.error;
+
+  const body = await request.json().catch(() => null);
+  const confirmed = body?.confirm === true;
+  const productId = typeof body?.productId === "string" ? body.productId.trim() : "";
+  const title = typeof body?.title === "string" ? body.title.trim() : "";
+  const description = typeof body?.description === "string" ? body.description : "";
+
+  if (!confirmed) {
+    return NextResponse.json(
+      { error: "Validation humaine requise (confirm: true). Aucune écriture effectuée." },
+      { status: 400 },
+    );
+  }
+  if (!productId || title.length < 2) {
+    return NextResponse.json({ error: "productId et title requis." }, { status: 400 });
+  }
+
+  if (!isShopifyPublishEnabled()) {
+    return NextResponse.json(
+      {
+        error:
+          "Publication Shopify désactivée (SHOPIFY_PUBLISH_ENABLED≠1). Prévisualisation seule autorisée.",
+        published: false,
+      },
+      { status: 403 },
+    );
+  }
+
+  // Live GraphQL write intentionally not executed in this build until owner enables
+  // SHOPIFY_PUBLISH_ENABLED and validates a disposable shop. Fail closed.
+  return NextResponse.json(
+    {
+      error:
+        "Publication live non exécutée dans cette version — activez et validez d'abord sur boutique jetable.",
+      published: false,
+      intended: { productId, titleLength: title.length, descriptionLength: description.length },
+    },
+    { status: 501 },
+  );
+}

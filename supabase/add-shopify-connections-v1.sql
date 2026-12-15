@@ -1,6 +1,18 @@
--- OPTIONAL — DO NOT apply without explicit owner confirmation.
+-- =============================================================================
+-- SHOPIFY CONNECTIONS — OPTIONAL Preview migration
+-- =============================================================================
+-- DO NOT apply without explicit owner confirmation.
 -- Preview ONLY: livffvwtlwlyrfqetbwz — NEVER Production.
+--
+-- What it creates:
+--   public.shopify_connections — one row per org+shop (active), ciphertext token only
+--   unique partial index on (organization_id, shop_domain) WHERE revoked_at IS NULL
+--   RLS ENABLED + FORCED; no grants to anon/authenticated (service role only)
+--
+-- Prerequisites: add-organizations-v1.sql already applied (organizations table).
+-- Rollback Preview: drop table if exists public.shopify_connections;
 -- Stores encrypted Shopify access tokens (ciphertext only). No plaintext.
+-- =============================================================================
 
 create table if not exists public.shopify_connections (
   id uuid primary key default extensions.gen_random_uuid(),

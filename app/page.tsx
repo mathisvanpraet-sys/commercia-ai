@@ -201,7 +201,8 @@ export default function Home() {
               Les outils opérationnels aujourd&apos;hui
             </h2>
             <p className="mt-3 text-sm text-muted">
-              Vidéos IA et Shopify restent signalés « bientôt » tant que le fournisseur n&apos;est pas branché.
+              Vidéos IA et Shopify sont accessibles en espace dédié, mais restent non opérationnels tant que
+              le fournisseur / la config Preview n&apos;est pas validée (pas de fausse disponibilité).
             </p>
           </div>
           <div className="mt-10 grid gap-4 md:grid-cols-2">
