@@ -35,7 +35,7 @@ export type AppOriginEnv = {
  * Never fall back to NEXT_PUBLIC_SITE_URL when it points at Production marketing.
  * Production / local: prefer NEXT_PUBLIC_SITE_URL when it is a clean origin.
  */
-export function appOrigin(request: Request, env: AppOriginEnv = process.env): string {
+export function appOrigin(request: Request, env: AppOriginEnv = process.env as AppOriginEnv): string {
   const requestOrigin = stripTrailingSlash(new URL(request.url).origin);
   const vercelEnv = (env.VERCEL_ENV ?? "").trim();
   const configuredRaw = (env.NEXT_PUBLIC_SITE_URL ?? "").trim();
