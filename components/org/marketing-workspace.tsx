@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type OrgRole } from "@/lib/org/limits";
+import { canOrgRole } from "@/lib/org/permissions";
 
 type Campaign = {
   id: string;
@@ -40,6 +42,7 @@ export function MarketingWorkspace() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [establishments, setEstablishments] = useState<Establishment[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [role, setRole] = useState<OrgRole | "">("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(true);
@@ -60,13 +63,18 @@ export function MarketingWorkspace() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [campRes, estRes] = await Promise.all([
+    const [campRes, estRes, orgRes] = await Promise.all([
       fetch("/api/marketing/campaigns", { credentials: "same-origin" }),
       fetch("/api/establishments", { credentials: "same-origin" }),
+      fetch("/api/org", { credentials: "same-origin" }),
     ]);
     const campData = await campRes.json();
     const estData = await estRes.json();
+    const orgData = await orgRes.json().catch(() => ({}));
     setLoading(false);
+    if (orgRes.ok && orgData.organization?.role) {
+      setRole(orgData.organization.role as OrgRole);
+    }
     if (!campRes.ok) {
       setError(campData.error || "Accès marketing indisponible.");
       return;
@@ -75,6 +83,8 @@ export function MarketingWorkspace() {
     setStats(campData.stats ?? null);
     if (estRes.ok) setEstablishments(estData.establishments ?? []);
   }, []);
+
+  const canWrite = role ? canOrgRole(role, "campaigns.write") : false;
 
   useEffect(() => {
     void load();
@@ -273,15 +283,17 @@ export function MarketingWorkspace() {
                   <p className="mt-2 text-sm text-muted">{campaign.objective || campaign.description}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {campaign.status !== "archived" ? (
+                  {canWrite && campaign.status !== "archived" ? (
                     <button type="button" className="btn-secondary text-xs" onClick={() => startEdit(campaign)}>
                       Modifier
                     </button>
                   ) : null}
-                  <button type="button" className="btn-secondary text-xs" onClick={() => void duplicate(campaign.id)}>
-                    Dupliquer
-                  </button>
-                  {campaign.status !== "archived" ? (
+                  {canWrite ? (
+                    <button type="button" className="btn-secondary text-xs" onClick={() => void duplicate(campaign.id)}>
+                      Dupliquer
+                    </button>
+                  ) : null}
+                  {canWrite && campaign.status !== "archived" ? (
                     <button type="button" className="btn-secondary text-xs" onClick={() => void archive(campaign.id)}>
                       Archiver
                     </button>
@@ -293,6 +305,7 @@ export function MarketingWorkspace() {
         </div>
       </section>
 
+      {canWrite ? (
       <section className="surface-card p-5 md:p-6">
         <h2 className="font-display text-xl">
           {editingId ? "Modifier la campagne" : "Nouvelle campagne"}
@@ -400,6 +413,11 @@ export function MarketingWorkspace() {
           </div>
         ) : null}
       </section>
+      ) : role ? (
+        <p className="rounded-2xl border border-line bg-white/5 p-4 text-sm text-muted">
+          Lecture seule — votre rôle ({role}) ne permet pas de créer ou modifier des campagnes.
+        </p>
+      ) : null}
 
       <p className="text-sm">
         <Link href="/outils/calendrier" className="font-semibold text-accent">

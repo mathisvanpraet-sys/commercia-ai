@@ -55,7 +55,20 @@ export async function withBusinessOrg(action: OrgAction) {
       shopName: loaded.account.shopName,
     });
     if (!ensured.ok) {
-      // Invitee on Free/Premium visiting /equipe before accept → clear message, no org created.
+      // Non-Business plan trying to bootstrap → keep the Business upsell message (do not mask as invite).
+      if (
+        ensured.status === 403 &&
+        "code" in ensured &&
+        ensured.code === "business_plan_required"
+      ) {
+        return {
+          error: NextResponse.json(
+            { error: ensured.error, code: ensured.code },
+            { status: 403 },
+          ),
+        };
+      }
+      // Invitee without membership (or other bootstrap 403) → clear invite-first message, no org created.
       if (ensured.status === 403) {
         return {
           error: NextResponse.json(

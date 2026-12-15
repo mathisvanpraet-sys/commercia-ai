@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { planAllows, type PlanId } from "@/lib/billing/plan-access";
+import type { PlanId } from "@/lib/billing/plan-access";
+import { assertBusinessPlan } from "@/lib/org/business-plan";
 import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
 import { assertOrgAction, type OrgAction } from "@/lib/org/permissions";
 import { createInvitationToken, hashInvitationToken, normalizeInviteEmail } from "@/lib/org/invite-token";
@@ -101,14 +102,7 @@ export async function requireOrgAction(
 }
 
 export async function requireBusinessPlan(plan: PlanId) {
-  if (!planAllows(plan, "business")) {
-    return {
-      ok: false as const,
-      status: 403,
-      error: "Les fonctionnalités multi-établissements, équipe et marketing avancé sont réservées à Business.",
-    };
-  }
-  return { ok: true as const };
+  return assertBusinessPlan(plan);
 }
 
 async function findOrgByBillingUser(admin: SupabaseClient, userId: string) {
@@ -239,7 +233,10 @@ async function attachLegacyCreations(
 export async function ensureBusinessOrganization(
   admin: SupabaseClient,
   input: { userId: string; plan: PlanId; displayName: string; shopName: string },
-): Promise<{ ok: true; membership: Membership } | { ok: false; status: number; error: string }> {
+): Promise<
+  | { ok: true; membership: Membership }
+  | { ok: false; status: number; error: string; code?: "business_plan_required" }
+> {
   const planGate = await requireBusinessPlan(input.plan);
   if (!planGate.ok) return planGate;
 

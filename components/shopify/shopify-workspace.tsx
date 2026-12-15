@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { fetchAccount, type Account } from "@/lib/account";
 import { AppShell } from "@/components/app-shell";
 import { PlanGate } from "@/components/plan-gate";
+import type { OrgRole } from "@/lib/org/limits";
 
 type Connection = { id: string; shopDomain: string; scope: string; connectedAt: string };
 type Product = {
@@ -27,6 +28,7 @@ type Preview = {
 export function ShopifyWorkspace() {
   const search = useSearchParams();
   const [account, setAccount] = useState<Account | null>(null);
+  const [orgRole, setOrgRole] = useState<OrgRole | "">("");
   const [shop, setShop] = useState("");
   const [appConfigured, setAppConfigured] = useState(false);
   const [tableReady, setTableReady] = useState(true);
@@ -54,11 +56,19 @@ export function ShopifyWorkspace() {
 
   useEffect(() => {
     void fetchAccount().then(setAccount);
+    void fetch("/api/org", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.organization?.role) setOrgRole(data.organization.role as OrgRole);
+      })
+      .catch(() => undefined);
     void loadStatus();
     const flag = search.get("shopify");
     if (flag === "connected") setInfo("Boutique connectée. Les jetons restent côté serveur.");
     if (flag && flag !== "connected") setError(`Connexion Shopify : ${flag}`);
   }, [loadStatus, search]);
+
+  const canManageConnection = orgRole === "owner" || orgRole === "admin";
 
   async function connect(event: FormEvent) {
     event.preventDefault();
@@ -193,6 +203,7 @@ export function ShopifyWorkspace() {
           {info ? <p className="mt-4 text-sm text-turquoise">{info}</p> : null}
         </section>
 
+        {canManageConnection ? (
         <form onSubmit={connect} className="surface-card flex flex-col gap-3 p-5 md:flex-row md:items-end md:p-6">
           <label className="flex-1 text-sm">
             Domaine boutique
@@ -212,6 +223,11 @@ export function ShopifyWorkspace() {
             Connecter via OAuth
           </button>
         </form>
+        ) : orgRole ? (
+          <p className="rounded-2xl border border-line bg-white/5 p-4 text-sm text-muted">
+            Connexion / déconnexion Shopify réservée au propriétaire ou à un administrateur.
+          </p>
+        ) : null}
 
         <section className="surface-card space-y-3 p-5 md:p-6">
           <h2 className="font-display text-xl">Connexions</h2>
@@ -236,14 +252,16 @@ export function ShopifyWorkspace() {
                   >
                     Charger produits
                   </button>
-                  <button
-                    type="button"
-                    className="btn-secondary text-xs"
-                    disabled={busy}
-                    onClick={() => void disconnect(c.id)}
-                  >
-                    Déconnecter
-                  </button>
+                  {canManageConnection ? (
+                    <button
+                      type="button"
+                      className="btn-secondary text-xs"
+                      disabled={busy}
+                      onClick={() => void disconnect(c.id)}
+                    >
+                      Déconnecter
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ))

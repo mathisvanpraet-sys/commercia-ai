@@ -337,7 +337,9 @@ export function TeamWorkspace() {
                 <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-deep">
                   {ROLE_LABEL[member.role] ?? member.role}
                 </span>
-                {canInvite && member.role !== "owner" ? (
+                {canInvite &&
+                member.role !== "owner" &&
+                !(member.role === "admin" && role !== "owner") ? (
                   <>
                     <select
                       className="field py-1 text-xs"
@@ -345,9 +347,6 @@ export function TeamWorkspace() {
                       onChange={(event) => void changeRole(member.userId, event.target.value as OrgRole)}
                     >
                       {role === "owner" ? <option value="admin">Admin</option> : null}
-                      {member.role === "admin" && role !== "owner" ? (
-                        <option value="admin">Admin</option>
-                      ) : null}
                       <option value="editor">Éditeur</option>
                       <option value="viewer">Lecteur</option>
                     </select>
