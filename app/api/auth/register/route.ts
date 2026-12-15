@@ -44,7 +44,12 @@ export async function POST(request: Request) {
     },
   });
   if (error || !data.user) {
-    const status = error?.code === "user_already_exists" ? 409 : 400;
+    const status =
+      error?.code === "user_already_exists"
+        ? 409
+        : error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit"
+          ? 429
+          : 400;
     const previewDebug =
       process.env.VERCEL_ENV === "preview"
         ? {
