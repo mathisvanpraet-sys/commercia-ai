@@ -21,7 +21,9 @@ import { AvisWorkspace } from "@/components/avis/avis-workspace";
 import { CalendarWorkspace } from "@/components/calendar/calendar-workspace";
 import { PlanGate } from "@/components/plan-gate";
 import { PlvWorkspace } from "@/components/plv/plv-workspace";
+import { ShopifyWorkspace } from "@/components/shopify/shopify-workspace";
 import { ToolIcon } from "@/components/tool-icon";
+import { VideoWorkspace } from "@/components/video/video-workspace";
 import { readActiveEstablishment } from "@/lib/org/establishment-context";
 
 const inputClass = "field mt-2 text-sm";
@@ -78,6 +80,10 @@ export function ToolScreen({ slug }: { slug: string }) {
         <CalendarWorkspace />
       ) : tool.slug === "avis" ? (
         <AvisWorkspace />
+      ) : tool.slug === "videos" ? (
+        <VideoWorkspace />
+      ) : tool.slug === "shopify" ? (
+        <ShopifyWorkspace />
       ) : (
         <Workspace tool={tool} />
       )}

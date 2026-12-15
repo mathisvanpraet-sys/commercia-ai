@@ -38,15 +38,15 @@ export const VIDEO_INTEGRATION: IntegrationReadiness = {
     },
   ],
   blockers: [
-    "No video provider API key configured",
-    "Storage + signed URL pipeline for video not implemented",
-    "UI still gated with operational:false",
+    "VIDEO_PROVIDER unset on this deployment",
+    "VIDEO_LIVE_ENABLED≠1 blocks paid OpenAI calls (intentional)",
+    "Private Storage signed URLs for completed live videos still to harden after first live job",
     "No human budget approval for per-second spend",
   ],
   nextSteps: [
-    "Pick one provider after comparing commercial license + FR data processing",
-    "Add env VIDEO_PROVIDER + key on Preview only",
-    "Implement /api/media/video end-to-end, then flip operational:true",
+    "Set VIDEO_PROVIDER=openai on Preview + OPENAI/VIDEO key",
+    "Owner sets VIDEO_LIVE_ENABLED=1 only when ready to spend",
+    "Save completed jobs via record_video_creation (Wave 7 SQL)",
   ],
 };
 
@@ -70,15 +70,15 @@ export const SHOPIFY_INTEGRATION: IntegrationReadiness = {
     },
   ],
   blockers: [
-    "No SHOPIFY_CLIENT_ID / SECRET in env",
-    "OAuth callback routes not implemented",
-    "Token storage encryption not implemented",
-    "No merchant authorization to connect a real shop",
+    "SHOPIFY_CLIENT_ID / SECRET / TOKEN_ENCRYPTION_KEY unset",
+    "Table shopify_connections requires Preview migration confirmation",
+    "Partner custom app + callback URL must match Preview host",
+    "No merchant authorization to connect a real shop yet",
   ],
   nextSteps: [
-    "Create Partner org + custom app (human)",
-    "Scopes: read_products (then read_inventory if needed)",
-    "Wire install + callback on Preview, encrypt tokens, then enable Business tool",
+    "Create Partner custom app; set env on Preview",
+    "Apply add-shopify-connections-v1.sql on Preview after owner OK",
+    "Connect a disposable shop; verify product read; publish only after human confirm",
   ],
 };
 

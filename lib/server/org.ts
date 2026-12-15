@@ -4,6 +4,7 @@ import { planAllows, type PlanId } from "@/lib/billing/plan-access";
 import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
 import { assertOrgAction, type OrgAction } from "@/lib/org/permissions";
 import { createInvitationToken, hashInvitationToken, normalizeInviteEmail } from "@/lib/org/invite-token";
+import { sanitizeOrgDisplayName } from "@/lib/org/org-name";
 import type { Establishment, OrgCampaign, Organization, OrganizationInvitation, OrganizationMember } from "@/lib/org/types";
 
 type Membership = { organizationId: string; role: OrgRole; billingUserId: string; orgName: string };
@@ -110,9 +111,130 @@ export async function requireBusinessPlan(plan: PlanId) {
   return { ok: true as const };
 }
 
+async function findOrgByBillingUser(admin: SupabaseClient, userId: string) {
+  const { data } = await admin
+    .from("organizations")
+    .select("id, name, billing_user_id, created_at")
+    .eq("billing_user_id", userId)
+    .maybeSingle();
+  return data ?? null;
+}
+
+async function ensureOwnerMembership(
+  admin: SupabaseClient,
+  organizationId: string,
+  userId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { data: existing } = await admin
+    .from("organization_members")
+    .select("user_id, role")
+    .eq("organization_id", organizationId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existing) return { ok: true };
+
+  const { error } = await admin.from("organization_members").insert({
+    organization_id: organizationId,
+    user_id: userId,
+    role: "owner",
+  });
+  if (error) {
+    // Race: another request inserted the row
+    const { data: again } = await admin
+      .from("organization_members")
+      .select("user_id")
+      .eq("organization_id", organizationId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (again) return { ok: true };
+    return { ok: false, error: "Impossible d'enregistrer le propriétaire." };
+  }
+  return { ok: true };
+}
+
+async function ensurePrimaryEstablishment(
+  admin: SupabaseClient,
+  organizationId: string,
+  primaryName: string,
+): Promise<{ ok: true; establishmentId: string } | { ok: false; error: string }> {
+  const { data: primary } = await admin
+    .from("establishments")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("is_primary", true)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (primary?.id) return { ok: true, establishmentId: primary.id };
+
+  // Any active establishment → promote as primary (avoids unique-index conflict)
+  const { data: anyActive } = await admin
+    .from("establishments")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .is("archived_at", null)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (anyActive?.id) {
+    await admin
+      .from("establishments")
+      .update({ is_primary: false })
+      .eq("organization_id", organizationId)
+      .eq("is_primary", true);
+    const { error: promoteError } = await admin
+      .from("establishments")
+      .update({ is_primary: true })
+      .eq("id", anyActive.id)
+      .eq("organization_id", organizationId);
+    if (!promoteError) return { ok: true, establishmentId: anyActive.id };
+  }
+
+  const { data: created, error: estError } = await admin
+    .from("establishments")
+    .insert({
+      organization_id: organizationId,
+      name: primaryName,
+      is_primary: true,
+    })
+    .select("id")
+    .single();
+  if (estError || !created) {
+    // Unique primary race: re-read
+    const { data: raced } = await admin
+      .from("establishments")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("is_primary", true)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (raced?.id) return { ok: true, establishmentId: raced.id };
+    return { ok: false, error: "Impossible de créer l'établissement principal." };
+  }
+  return { ok: true, establishmentId: created.id };
+}
+
+async function attachLegacyCreations(
+  admin: SupabaseClient,
+  userId: string,
+  organizationId: string,
+  establishmentId: string,
+) {
+  await admin
+    .from("creations")
+    .update({
+      organization_id: organizationId,
+      establishment_id: establishmentId,
+    })
+    .eq("user_id", userId)
+    .is("organization_id", null);
+}
+
 /**
  * Ensure a Business billing user has an organization + primary establishment.
- * Idempotent. Attaches legacy personal creations to the primary establishment.
+ * Idempotent and self-healing:
+ * - Org exists + membership → OK
+ * - Org exists without membership (orphan after unique billing_user_id) → attach owner + primary
+ * - Race on insert → recover by billing_user_id
  */
 export async function ensureBusinessOrganization(
   admin: SupabaseClient,
@@ -124,51 +246,67 @@ export async function ensureBusinessOrganization(
   const existing = await getMembershipForUser(admin, input.userId);
   if (existing) return { ok: true, membership: existing };
 
-  const orgName = (input.shopName || input.displayName || "Mon organisation").slice(0, 120);
+  const orgName = sanitizeOrgDisplayName(input.shopName, input.displayName, "Mon organisation");
+  const primaryName = sanitizeOrgDisplayName(input.shopName, orgName, "Établissement principal");
+
+  // Heal orphan org (unique billing_user_id already taken, membership missing)
+  const preexisting = await findOrgByBillingUser(admin, input.userId);
+  if (preexisting) {
+    const member = await ensureOwnerMembership(admin, preexisting.id, input.userId);
+    if (!member.ok) return { ok: false, status: 500, error: member.error };
+    const est = await ensurePrimaryEstablishment(admin, preexisting.id, primaryName);
+    if (!est.ok) return { ok: false, status: 500, error: est.error };
+    await attachLegacyCreations(admin, input.userId, preexisting.id, est.establishmentId);
+    const healed = await getMembershipForUser(admin, input.userId);
+    if (healed) return { ok: true, membership: healed };
+    return {
+      ok: true,
+      membership: {
+        organizationId: preexisting.id,
+        role: "owner",
+        billingUserId: input.userId,
+        orgName: String(preexisting.name),
+      },
+    };
+  }
+
   const { data: org, error: orgError } = await admin
     .from("organizations")
     .insert({ name: orgName, billing_user_id: input.userId })
     .select("id, name, billing_user_id, created_at")
     .single();
+
   if (orgError || !org) {
-    // Race: another request created it
-    const again = await getMembershipForUser(admin, input.userId);
-    if (again) return { ok: true, membership: again };
+    // Unique race or transient error — heal via billing_user_id
+    const raced = await findOrgByBillingUser(admin, input.userId);
+    if (raced) {
+      const member = await ensureOwnerMembership(admin, raced.id, input.userId);
+      if (!member.ok) return { ok: false, status: 500, error: member.error };
+      const est = await ensurePrimaryEstablishment(admin, raced.id, primaryName);
+      if (!est.ok) return { ok: false, status: 500, error: est.error };
+      await attachLegacyCreations(admin, input.userId, raced.id, est.establishmentId);
+      const again = await getMembershipForUser(admin, input.userId);
+      if (again) return { ok: true, membership: again };
+      return {
+        ok: true,
+        membership: {
+          organizationId: raced.id,
+          role: "owner",
+          billingUserId: input.userId,
+          orgName: String(raced.name),
+        },
+      };
+    }
     return { ok: false, status: 500, error: "Impossible de créer l'organisation." };
   }
 
-  const { error: memberError } = await admin.from("organization_members").insert({
-    organization_id: org.id,
-    user_id: input.userId,
-    role: "owner",
-  });
-  if (memberError) {
-    return { ok: false, status: 500, error: "Impossible d'enregistrer le propriétaire." };
-  }
+  const member = await ensureOwnerMembership(admin, org.id, input.userId);
+  if (!member.ok) return { ok: false, status: 500, error: member.error };
 
-  const primaryName = (input.shopName || orgName).slice(0, 120) || "Établissement principal";
-  const { data: establishment, error: estError } = await admin
-    .from("establishments")
-    .insert({
-      organization_id: org.id,
-      name: primaryName,
-      is_primary: true,
-    })
-    .select("id")
-    .single();
-  if (estError || !establishment) {
-    return { ok: false, status: 500, error: "Impossible de créer l'établissement principal." };
-  }
+  const est = await ensurePrimaryEstablishment(admin, org.id, primaryName);
+  if (!est.ok) return { ok: false, status: 500, error: est.error };
 
-  // Soft-attach legacy creations (no delete)
-  await admin
-    .from("creations")
-    .update({
-      organization_id: org.id,
-      establishment_id: establishment.id,
-    })
-    .eq("user_id", input.userId)
-    .is("organization_id", null);
+  await attachLegacyCreations(admin, input.userId, org.id, est.establishmentId);
 
   return {
     ok: true,

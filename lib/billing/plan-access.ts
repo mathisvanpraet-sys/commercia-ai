@@ -77,17 +77,30 @@ export function isToolOperational(slug: string): boolean {
 
 export type ToolCallDenial = "unknown" | "plan" | "not_operational";
 
+/**
+ * Optional runtime readiness override for gated integrations (server-side).
+ * Client UI still uses static TOOL_ACCESS.operational / dedicated workspaces.
+ */
+export type RuntimeToolReadiness = {
+  videos?: boolean;
+  shopify?: boolean;
+};
+
 /** Server-side gate: plan + operational flag. Never charge non-operational tools. */
 export function assertToolCallable(
   plan: PlanId,
   slug: string,
+  runtime?: RuntimeToolReadiness,
 ): { ok: true; access: ToolAccess } | { ok: false; reason: ToolCallDenial; access?: ToolAccess } {
   const access = TOOL_ACCESS[slug];
   if (!access) return { ok: false, reason: "unknown" };
   if (!planAllows(plan, access.minPlan)) {
     return { ok: false, reason: "plan", access };
   }
-  if (!access.operational) {
+  let ready = access.operational;
+  if (slug === "videos" && runtime?.videos !== undefined) ready = runtime.videos;
+  if (slug === "shopify" && runtime?.shopify !== undefined) ready = runtime.shopify;
+  if (!ready) {
     return { ok: false, reason: "not_operational", access };
   }
   return { ok: true, access };

@@ -1,30 +1,70 @@
-import { assertToolCallable } from "@/lib/billing/plan-access";
+import { assertToolCallable, VIDEO_QUOTAS } from "@/lib/billing/plan-access";
 import { VIDEO_INTEGRATION } from "@/lib/integrations/upcoming";
+import { buildVideoPrompt, resolveVideoProvider } from "@/lib/media/video-resolve";
+import {
+  isVideoLiveEnabled,
+  isVideoProviderReady,
+  parseVideoFormat,
+} from "@/lib/media/video-provider";
 import { accountContext } from "@/lib/server/account-source";
+import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
+import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 /**
- * Video generation entry (V2).
- * Never returns a fake completed video. No quota consume without a real provider.
+ * Video generation API.
+ * - Never invents a completed MP4 without a provider.
+ * - Paid OpenAI calls require VIDEO_LIVE_ENABLED=1 (explicit owner opt-in).
+ * - Quota debit happens only on successful save of a completed job (separate action).
  */
-function notConfiguredResponse() {
-  return NextResponse.json(
-    {
-      error: "Aucun fournisseur vidéo n'est configuré. Aucune vidéo factice n'est renvoyée.",
-      readiness: {
-        status: VIDEO_INTEGRATION.status,
-        estimatedSetupCost: VIDEO_INTEGRATION.estimatedSetupCost,
-        blockers: VIDEO_INTEGRATION.blockers,
-      },
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const jobId = url.searchParams.get("jobId")?.trim() ?? "";
+  if (!jobId) {
+    return NextResponse.json({
+      ready: isVideoProviderReady(),
+      liveEnabled: isVideoLiveEnabled(),
+      readiness: VIDEO_INTEGRATION,
+    });
+  }
+
+  const context = await accountContext();
+  if (context.kind === "none") {
+    return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  }
+
+  const provider = resolveVideoProvider();
+  if (!provider) {
+    return NextResponse.json({ error: "Fournisseur vidéo non configuré." }, { status: 503 });
+  }
+  const job = await provider.getJob(jobId);
+  if (!job) {
+    return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
+  }
+  return NextResponse.json({
+    job: {
+      id: job.id,
+      status: job.status,
+      format: job.format,
+      provider: job.provider,
+      error: job.error ?? null,
+      durationSeconds: job.durationSeconds ?? null,
+      hasVideo: Boolean(job.videoPath),
+      liveBilled: job.liveBilled,
+      // Never return mock:// as a playable URL to the client as if it were Storage
+      previewUrl: job.videoPath?.startsWith("mock://") ? null : null,
     },
-    { status: 503 },
-  );
+  });
 }
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
+  const action = typeof body?.action === "string" ? body.action : "create";
   const tool = typeof body?.tool === "string" ? body.tool.trim() : "videos";
+  const idemKey = readIdempotencyKey(request);
 
   const context = await accountContext();
   if (context.kind === "none") {
@@ -32,40 +72,187 @@ export async function POST(request: Request) {
   }
 
   if (context.kind === "local") {
-    const gate = assertToolCallable(context.localUser.plan, tool);
-    if (!gate.ok) {
-      return NextResponse.json(
-        {
-          error:
-            gate.reason === "not_operational"
-              ? "La génération vidéo n'est pas encore opérationnelle."
-              : "Votre offre ne permet pas cet outil vidéo.",
-        },
-        { status: gate.reason === "not_operational" ? 503 : 403 },
-      );
-    }
-    return notConfiguredResponse();
+    return NextResponse.json(
+      { error: "La vidéo nécessite un compte Supabase Preview." },
+      { status: 400 },
+    );
   }
 
   const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
   if ("error" in loaded) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }
+  const account = loaded.account;
+  const userId = context.authUser.id;
+  const guard = createRequestGuard({
+    userId,
+    supabase: context.supabase,
+  });
 
-  if (!loaded.account.isAdmin) {
-    const gate = assertToolCallable(loaded.account.plan, tool);
+  if (!account.isAdmin) {
+    const gate = assertToolCallable(account.plan, tool, {
+      videos: isVideoProviderReady(),
+    });
     if (!gate.ok) {
       return NextResponse.json(
         {
           error:
             gate.reason === "not_operational"
-              ? "La génération vidéo n'est pas encore opérationnelle. Aucun quota n'a été consommé."
+              ? "La génération vidéo n'est pas opérationnelle (fournisseur non configuré)."
               : "Votre offre ne permet pas cet outil vidéo.",
+          readiness: VIDEO_INTEGRATION,
         },
         { status: gate.reason === "not_operational" ? 503 : 403 },
       );
     }
   }
 
-  return notConfiguredResponse();
+  const adminClient = createSupabaseAdminClient();
+  const orgGate = await gateOrgGeneration({ adminClient, userId, account });
+  if (!orgGate.ok) {
+    return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
+  }
+
+  const provider = resolveVideoProvider();
+  if (!provider) {
+    return NextResponse.json(
+      {
+        error: "Aucun fournisseur vidéo n'est configuré. Aucune vidéo factice n'est renvoyée.",
+        readiness: VIDEO_INTEGRATION,
+        configHint: {
+          VIDEO_PROVIDER: "openai | mock (mock interdit en Production)",
+          VIDEO_LIVE_ENABLED: "1 uniquement pour autoriser un appel payant",
+          VIDEO_OPENAI_API_KEY: "optionnel si OPENAI_API_KEY déjà présent",
+        },
+      },
+      { status: 503 },
+    );
+  }
+
+  if (action === "create") {
+    const fields =
+      body?.fields && typeof body.fields === "object"
+        ? (body.fields as Record<string, string>)
+        : {};
+    const format = parseVideoFormat(fields.format ?? body?.format);
+    const prompt = buildVideoPrompt({
+      ...fields,
+      description: fields.description || fields.prompt || String(body?.prompt ?? ""),
+    });
+    if (!format || prompt.length < 12) {
+      return NextResponse.json(
+        { error: "Indiquez un format (9:16, 1:1 ou 16:9) et une description d'au moins 12 caractères." },
+        { status: 400 },
+      );
+    }
+
+    const videoLimit = account.quotas?.videos.limit ?? VIDEO_QUOTAS[account.plan];
+    const videoUsed = account.quotas?.videos.used ?? 0;
+    if (!account.isAdmin && videoUsed >= videoLimit) {
+      return NextResponse.json(
+        { error: `Quota vidéo épuisé (${videoUsed}/${videoLimit}).` },
+        { status: 403 },
+      );
+    }
+
+    if (idemKey) {
+      const begun = await guard.beginIdempotent(idemKey, "media.video.create");
+      if (begun.state === "in_progress") {
+        return NextResponse.json({ error: "Requête déjà en cours." }, { status: 409 });
+      }
+      if (begun.state === "done") {
+        return NextResponse.json(begun.responseBody, { status: begun.responseStatus });
+      }
+    }
+
+    const job = await provider.createJob({
+      prompt,
+      format,
+      sector: fields.sector,
+      commerceType: fields.commerceType,
+      objective: fields.objective,
+      tone: fields.tone,
+      style: fields.style,
+      product: fields.produit || fields.product,
+      durationSeconds: Number(fields.durationSeconds) || 5,
+    });
+
+    const payload = {
+      kind: "video-job" as const,
+      debited: false as const,
+      job: {
+        id: job.id,
+        status: job.status,
+        format: job.format,
+        provider: job.provider,
+        error: job.error ?? null,
+        liveBilled: job.liveBilled,
+      },
+      notice:
+        job.status === "failed"
+          ? job.error
+          : "Job créé. Aucun crédit vidéo n'est débité tant que la vidéo n'est pas terminée et sauvegardée.",
+    };
+    if (idemKey) await guard.completeIdempotent(idemKey, job.status === "failed" ? 422 : 200, payload);
+    return NextResponse.json(payload, { status: job.status === "failed" ? 422 : 200 });
+  }
+
+  if (action === "save") {
+    // Debit only after completed job — persistence via record_video_creation when SQL ready.
+    const jobId = typeof body?.jobId === "string" ? body.jobId.trim() : "";
+    if (!jobId) {
+      return NextResponse.json({ error: "jobId manquant." }, { status: 400 });
+    }
+    const job = await provider.getJob(jobId);
+    if (!job) {
+      return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
+    }
+    if (job.status !== "completed") {
+      return NextResponse.json(
+        { error: "La vidéo n'est pas encore terminée. Aucun crédit n'a été débité." },
+        { status: 409 },
+      );
+    }
+    if (!adminClient) {
+      return NextResponse.json({ error: "Client admin indisponible." }, { status: 503 });
+    }
+
+    const title = (typeof body?.title === "string" ? body.title : "Vidéo IA").slice(0, 200);
+    const content = JSON.stringify({
+      kind: "video",
+      jobId: job.id,
+      format: job.format,
+      provider: job.provider,
+      durationSeconds: job.durationSeconds ?? null,
+      status: "completed",
+      // mock paths are not public URLs
+      videoPath: job.videoPath?.startsWith("mock://") ? null : job.videoPath ?? null,
+    });
+
+    const { data, error } = await adminClient.rpc("record_video_creation", {
+      p_tool: "videos",
+      p_title: title,
+      p_content: content,
+      p_demo: false,
+      p_establishment_id: null,
+    });
+    if (error) {
+      return NextResponse.json(
+        {
+          error: error.message.includes("quota")
+            ? "Quota vidéo insuffisant."
+            : "Enregistrement impossible. Aucun crédit débité si l'RPC a refusé.",
+        },
+        { status: 403 },
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      debited: true,
+      creation: data,
+      notice: "Vidéo sauvegardée. Crédit vidéo débité après succès.",
+    });
+  }
+
+  return NextResponse.json({ error: "Action inconnue." }, { status: 400 });
 }

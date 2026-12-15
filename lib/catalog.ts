@@ -499,12 +499,23 @@ export const tools: Tool[] = [
     slug: "videos",
     title: "Vidéos publicitaires IA",
     menu: "Vidéos IA",
-    summary: "Scripts et rendus vidéo pour les réseaux sociaux.",
+    summary: "Vidéos promotionnelles pour votre commerce (fournisseur configuré requis).",
     description:
-      "La génération vidéo nécessite un fournisseur externe. Aucun rendu factice n'est proposé tant qu'il n'est pas configuré.",
+      "Configurez VIDEO_PROVIDER sur le serveur. Aucun appel payant sans VIDEO_LIVE_ENABLED=1. Quota débité uniquement après sauvegarde d'une vidéo terminée.",
     minPlan: getToolAccess("videos")?.minPlan ?? "pro",
     fields: [
-      { name: "produit", label: "Produit ou offre", placeholder: "Lancement collection printemps" },
+      {
+        name: "description",
+        label: "Description de la vidéo",
+        placeholder: "Ambiance chaleureuse, vitrine du week-end, focus produits locaux…",
+        type: "textarea",
+      },
+      { name: "sector", label: "Secteur", placeholder: "Boulangerie, mode, restaurant…" },
+      { name: "commerceType", label: "Type de commerce", placeholder: "Boutique de proximité" },
+      { name: "objective", label: "Objectif marketing", placeholder: "Trafic en magasin" },
+      { name: "tone", label: "Ton", placeholder: "Chaleureux, premium…" },
+      { name: "style", label: "Style visuel", placeholder: "Photoréaliste, cinéma léger…" },
+      { name: "produit", label: "Produit ou offre", placeholder: "Menu du jour -20 %" },
       {
         name: "format",
         label: "Format",
@@ -518,14 +529,14 @@ export const tools: Tool[] = [
     slug: "shopify",
     title: "Connexion Shopify",
     menu: "Shopify",
-    summary: "Importez vos produits pour générer des contenus.",
+    summary: "Connectez votre boutique pour lire les produits et préparer des textes (validation humaine).",
     description:
-      "L'OAuth Shopify sera activé lorsque les identifiants d'application seront configurés. Aucun jeton n'est stocké dans le navigateur.",
+      "OAuth officiel. Jetons chiffrés côté serveur uniquement. Publication Shopify uniquement après prévisualisation et confirmation.",
     minPlan: getToolAccess("shopify")?.minPlan ?? "business",
     fields: [
       {
         name: "boutique",
-        label: "Nom de la boutique",
+        label: "Domaine boutique",
         placeholder: "ma-boutique.myshopify.com",
       },
     ],

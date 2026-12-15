@@ -1,0 +1,214 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AppShell } from "@/components/app-shell";
+
+type Connection = { id: string; shopDomain: string; scope: string; connectedAt: string };
+type Product = {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  price: string | null;
+  imageUrl: string | null;
+};
+
+export function ShopifyWorkspace() {
+  const search = useSearchParams();
+  const [shop, setShop] = useState("");
+  const [appConfigured, setAppConfigured] = useState(false);
+  const [tableReady, setTableReady] = useState(true);
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [migrationHint, setMigrationHint] = useState<string | null>(null);
+
+  const loadStatus = useCallback(async () => {
+    const response = await fetch("/api/shopify/status", { credentials: "same-origin" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setError(typeof data.error === "string" ? data.error : "Statut Shopify indisponible.");
+      return;
+    }
+    setAppConfigured(Boolean(data.appConfigured));
+    setTableReady(Boolean(data.tableReady));
+    setConnections(data.connections ?? []);
+    setMigrationHint(typeof data.migrationHint === "string" ? data.migrationHint : null);
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+    const flag = search.get("shopify");
+    if (flag === "connected") setInfo("Boutique connectée. Les jetons restent côté serveur.");
+    if (flag && flag !== "connected") setError(`Connexion Shopify : ${flag}`);
+  }, [loadStatus, search]);
+
+  async function connect(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const response = await fetch("/api/shopify/install", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ shop }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) {
+      setError(typeof data.error === "string" ? data.error : "Installation impossible.");
+      return;
+    }
+    if (typeof data.installUrl === "string") {
+      window.location.assign(data.installUrl);
+    }
+  }
+
+  async function loadProducts() {
+    setBusy(true);
+    setError("");
+    const response = await fetch("/api/shopify/products", { credentials: "same-origin" });
+    const data = await response.json().catch(() => ({}));
+    setBusy(false);
+    if (!response.ok) {
+      setError(typeof data.error === "string" ? data.error : "Lecture produits impossible.");
+      return;
+    }
+    setProducts(data.products ?? []);
+    setInfo(typeof data.notice === "string" ? data.notice : "Produits chargés.");
+  }
+
+  async function disconnect(connectionId: string) {
+    if (!confirm("Déconnecter cette boutique ?")) return;
+    setBusy(true);
+    const response = await fetch("/api/shopify/disconnect", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ connectionId }),
+    });
+    setBusy(false);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setError(typeof data.error === "string" ? data.error : "Déconnexion impossible.");
+      return;
+    }
+    setProducts([]);
+    await loadStatus();
+  }
+
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-3xl space-y-6">
+        <section className="surface-card p-5 md:p-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Business</p>
+          <h1 className="page-title mt-1 font-display">Shopify</h1>
+          <p className="mt-3 text-sm text-muted">
+            OAuth officiel. Jetons chiffrés serveur. Aucune publication automatique — prévisualisation
+            obligatoire avant toute écriture boutique.
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            App configurée : {appConfigured ? "oui" : "non"} · Table connexions :{" "}
+            {tableReady ? "oui" : "non"}
+          </p>
+          {migrationHint ? (
+            <p className="mt-3 rounded-2xl border border-line bg-white/5 p-3 text-xs text-muted">
+              {migrationHint}
+            </p>
+          ) : null}
+          {error ? <p className="mt-4 text-sm text-rose-300">{error}</p> : null}
+          {info ? <p className="mt-4 text-sm text-turquoise">{info}</p> : null}
+        </section>
+
+        <form onSubmit={connect} className="surface-card flex flex-col gap-3 p-5 md:flex-row md:items-end md:p-6">
+          <label className="flex-1 text-sm">
+            Domaine boutique
+            <input
+              className="field mt-1 text-sm"
+              placeholder="ma-boutique.myshopify.com"
+              value={shop}
+              onChange={(e) => setShop(e.target.value)}
+              required
+            />
+          </label>
+          <button
+            type="submit"
+            className="btn-primary disabled:opacity-60"
+            disabled={busy || !appConfigured}
+          >
+            Connecter via OAuth
+          </button>
+        </form>
+
+        <section className="surface-card space-y-3 p-5 md:p-6">
+          <h2 className="font-display text-xl">Connexions</h2>
+          {!connections.length ? (
+            <p className="text-sm text-muted">Aucune boutique connectée.</p>
+          ) : (
+            connections.map((c) => (
+              <div
+                key={c.id}
+                className="flex flex-col gap-2 rounded-2xl border border-line bg-white/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <p className="font-medium">{c.shopDomain}</p>
+                  <p className="text-xs text-muted">Scopes : {c.scope || "—"}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs"
+                    disabled={busy}
+                    onClick={() => void loadProducts()}
+                  >
+                    Charger produits
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs"
+                    disabled={busy}
+                    onClick={() => void disconnect(c.id)}
+                  >
+                    Déconnecter
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+
+        {products.length ? (
+          <section className="surface-card space-y-3 p-5 md:p-6">
+            <h2 className="font-display text-xl">Produits (lecture seule)</h2>
+            <ul className="space-y-3">
+              {products.map((p) => (
+                <li key={p.id} className="rounded-2xl border border-line bg-white/5 p-4">
+                  <p className="font-medium">{p.title}</p>
+                  <p className="mt-1 text-xs text-muted">
+                    {p.status}
+                    {p.price ? ` · ${p.price}` : ""}
+                  </p>
+                  <p className="mt-2 line-clamp-3 text-sm text-muted">{p.description || "Sans description"}</p>
+                  <p className="mt-2 text-xs text-muted">
+                    Génération IA / publication : utilisez les outils texte après copie manuelle — écriture
+                    Shopify réservée à une validation humaine (pas d&apos;auto-push ici).
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <p className="text-sm">
+          <Link href="/dashboard" className="font-semibold text-accent">
+            ← Tableau de bord
+          </Link>
+        </p>
+      </div>
+    </AppShell>
+  );
+}
