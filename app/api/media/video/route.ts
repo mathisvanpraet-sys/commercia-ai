@@ -1,5 +1,6 @@
 import { assertToolCallable, VIDEO_QUOTAS } from "@/lib/billing/plan-access";
 import { VIDEO_INTEGRATION } from "@/lib/integrations/upcoming";
+import { assertVideoJobOwner, registerVideoJobOwner } from "@/lib/media/video-job-owners";
 import { buildVideoPrompt, resolveVideoProvider } from "@/lib/media/video-resolve";
 import {
   isVideoLiveEnabled,
@@ -23,6 +24,12 @@ import { NextResponse } from "next/server";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const jobId = url.searchParams.get("jobId")?.trim() ?? "";
+
+  const context = await accountContext();
+  if (context.kind === "none") {
+    return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  }
+
   if (!jobId) {
     const provider = resolveVideoProvider();
     const providerId = provider?.id ?? null;
@@ -31,13 +38,18 @@ export async function GET(request: Request) {
       liveEnabled: isVideoLiveEnabled(),
       providerId,
       isMock: providerId === "mock",
-      readiness: VIDEO_INTEGRATION,
+      // Authenticated only — do not expose full blockers/setup path publicly.
+      readiness: {
+        id: VIDEO_INTEGRATION.id,
+        status: VIDEO_INTEGRATION.status,
+      },
     });
   }
 
-  const context = await accountContext();
-  if (context.kind === "none") {
-    return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  const pollUserId =
+    context.kind === "supabase" ? context.authUser.id : context.kind === "local" ? "local" : "";
+  if (!pollUserId || !assertVideoJobOwner(jobId, pollUserId)) {
+    return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
   }
 
   const provider = resolveVideoProvider();
@@ -162,6 +174,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const rateOk = await guard.claimRateLimit("generate:videos", 6, 60);
+    if (!rateOk) {
+      return NextResponse.json(
+        { error: "Trop de tentatives vidéo. Réessayez dans une minute." },
+        { status: 429 },
+      );
+    }
+
     if (idemKey) {
       const begun = await guard.beginIdempotent(idemKey, "media.video.create");
       if (begun.state === "in_progress") {
@@ -183,6 +203,7 @@ export async function POST(request: Request) {
       product: fields.produit || fields.product,
       durationSeconds: Number(fields.durationSeconds) || 5,
     });
+    registerVideoJobOwner(job.id, userId);
 
     const isMock = job.provider === "mock";
     const payload = {
@@ -213,6 +234,9 @@ export async function POST(request: Request) {
     const jobId = typeof body?.jobId === "string" ? body.jobId.trim() : "";
     if (!jobId) {
       return NextResponse.json({ error: "jobId manquant." }, { status: 400 });
+    }
+    if (!assertVideoJobOwner(jobId, userId)) {
+      return NextResponse.json({ error: "Job introuvable." }, { status: 404 });
     }
     const job = await provider.getJob(jobId);
     if (!job) {

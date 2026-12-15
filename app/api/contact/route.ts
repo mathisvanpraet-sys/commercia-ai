@@ -1,7 +1,16 @@
+import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const ip = clientIpFromRequest(request);
+  if (!claimIpRateLimit(`contact:${ip}`, 5, 600)) {
+    return NextResponse.json(
+      { error: "Trop de messages. Réessayez dans quelques minutes." },
+      { status: 429 },
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim() : "";

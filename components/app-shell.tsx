@@ -98,7 +98,12 @@ function Shell({ children }: { children: React.ReactNode }) {
     <>
       {NAV_CATEGORIES.map((category) => {
         const tools = toolsForCategory(category);
-        const links = category.links ?? [];
+        const links = (category.links ?? []).filter((link) => {
+          if (!link.minPlan) return true;
+          if (!account) return false;
+          if (account.isAdmin) return true;
+          return planAllows(account.plan, link.minPlan);
+        });
         if (!tools.length && !links.length) return null;
         return (
           <div key={category.id} className={category.id === "primary" ? "mt-6" : "mt-5"}>

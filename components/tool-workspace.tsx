@@ -59,11 +59,15 @@ function creationPreview(creation: Creation) {
 export function ToolScreen({ slug }: { slug: string }) {
   const tool = getTool(slug);
 
-  if (!tool) {
+  if (!tool || tool.listed === false) {
     return (
       <AppShell>
         <div className="surface-card mx-auto max-w-xl p-8">
           <h1 className="font-display text-3xl">Outil introuvable</h1>
+          <p className="mt-2 text-sm text-muted">
+            Cet outil n&apos;est pas proposé dans le catalogue. Utilisez Instagram, Facebook ou
+            Descriptions.
+          </p>
           <Link href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-accent">
             Retour au tableau de bord
           </Link>

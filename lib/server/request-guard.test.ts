@@ -22,6 +22,7 @@ test.beforeEach(() => {
 
 test("allowlist: known buckets have fixed ceilings; unknown rejected", () => {
   assert.deepEqual(resolveRateLimitPolicy("generate:instagram"), { limit: 8, windowSeconds: 60 });
+  assert.deepEqual(resolveRateLimitPolicy("generate:videos"), { limit: 6, windowSeconds: 60 });
   assert.deepEqual(resolveRateLimitPolicy("calendrier:generate"), { limit: 6, windowSeconds: 60 });
   assert.deepEqual(resolveRateLimitPolicy("avis:assist"), { limit: 20, windowSeconds: 60 });
   assert.equal(resolveRateLimitPolicy("evil:bucket"), null);

@@ -406,10 +406,17 @@ export function MarketingWorkspace() {
         </form>
         {strategy ? (
           <div className="mt-4 rounded-2xl border border-line bg-white/5 p-4 text-sm">
-            <p className="font-medium">Suggestions (modifiables avant validation)</p>
-            <pre className="mt-3 overflow-auto whitespace-pre-wrap text-xs text-muted">
-              {JSON.stringify(strategy, null, 2)}
-            </pre>
+            <p className="font-medium">Suggestions (modèle local — pas d&apos;IA payante)</p>
+            <ul className="mt-3 space-y-2 text-muted">
+              {Object.entries(strategy).map(([key, value]) => (
+                <li key={key}>
+                  <span className="font-semibold text-ink">{key}</span>
+                  <span className="mt-1 block whitespace-pre-wrap text-xs">
+                    {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
       </section>

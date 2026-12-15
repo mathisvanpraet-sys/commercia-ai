@@ -9,12 +9,19 @@ export type NavCategoryId =
   | "commerce"
   | "account";
 
+export type NavLink = {
+  href: string;
+  label: string;
+  /** Hide unless plan ≥ this (Business-only destinations). */
+  minPlan?: "free" | "premium" | "pro" | "business";
+};
+
 export type NavCategory = {
   id: NavCategoryId;
   label: string;
   /** Tool slugs in display order; only listed + known tools appear. */
   toolSlugs?: string[];
-  links?: Array<{ href: string; label: string }>;
+  links?: NavLink[];
 };
 
 /** Sidebar information architecture — only real destinations. */
@@ -25,7 +32,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     links: [
       { href: "/dashboard", label: "Tableau de bord" },
       { href: "/creations", label: "Mes créations" },
-      { href: "/etablissements", label: "Établissements" },
+      { href: "/etablissements", label: "Établissements", minPlan: "business" },
     ],
   },
   {
@@ -42,7 +49,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     id: "marketing",
     label: "Gestion marketing",
     toolSlugs: ["calendrier", "assistant"],
-    links: [{ href: "/marketing", label: "Campagnes & stratégie" }],
+    links: [{ href: "/marketing", label: "Campagnes & stratégie", minPlan: "business" }],
   },
   {
     id: "clients",
@@ -60,7 +67,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     links: [
       { href: "/tarifs", label: "Mon abonnement" },
       { href: "/parametres", label: "Paramètres" },
-      { href: "/parametres/equipe", label: "Équipe" },
+      { href: "/parametres/equipe", label: "Équipe", minPlan: "business" },
     ],
   },
 ];
