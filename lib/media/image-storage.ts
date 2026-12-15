@@ -123,10 +123,20 @@ export async function uploadCreationImage(input: {
   return { ok: true, path };
 }
 
+/** Reject path traversal / absolute paths before any Storage sign (incl. admin fallback). */
+export function isSafeCreationImagePath(path: string): boolean {
+  const p = path.trim();
+  if (!p || p.length > 512) return false;
+  if (p.includes("..") || p.startsWith("/") || p.includes("\\")) return false;
+  // Expect `{userId}/...` (optional plv-bg subfolder).
+  return /^[0-9a-f-]{8,}\/[A-Za-z0-9._/-]+$/i.test(p);
+}
+
 export async function signCreationImageUrl(
   supabase: SupabaseClient,
   path: string,
 ): Promise<string | null> {
+  if (!isSafeCreationImagePath(path)) return null;
   const { data, error } = await supabase.storage
     .from(CREATION_IMAGES_BUCKET)
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);

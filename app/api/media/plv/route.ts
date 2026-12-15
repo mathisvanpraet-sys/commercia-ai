@@ -92,11 +92,15 @@ function recordImageErrorResponse(
   );
 }
 
-async function gateUser() {
+async function gateUser(action: "background" | "save") {
   const context = await accountContext();
   if (context.kind === "none") {
     return { error: NextResponse.json({ error: "Connectez-vous pour créer une affiche." }, { status: 401 }) };
   }
+
+  // Backgrounds do not debit image credits — only plan/tool access + soft cost-event cap.
+  // Saves debit one image credit and must respect monthly IMAGE_QUOTAS.
+  const requiresImageCredit = action === "save";
 
   if (context.kind === "supabase") {
     const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
@@ -118,7 +122,7 @@ async function gateUser() {
     }
     const imageLimit = account.quotas?.images.limit ?? IMAGE_QUOTAS[account.plan];
     const imageUsed = account.quotas?.images.used ?? 0;
-    if (imageUsed >= imageLimit) {
+    if (requiresImageCredit && imageUsed >= imageLimit) {
       return {
         error: NextResponse.json(
           { error: imageQuotaMessage(imageLimit, account.plan) },
@@ -145,9 +149,11 @@ async function gateUser() {
       ),
     };
   }
-  const quota = assertImageQuota(context.localUser.id);
-  if ("error" in quota && quota.error) {
-    return { error: NextResponse.json({ error: quota.error }, { status: 403 }) };
+  if (requiresImageCredit) {
+    const quota = assertImageQuota(context.localUser.id);
+    if ("error" in quota && quota.error) {
+      return { error: NextResponse.json({ error: quota.error }, { status: 403 }) };
+    }
   }
   return {
     context,
@@ -176,7 +182,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const gated = await gateUser();
+    const gated = await gateUser(action);
     if ("error" in gated && gated.error) return gated.error;
 
     const userId = gated.userId!;

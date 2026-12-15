@@ -150,16 +150,16 @@ export async function POST(request: Request) {
       );
     }
 
+    const context = await accountContext();
+    if (context.kind === "none") {
+      return NextResponse.json({ error: "Connectez-vous pour générer un visuel." }, { status: 401 });
+    }
+
     if (!isImageProviderConfigured()) {
       return NextResponse.json(
         { error: "Aucun fournisseur d'images n'est configuré. Aucun quota n'a été consommé." },
         { status: 503 },
       );
-    }
-
-    const context = await accountContext();
-    if (context.kind === "none") {
-      return NextResponse.json({ error: "Connectez-vous pour générer un visuel." }, { status: 401 });
     }
 
     const cleaned = cleanImageFields(tool, body?.fields);

@@ -50,7 +50,7 @@ function saveCreds(patch) {
   return next;
 }
 
-function vercelCurl(path, { method = "GET", data, jarPath } = {}) {
+function vercelCurl(path, { method = "GET", data, jarPath, bearer } = {}) {
   const WORK = mkdtempSync(join(tmpdir(), "auth-real-"));
   const bodyFile = join(WORK, "body.json");
   const outFile = join(WORK, "out.txt");
@@ -79,6 +79,10 @@ function vercelCurl(path, { method = "GET", data, jarPath } = {}) {
     "--write-out",
     "%{http_code}",
   ];
+  const token = typeof bearer === "string" ? bearer.trim() : "";
+  if (token) {
+    args.push("--header", `Authorization: Bearer ${token}`);
+  }
   if (data !== undefined) {
     args.push("--header", "Content-Type: application/json");
     args.push("--data-binary", `@${bodyFile}`);
@@ -328,9 +332,20 @@ if (mode === "sync-password") {
     console.log(JSON.stringify({ ok: false, error: "missing_creds_file", credsFile: CREDS_FILE }));
     process.exit(1);
   }
+  if (!(process.env.CRON_SECRET || "").trim()) {
+    console.log(
+      JSON.stringify({
+        ok: false,
+        error: "CRON_SECRET_required",
+        hint: "Preview password sync requires Authorization Bearer CRON_SECRET (no open Preview auth).",
+      }),
+    );
+    process.exit(1);
+  }
   const r = vercelCurl("/api/ops/preview-auth-sync-password", {
     method: "POST",
     data: { email: creds.email },
+    bearer: process.env.CRON_SECRET.trim(),
   });
   const password = typeof r.json?.password === "string" ? r.json.password : null;
   const ok = r.status === 200 && r.json?.ok === true && Boolean(password);

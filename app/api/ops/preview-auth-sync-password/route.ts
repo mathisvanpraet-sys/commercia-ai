@@ -28,9 +28,9 @@ function previewOnly(): NextResponse | null {
   return null;
 }
 
+/** Password sync always requires CRON_SECRET — never open Preview alone. */
 function authorizePreviewOps(request: Request): boolean {
-  if (authorizeCronRequest(request)) return true;
-  return (process.env.VERCEL_ENV || "").trim() === "preview";
+  return authorizeCronRequest(request);
 }
 
 function isAllowedE2eEmail(email: string): boolean {
