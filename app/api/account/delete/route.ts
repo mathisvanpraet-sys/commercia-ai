@@ -1,5 +1,6 @@
 import { ACCOUNT_DELETE_PHRASE, deleteSupabaseAccountData } from "@/lib/server/account-deletion";
 import { accountContext } from "@/lib/server/account-source";
+import { assertAccountDeleteAllowed } from "@/lib/server/org-account-guards";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
@@ -54,6 +55,11 @@ export async function POST(request: Request) {
       { error: "Suppression indisponible : client administratif non configuré." },
       { status: 503 },
     );
+  }
+
+  const orgGate = await assertAccountDeleteAllowed(admin, context.authUser.id);
+  if (!orgGate.ok) {
+    return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
   }
 
   const result = await deleteSupabaseAccountData({

@@ -294,7 +294,20 @@ export async function ensureBusinessOrganization(
         },
       };
     }
-    return { ok: false, status: 500, error: "Impossible de créer l'organisation." };
+    console.error(
+      JSON.stringify({
+        scope: "org.bootstrap",
+        event: "create_failed",
+        code: orgError?.code ?? "unknown",
+        // Never log userId / shop names here
+      }),
+    );
+    return {
+      ok: false,
+      status: 500,
+      error:
+        "Impossible de créer l'organisation. Vérifiez les migrations organisations sur Preview et le client administratif.",
+    };
   }
 
   const member = await ensureOwnerMembership(admin, org.id, input.userId);

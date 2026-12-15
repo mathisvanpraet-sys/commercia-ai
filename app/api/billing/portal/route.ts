@@ -1,4 +1,6 @@
 import { accountContext } from "@/lib/server/account-source";
+import { assertOrgBillingOwner } from "@/lib/server/org-account-guards";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { appOrigin } from "@/lib/site";
 import { createStripeClient } from "@/lib/billing/stripe-server";
@@ -34,6 +36,14 @@ export async function POST(request: Request) {
       { error: "Le mode administrateur n'utilise pas le portail de paiement." },
       { status: 403 },
     );
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (admin) {
+    const billingGate = await assertOrgBillingOwner(admin, context.authUser.id);
+    if (!billingGate.ok) {
+      return NextResponse.json({ error: billingGate.error }, { status: billingGate.status });
+    }
   }
 
   const { data: subscription, error } = await context.supabase
