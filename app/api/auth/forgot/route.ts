@@ -1,3 +1,4 @@
+import { authRecoveryRedirectTo } from "@/lib/auth/redirects";
 import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { appOrigin } from "@/lib/site";
 import { mailConfig, recoveryEmail, sendMail } from "@/lib/server/mail";
@@ -44,8 +45,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Indiquez un e-mail valide." }, { status: 400 });
   }
 
-  const origin = appOrigin(request);
-  const redirectTo = `${origin}/auth/recuperation`;
+  const redirectTo = authRecoveryRedirectTo(appOrigin(request));
   const admin = createSupabaseAdminClient();
   const mail = mailConfig();
 

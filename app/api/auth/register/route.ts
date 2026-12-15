@@ -1,3 +1,4 @@
+import { authSignupRedirectTo } from "@/lib/auth/redirects";
 import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { appOrigin } from "@/lib/site";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
@@ -34,13 +35,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "L'inscription est indisponible pour le moment." }, { status: 503 });
   }
 
-  const origin = appOrigin(request);
   const { data, error } = await route.supabase.auth.signUp({
     email,
     password,
     options: {
       data: { name },
-      emailRedirectTo: `${origin}/auth/recuperation?type=signup`,
+      emailRedirectTo: authSignupRedirectTo(appOrigin(request)),
     },
   });
   if (error || !data.user) {

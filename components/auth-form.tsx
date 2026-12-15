@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
-import { loginAccount, registerAccount } from "@/lib/account";
+import { loginAccount, registerAccount, resendSignupVerification } from "@/lib/account";
 
 function safeNextPath(value: string | null) {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
@@ -29,6 +29,8 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
     confirmed ? "E-mail confirmé. Vous pouvez vous connecter." : ""
   );
   const [loading, setLoading] = useState(false);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [resending, setResending] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -39,6 +41,7 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       if (registering) {
         const created = await registerAccount({ name, email, password });
         if (created.confirmationRequired) {
+          setAwaitingConfirmation(true);
           setNotice("Compte créé. Confirmez votre e-mail, puis connectez-vous.");
           setLoading(false);
           return;
@@ -51,6 +54,23 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
       setLoading(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    if (!email.trim()) {
+      setError("Indiquez l'e-mail utilisé à l'inscription.");
+      return;
+    }
+    setResending(true);
+    setError("");
+    try {
+      const result = await resendSignupVerification(email.trim());
+      setNotice(result.message || "Nouveau lien de confirmation demandé.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Renvoi impossible.");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -127,6 +147,17 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       <button type="submit" disabled={loading} className="btn-primary mt-6 w-full disabled:opacity-60">
         {loading ? "Vérification…" : registering ? "Créer mon compte" : "Se connecter"}
       </button>
+
+      {registering && awaitingConfirmation && (
+        <button
+          type="button"
+          disabled={resending}
+          onClick={() => void resendConfirmation()}
+          className="btn-secondary mt-3 w-full disabled:opacity-60"
+        >
+          {resending ? "Envoi…" : "Renvoyer l'e-mail de confirmation"}
+        </button>
+      )}
 
       {!registering && (
         <p className="mt-4 text-center text-sm">

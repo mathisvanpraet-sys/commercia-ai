@@ -94,6 +94,15 @@ export async function logoutAccount() {
   await send("/api/auth/logout", { method: "POST" });
 }
 
+/** Resend signup confirmation (works without a session when Confirm Email is on). */
+export async function resendSignupVerification(email: string) {
+  const data = await send("/api/auth/verification", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+  return data as { message: string };
+}
+
 export async function updateAccount(patch: Partial<Pick<Account, "name" | "shopName" | "mode">>) {
   const data = await send("/api/account", { method: "PATCH", body: JSON.stringify(patch) });
   return data.account as Account;

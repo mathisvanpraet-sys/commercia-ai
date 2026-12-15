@@ -21,6 +21,6 @@ export async function PrivateGate({ children }: { children: React.ReactNode }) {
   }
   const supabase = await createSupabaseServerClient();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-  if (!user) redirect("/connexion");
+  if (!user) redirect("/connexion?next=/dashboard");
   return children;
 }
