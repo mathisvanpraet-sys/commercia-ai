@@ -52,67 +52,91 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "admin_unavailable" }, { status: 503 });
   }
 
-  const { data: sub, error: subErr } = await admin
-    .from("subscriptions")
-    .select(
-      "user_id, plan, stripe_status, stripe_subscription_id, stripe_customer_id, stripe_grace_expires_at, updated_at",
-    )
-    .eq("user_id", AUDIT_USER)
-    .maybeSingle();
-
-  const { data: events, error: evErr } = await admin
-    .from("stripe_events")
-    .select("event_id, event_type, received_at")
-    .order("received_at", { ascending: false })
-    .limit(25);
-
   const { data: effective, error: effErr } = await admin.rpc("effective_subscription_plan", {
     p_user_id: AUDIT_USER,
   });
 
+  // Prefer security-definer audit RPCs when present; fall back to table select.
+  let sub: Record<string, unknown> | null = null;
+  let subErr: string | null = null;
+  const auditSub = await admin.rpc("audit_stripe_subscription_row", { p_user_id: AUDIT_USER });
+  if (!auditSub.error && auditSub.data) {
+    sub = auditSub.data as Record<string, unknown>;
+  } else {
+    const direct = await admin
+      .from("subscriptions")
+      .select(
+        "user_id, plan, stripe_status, stripe_subscription_id, stripe_customer_id, stripe_grace_expires_at, updated_at",
+      )
+      .eq("user_id", AUDIT_USER)
+      .maybeSingle();
+    if (direct.error) subErr = direct.error.message;
+    else if (direct.data) {
+      sub = {
+        user_id: direct.data.user_id,
+        plan: direct.data.plan,
+        stripe_status: direct.data.stripe_status,
+        sub_id_cleared: !direct.data.stripe_subscription_id,
+        customer_cleared: !direct.data.stripe_customer_id,
+        stripe_grace_expires_at: direct.data.stripe_grace_expires_at,
+        updated_at: direct.data.updated_at,
+      };
+    }
+    if (auditSub.error) {
+      subErr = subErr
+        ? `${subErr}; rpc:${auditSub.error.message}`
+        : `rpc:${auditSub.error.message}`;
+    }
+  }
+
+  let events: Array<{ event_id: string; event_type: string; claimed_at?: string }> = [];
+  let evErr: string | null = null;
+  const auditEv = await admin.rpc("audit_stripe_events_recent", { p_limit: 25 });
+  if (!auditEv.error && Array.isArray(auditEv.data)) {
+    events = auditEv.data as typeof events;
+  } else {
+    const direct = await admin
+      .from("stripe_events")
+      .select("event_id, event_type, claimed_at")
+      .order("claimed_at", { ascending: false })
+      .limit(25);
+    if (direct.error) evErr = direct.error.message;
+    else events = (direct.data || []) as typeof events;
+    if (auditEv.error) {
+      evErr = evErr ? `${evErr}; rpc:${auditEv.error.message}` : `rpc:${auditEv.error.message}`;
+    }
+  }
+
   const counts = new Map<string, number>();
-  for (const e of events || []) {
+  for (const e of events) {
     counts.set(e.event_id, (counts.get(e.event_id) || 0) + 1);
   }
   const duplicates = [...counts.entries()].filter(([, n]) => n > 1).map(([id]) => id);
 
+  const plan = typeof sub?.plan === "string" ? sub.plan : null;
+  const stripeStatus = typeof sub?.stripe_status === "string" ? sub.stripe_status : null;
+
   return NextResponse.json({
-    ok: !subErr && !evErr,
+    ok: Boolean(sub) && !effErr,
     host: PREVIEW_HOST,
-    subscription: sub
-      ? {
-          user_id: sub.user_id,
-          plan: sub.plan,
-          stripe_status: sub.stripe_status,
-          sub_id_cleared: !sub.stripe_subscription_id,
-          customer_cleared: !sub.stripe_customer_id,
-          stripe_grace_expires_at: sub.stripe_grace_expires_at,
-          updated_at: sub.updated_at,
-        }
-      : null,
-    subscriptionError: subErr?.message ?? null,
+    subscription: sub,
+    subscriptionError: subErr,
     effectivePlan: effective ?? null,
     effectiveError: effErr?.message ?? null,
-    recentEvents: (events || []).map((e) => ({
-      event_id: e.event_id,
-      event_type: e.event_type,
-      received_at: e.received_at,
-    })),
-    eventsError: evErr?.message ?? null,
+    recentEvents: events,
+    eventsError: evErr,
     duplicateEventIds: duplicates,
     checks: {
-      planFree: sub?.plan === "free",
-      statusCanceled: sub?.stripe_status === "canceled",
-      subCleared: !sub?.stripe_subscription_id,
-      customerCleared: !sub?.stripe_customer_id,
+      planFree: plan === "free",
+      statusCanceled: stripeStatus === "canceled",
+      subCleared: sub?.sub_id_cleared === true,
+      customerCleared: sub?.customer_cleared === true,
       graceNull: sub?.stripe_grace_expires_at == null,
       effectiveFree: effective === "free",
       noDuplicates: duplicates.length === 0,
-      hasDeletedEvent: (events || []).some((e) =>
-        String(e.event_type).includes("subscription.deleted"),
-      ),
+      hasDeletedEvent: events.some((e) => String(e.event_type).includes("subscription.deleted")),
     },
-    note: "Readonly verify equivalent to verify-stripe-audit-preview-readonly.sql (via PostgREST).",
+    note: "Readonly verify equivalent to verify-stripe-audit-preview-readonly.sql (RPC-first).",
   });
 }
 
@@ -134,6 +158,57 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
+  if (body?.action === "idempotency_self_test") {
+    // Synthetic signed webhook against this same deployment (Stripe TEST secret).
+    const Stripe = (await import("stripe")).default;
+    const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+    const sk = process.env.STRIPE_SECRET_KEY?.trim();
+    if (!secret || !sk?.startsWith("sk_test_")) {
+      return NextResponse.json({ ok: false, error: "stripe_test_secret_missing" }, { status: 503 });
+    }
+    const stripe = new Stripe(sk);
+    const eventId = `evt_audit_idem_${Date.now()}`;
+    const payload = JSON.stringify({
+      id: eventId,
+      object: "event",
+      type: "customer.subscription.updated",
+      livemode: false,
+      data: {
+        object: {
+          id: "sub_audit_idem_placeholder",
+          object: "subscription",
+          status: "canceled",
+          metadata: { user_id: AUDIT_USER },
+          cancellation_details: { reason: "cancellation_requested" },
+          items: { data: [] },
+        },
+      },
+    });
+    const header = stripe.webhooks.generateTestHeaderString({ payload, secret });
+    const origin = new URL(request.url).origin;
+    const first = await fetch(`${origin}/api/billing/webhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Stripe-Signature": header },
+      body: payload,
+    });
+    const firstJson = await first.json().catch(() => ({}));
+    const second = await fetch(`${origin}/api/billing/webhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Stripe-Signature": header },
+      body: payload,
+    });
+    const secondJson = await second.json().catch(() => ({}));
+    return NextResponse.json({
+      ok:
+        first.status === 200 &&
+        second.status === 200 &&
+        secondJson?.duplicate === true,
+      eventId,
+      first: { status: first.status, body: firstJson },
+      second: { status: second.status, body: secondJson },
+    });
+  }
+
   if (body?.action !== "create_cross_user") {
     return NextResponse.json({ error: "unknown_action" }, { status: 400 });
   }
