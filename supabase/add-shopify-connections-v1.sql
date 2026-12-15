@@ -36,6 +36,7 @@ alter table public.shopify_connections enable row level security;
 alter table public.shopify_connections force row level security;
 
 revoke all on table public.shopify_connections from public, anon, authenticated;
+grant select, insert, update, delete on table public.shopify_connections to service_role;
 -- Writes via service role only. No SELECT grant to authenticated (tokens never leave server).
 
 -- Rollback Preview:

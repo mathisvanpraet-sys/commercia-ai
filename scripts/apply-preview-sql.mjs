@@ -22,7 +22,7 @@ const dryRun = process.argv.includes("--dry-run");
 const url = (process.env.PREVIEW_SUPABASE_URL || "").trim();
 const key = (process.env.PREVIEW_SUPABASE_SERVICE_ROLE_KEY || "").trim();
 const file =
-  (process.env.PREVIEW_SQL_FILE || "supabase/add-shopify-connections-v1.sql").trim();
+  (process.env.PREVIEW_SQL_FILE || "supabase/fix-org-service-role-grants-v1.sql").trim();
 
 function fail(msg) {
   console.error(`REFUSED: ${msg}`);

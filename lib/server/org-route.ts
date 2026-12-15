@@ -81,7 +81,16 @@ export async function withBusinessOrg(action: OrgAction) {
           ),
         };
       }
-      return { error: NextResponse.json({ error: ensured.error }, { status: ensured.status }) };
+      return {
+        error: NextResponse.json(
+          {
+            error: ensured.error,
+            code: "code" in ensured ? ensured.code : undefined,
+            diag: "diag" in ensured ? ensured.diag : undefined,
+          },
+          { status: ensured.status },
+        ),
+      };
     }
   }
 

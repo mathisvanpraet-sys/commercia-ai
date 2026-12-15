@@ -68,7 +68,13 @@ export function EstablishmentsWorkspace() {
       setRole(orgData.organization.role as OrgRole);
     }
     if (!estRes.ok) {
-      setError(data.error || "Chargement impossible.");
+      const fix =
+        typeof data.diag?.fixSql === "string"
+          ? ` → appliquer ${data.diag.fixSql} sur Preview`
+          : data.code === "org_service_role_grant_missing"
+            ? " → appliquer supabase/fix-org-service-role-grants-v1.sql sur Preview"
+            : "";
+      setError((data.error || "Chargement impossible.") + fix);
       return;
     }
     setItems(data.establishments ?? []);

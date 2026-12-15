@@ -235,7 +235,13 @@ export async function ensureBusinessOrganization(
   input: { userId: string; plan: PlanId; displayName: string; shopName: string },
 ): Promise<
   | { ok: true; membership: Membership }
-  | { ok: false; status: number; error: string; code?: "business_plan_required" }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      code?: "business_plan_required" | "org_service_role_grant_missing" | "org_table_missing";
+      diag?: { pgCode: string; missingGrant: boolean; missingTable: boolean; fixSql: string | null };
+    }
 > {
   const planGate = await requireBusinessPlan(input.plan);
   if (!planGate.ok) return planGate;
@@ -294,19 +300,50 @@ export async function ensureBusinessOrganization(
         },
       };
     }
+    const pgCode = orgError?.code ?? "unknown";
+    const pgMsg = (orgError?.message ?? "").toLowerCase();
+    const missingGrant =
+      pgCode === "42501" ||
+      pgMsg.includes("permission denied") ||
+      pgMsg.includes("row-level security");
+    const missingTable =
+      pgCode === "42P01" ||
+      pgCode === "PGRST205" ||
+      pgMsg.includes("does not exist") ||
+      pgMsg.includes("schema cache");
     console.error(
       JSON.stringify({
         scope: "org.bootstrap",
         event: "create_failed",
-        code: orgError?.code ?? "unknown",
-        // Never log userId / shop names here
+        code: pgCode,
+        missingGrant,
+        missingTable,
+        // Never log userId / shop names / full message (may contain identifiers)
       }),
     );
     return {
       ok: false,
       status: 500,
-      error:
-        "Impossible de créer l'organisation. Vérifiez les migrations organisations sur Preview et le client administratif.",
+      error: missingGrant
+        ? "Impossible de créer l'organisation : droits service_role manquants sur Preview. Appliquez supabase/fix-org-service-role-grants-v1.sql."
+        : missingTable
+          ? "Impossible de créer l'organisation : table organisations absente. Appliquez add-organizations-v1.sql sur Preview."
+          : "Impossible de créer l'organisation. Vérifiez les migrations organisations sur Preview et le client administratif.",
+      code: missingGrant
+        ? ("org_service_role_grant_missing" as const)
+        : missingTable
+          ? ("org_table_missing" as const)
+          : undefined,
+      diag: {
+        pgCode,
+        missingGrant,
+        missingTable,
+        fixSql: missingGrant
+          ? "supabase/fix-org-service-role-grants-v1.sql"
+          : missingTable
+            ? "supabase/add-organizations-v1.sql"
+            : null,
+      },
     };
   }
 

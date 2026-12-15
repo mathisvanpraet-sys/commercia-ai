@@ -56,7 +56,13 @@ export function TeamWorkspace() {
       const orgData = await orgRes.json();
       const invData = await invRes.json();
       if (!orgRes.ok) {
-        setError(orgData.error || "Accès équipe indisponible.");
+        const fix =
+          typeof orgData.diag?.fixSql === "string"
+            ? ` → appliquer ${orgData.diag.fixSql} sur Preview`
+            : orgData.code === "org_service_role_grant_missing"
+              ? " → appliquer supabase/fix-org-service-role-grants-v1.sql sur Preview"
+              : "";
+        setError((orgData.error || "Accès équipe indisponible.") + fix);
         setLoading(false);
         return;
       }

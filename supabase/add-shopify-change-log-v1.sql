@@ -28,6 +28,7 @@ alter table public.shopify_change_log enable row level security;
 alter table public.shopify_change_log force row level security;
 
 revoke all on table public.shopify_change_log from public, anon, authenticated;
+grant select, insert, update, delete on table public.shopify_change_log to service_role;
 -- Service role only (Next.js admin client).
 
 -- Rollback Preview:

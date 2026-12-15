@@ -205,6 +205,15 @@ revoke all on table public.establishments from public, anon, authenticated;
 revoke all on table public.org_campaigns from public, anon, authenticated;
 revoke all on table public.org_campaign_contents from public, anon, authenticated;
 
+-- Explicit service_role grants (required: service_role bypasses RLS but still needs table grants).
+-- Without these, admin bootstrap fails with 42501 permission denied.
+grant select, insert, update, delete on table public.organizations to service_role;
+grant select, insert, update, delete on table public.organization_members to service_role;
+grant select, insert, update, delete on table public.organization_invitations to service_role;
+grant select, insert, update, delete on table public.establishments to service_role;
+grant select, insert, update, delete on table public.org_campaigns to service_role;
+grant select, insert, update, delete on table public.org_campaign_contents to service_role;
+
 grant select on table public.organizations to authenticated;
 grant select on table public.organization_members to authenticated;
 grant select on table public.organization_invitations to authenticated;
