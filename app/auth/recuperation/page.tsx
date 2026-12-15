@@ -45,22 +45,27 @@ export default function AuthRecuperationPage() {
         return;
       }
 
-      if (hasHashAuthCredential(hash)) {
+      if (hash.accessToken || hash.refreshToken || window.location.hash.length > 1) {
         setStatus("Établissement de la session…");
         const supabase = createSupabaseBrowserClient();
-        if (!supabase || !hash.accessToken || !hash.refreshToken) {
+        if (!supabase) {
           window.location.replace(recuperationDestinationPath({ type: hash.type, ok: false }));
           return;
         }
 
-        const { error } = await supabase.auth.setSession({
-          access_token: hash.accessToken,
-          refresh_token: hash.refreshToken,
-        });
-        if (cancelled) return;
-        if (error) {
-          window.location.replace(recuperationDestinationPath({ type: hash.type, ok: false }));
-          return;
+        if (hasHashAuthCredential(hash)) {
+          const { error } = await supabase.auth.setSession({
+            access_token: hash.accessToken!,
+            refresh_token: hash.refreshToken!,
+          });
+          if (cancelled) return;
+          if (error) {
+            window.location.replace(recuperationDestinationPath({ type: hash.type, ok: false }));
+            return;
+          }
+        } else {
+          // Let auth-js parse detectSessionInUrl / partial hashes.
+          await supabase.auth.getSession();
         }
 
         const { data, error: userError } = await supabase.auth.getUser();

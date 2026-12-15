@@ -1,7 +1,7 @@
 import { authRecoveryRedirectTo } from "@/lib/auth/redirects";
 import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { appOrigin } from "@/lib/site";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { NextResponse } from "next/server";
 
 const accepted =
@@ -30,8 +30,15 @@ function resetError(code: string | undefined, message: string) {
 
 /**
  * Password recovery via Supabase Auth mailer only (Preview SMTP = Resend).
- * Single Auth SMTP send — no custom Resend HTML with one-time verify URLs.
+ * Uses implicit email tokens (not PKCE) so Gmail clicks can establish a session.
+ *
+ * Sends stay blocked until Preview callback E2E is proven and this flag is flipped.
+ * Set AUTH_RECOVERY_SENDS_ENABLED=1 on Preview (or flip the default) before the next real mail.
  */
+const RECOVERY_SENDS_ENABLED =
+  process.env.AUTH_RECOVERY_SENDS_ENABLED === "1" ||
+  process.env.AUTH_RECOVERY_SENDS_ENABLED === "true";
+
 export async function POST(request: Request) {
   const ip = clientIpFromRequest(request);
   if (!claimIpRateLimit(`auth:forgot:${ip}`, 5, 600)) {
@@ -47,8 +54,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Indiquez un e-mail valide." }, { status: 400 });
   }
 
+  if (!RECOVERY_SENDS_ENABLED) {
+    return NextResponse.json(
+      {
+        error:
+          "Les e-mails de récupération sont temporairement suspendus sur Preview le temps de valider le callback.",
+        via: "recovery_send_blocked",
+      },
+      { status: 503 },
+    );
+  }
+
   const redirectTo = authRecoveryRedirectTo(appOrigin(request));
-  const supabase = await createSupabaseServerClient();
+  const supabase = createAuthMailerClient();
   if (!supabase) {
     return NextResponse.json({ error: "La réinitialisation est indisponible pour le moment." }, { status: 503 });
   }
@@ -60,6 +78,6 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     message: accepted,
-    via: "supabase_auth_smtp",
+    via: "supabase_auth_smtp_implicit",
   });
 }

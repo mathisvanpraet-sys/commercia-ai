@@ -20,7 +20,9 @@ test("register and verification emailRedirectTo both use AUTH_CALLBACK_PATH sign
   assert.match(verification, /authSignupRedirectTo/);
   assert.match(forgot, /authRecoveryRedirectTo/);
   assert.match(forgot, /resetPasswordForEmail/);
-  assert.match(forgot, /via:\s*"supabase_auth_smtp"/);
+  assert.match(forgot, /via:\s*"supabase_auth_smtp_implicit"/);
+  assert.match(forgot, /createAuthMailerClient/);
+  assert.doesNotMatch(forgot, /createSupabaseServerClient/);
   assert.doesNotMatch(forgot, /auth\.admin\.generateLink/);
   assert.doesNotMatch(forgot, /action_link/);
   assert.doesNotMatch(forgot, /recoveryEmail/);
