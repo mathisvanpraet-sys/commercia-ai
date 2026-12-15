@@ -105,3 +105,12 @@ test("manual Stripe TEST journey checklist is documented and grace=7", () => {
   assert.equal(steps.length, 9);
   assert.equal(STRIPE_PAYMENT_GRACE_DAYS, 7);
 });
+
+test("catalog display prices stay Free 0 / Premium 59,90 / Pro 149,90 / Business 299,90", async () => {
+  const { plans } = await import("../catalog.ts");
+  const byId = Object.fromEntries(plans.map((p) => [p.id, p.price]));
+  assert.equal(byId.free, "0 €");
+  assert.equal(byId.premium, "59,90 €");
+  assert.equal(byId.pro, "149,90 €");
+  assert.equal(byId.business, "299,90 €");
+});

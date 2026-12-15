@@ -42,6 +42,13 @@ export function PricingGrid() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (response.status === 409 && data.usePortal === true) {
+          throw new Error(
+            typeof data.error === "string"
+              ? `${data.error} Ouvrez « Gérer l'abonnement » depuis le tableau de bord.`
+              : "Abonnement déjà actif — utilisez le portail client.",
+          );
+        }
         throw new Error(
           typeof data.error === "string"
             ? data.error
