@@ -19,6 +19,14 @@ test("register and verification emailRedirectTo both use AUTH_CALLBACK_PATH sign
   assert.match(register, /authSignupRedirectTo/);
   assert.match(verification, /authSignupRedirectTo/);
   assert.match(forgot, /authRecoveryRedirectTo/);
+  assert.match(forgot, /resetPasswordForEmail/);
+  assert.match(forgot, /via:\s*"supabase_auth_smtp"/);
+  assert.doesNotMatch(forgot, /auth\.admin\.generateLink/);
+  assert.doesNotMatch(forgot, /action_link/);
+  assert.doesNotMatch(forgot, /recoveryEmail/);
+  assert.doesNotMatch(forgot, /sendMail/);
+  assert.doesNotMatch(forgot, /createSupabaseAdminClient/);
+  assert.doesNotMatch(forgot, /mailConfig/);
   assert.doesNotMatch(verification, /\/connexion/);
   assert.equal(AUTH_CALLBACK_PATH, "/auth/recuperation");
 });

@@ -1,16 +1,21 @@
 /**
- * Real Preview email confirmation + password recovery test protocol.
- * Does not print secrets. Does not modify existing users.
+ * Real Preview email confirmation + password recovery E2E.
+ * Passwords are stored only in a local TEMP creds file — never printed.
  *
  * Modes:
- *   node scripts/preview-auth-email-real-test.mjs print
- *   node scripts/preview-auth-email-real-test.mjs register
- *   node scripts/preview-auth-email-real-test.mjs check-link --url "<pasted confirmation or recovery URL>"
+ *   print
+ *   register
+ *   status
+ *   check-link --url "<url>"
+ *   login
+ *   forgot
+ *   login-new   (after password reset; uses newPassword from creds file)
  *
- * After you click the email link (or paste it), check-link verifies:
- * - host is Preview vercel.app (never commercia-ai.com production marketing)
- * - path contains /auth/recuperation
+ * Env:
+ *   TEST_EMAIL — mailbox YOU control (recommended: you+commercia.e2e@gmail.com)
+ *   PREVIEW_DEPLOYMENT_URL — optional deploy override
  */
+import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +25,7 @@ const SITE =
   "https://commercia-ai-git-stripe-test-mathisvanpraet-6611.vercel.app";
 const DEPLOYMENT = process.env.PREVIEW_DEPLOYMENT_URL || SITE;
 const PROD_MARKETING = /(^|\.)commercia-ai\.com$/i;
+const CREDS_FILE = join(tmpdir(), "cmai-preview-e2e-creds.json");
 
 const mode = process.argv[2] || "print";
 
@@ -28,12 +34,28 @@ function quoteWin(arg) {
   return /\s/.test(arg) ? `"${arg}"` : arg;
 }
 
-function vercelCurl(path, { method = "GET", data } = {}) {
+function loadCreds() {
+  if (!existsSync(CREDS_FILE)) return null;
+  try {
+    return JSON.parse(readFileSync(CREDS_FILE, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function saveCreds(patch) {
+  const prev = loadCreds() || {};
+  const next = { ...prev, ...patch, updatedAt: new Date().toISOString() };
+  writeFileSync(CREDS_FILE, JSON.stringify(next, null, 2));
+  return next;
+}
+
+function vercelCurl(path, { method = "GET", data, jarPath } = {}) {
   const WORK = mkdtempSync(join(tmpdir(), "auth-real-"));
   const bodyFile = join(WORK, "body.json");
   const outFile = join(WORK, "out.txt");
-  const jar = join(WORK, "jar.txt");
-  writeFileSync(jar, "");
+  const jar = jarPath || join(WORK, "jar.txt");
+  if (!existsSync(jar)) writeFileSync(jar, "");
   if (data !== undefined) writeFileSync(bodyFile, JSON.stringify(data));
   const args = [
     "--yes",
@@ -77,10 +99,15 @@ function vercelCurl(path, { method = "GET", data } = {}) {
     json = null;
   }
   if (status === 0 && json?.account) status = 200;
+  if (status === 0 && typeof json?.message === "string") status = 200;
   if (status === 0 && typeof json?.error === "string") {
-    status = /Trop d'e-mails|rate/i.test(json.error) ? 429 : 400;
+    status = /Trop d'e-mails|rate/i.test(json.error)
+      ? 429
+      : /incorrect|confirm|Connectez/i.test(json.error)
+        ? 401
+        : 400;
   }
-  return { status, json };
+  return { status, json, jar };
 }
 
 function analyzeLink(raw) {
@@ -98,10 +125,13 @@ function analyzeLink(raw) {
       /* ignore */
     }
   }
-  const isProdMarketing = PROD_MARKETING.test(host) || (redirectHost && PROD_MARKETING.test(redirectHost));
+  const isProdMarketing =
+    PROD_MARKETING.test(host) || (redirectHost && PROD_MARKETING.test(redirectHost));
   const isPreviewVercel =
     host.endsWith(".vercel.app") ||
-    (redirectHost && redirectHost.endsWith(".vercel.app"));
+    (redirectHost && redirectHost.endsWith(".vercel.app")) ||
+    host === "localhost" ||
+    redirectHost === "localhost";
   const hasRecuperation =
     url.pathname.includes("/auth/recuperation") ||
     (redirectPath && redirectPath.includes("/auth/recuperation")) ||
@@ -122,31 +152,36 @@ function analyzeLink(raw) {
   };
 }
 
+function publicCreds(creds) {
+  if (!creds) return null;
+  return {
+    email: creds.email,
+    hasPassword: Boolean(creds.password),
+    hasNewPassword: Boolean(creds.newPassword),
+    phase: creds.phase ?? null,
+    registeredAt: creds.registeredAt ?? null,
+    credsFile: CREDS_FILE,
+  };
+}
+
 if (mode === "print") {
-  const stamp = Date.now();
-  const emailHint = `use a mailbox YOU control, e.g. you+commercia.preview.${stamp}@gmail.com`;
   console.log(
     JSON.stringify(
       {
-        title: "Preview real email test protocol",
+        title: "Preview controlled-mailbox E2E",
         deployment: DEPLOYMENT,
         siteUrlExpected: SITE,
+        credsFile: CREDS_FILE,
+        howToSetEmail:
+          "Set TEST_EMAIL to an address you control before register (Gmail +alias works).",
         steps: [
-          "1. Apply Auth URL Configuration on Preview (see: node scripts/preview-auth-url-settings.mjs).",
-          "2. Confirm Email remains ON.",
-          `3. Register: node scripts/preview-auth-email-real-test.mjs register`,
-          `4. Open the confirmation email on ${emailHint} — do not use Production.`,
-          "5. Before clicking, copy the link and run: node scripts/preview-auth-email-real-test.mjs check-link --url \"PASTE\"",
-          "6. Click the link in the same browser; expect /connexion?confirme=1 on Preview host.",
-          "7. Log in on Preview with the new password.",
-          "8. Request forgot password on Preview /mot-de-passe-oublie.",
-          "9. check-link the recovery URL; click; set new password on /reinitialiser; login again.",
-        ],
-        passCriteria: [
-          "Links never point to commercia-ai.com marketing production.",
-          "redirect_to / final URL uses vercel.app Preview + /auth/recuperation.",
-          "After confirm: connexion?confirme=1",
-          "After recovery callback: /reinitialiser then successful login with new password.",
+          "register → ouvrir l'e-mail de confirmation (intervention humaine)",
+          "check-link --url \"…\" → vérifier Preview + /auth/recuperation",
+          "cliquer le lien sur Preview (intervention humaine)",
+          "login → connexion après confirmation",
+          "forgot → e-mail recovery (intervention humaine pour le lien)",
+          "check-link + clic → /reinitialiser ; saisir le nouveau mot de passe (local)",
+          "login-new → reconnexion",
         ],
       },
       null,
@@ -156,33 +191,63 @@ if (mode === "print") {
   process.exit(0);
 }
 
+if (mode === "status") {
+  console.log(JSON.stringify({ ok: true, ...publicCreds(loadCreds()) }, null, 2));
+  process.exit(0);
+}
+
 if (mode === "register") {
   const stamp = Date.now();
-  const email = process.env.TEST_EMAIL || `commercia.preview.real.${stamp}@gmail.com`;
-  const password = process.env.TEST_PASSWORD || `RealAuth9!${stamp.toString(36)}`;
+  const email =
+    process.env.TEST_EMAIL?.trim() ||
+    `mathisvanpraet+commercia.e2e.${stamp}@gmail.com`;
+  const password =
+    process.env.TEST_PASSWORD?.trim() ||
+    `E2eAuth9!${stamp.toString(36)}${randomBytes(3).toString("hex")}`;
+
   const r = vercelCurl("/api/auth/register", {
     method: "POST",
-    data: { name: "Preview Real", email, password },
+    data: { name: "E2E Preview", email, password },
   });
+
+  const ok = r.status === 200 && r.json?.confirmationRequired === true;
+  if (ok) {
+    saveCreds({
+      email,
+      password,
+      newPassword: null,
+      phase: "awaiting_confirmation_email",
+      registeredAt: new Date().toISOString(),
+      deployment: DEPLOYMENT,
+    });
+  }
+
   console.log(
     JSON.stringify(
       {
-        ok: r.status === 200 && r.json?.confirmationRequired === true,
+        ok,
         status: r.status,
         email,
         passwordPrinted: false,
-        passwordEnvHint: "Password not printed. Re-use TEST_PASSWORD if set; else check your local shell history carefully.",
         confirmationRequired: r.json?.confirmationRequired ?? null,
         emailVerified: r.json?.account?.emailVerified ?? null,
         error: r.json?.error ?? null,
         debugCode: r.json?.debugCode ?? null,
-        next: "Wait for email, then check-link with the confirmation URL.",
+        credsFile: CREDS_FILE,
+        humanNext: ok
+          ? [
+              "Ouvrez la boîte mail de l'adresse ci-dessus.",
+              "Dans l'e-mail Supabase « Confirm your email address », COPIEZ le lien (bouton droit → copier le lien) SANS cliquer d'abord si possible.",
+              "Collez-le ici dans le chat OU lancez: node scripts/preview-auth-email-real-test.mjs check-link --url \"COLLER\"",
+              "Ensuite cliquez le lien dans le navigateur Preview.",
+            ]
+          : ["Si 429 rate limit: attendre puis relancer register."],
       },
       null,
       2,
     ),
   );
-  process.exit(r.status === 200 && r.json?.confirmationRequired === true ? 0 : 1);
+  process.exit(ok ? 0 : 1);
 }
 
 if (mode === "check-link") {
@@ -193,8 +258,150 @@ if (mode === "check-link") {
     process.exit(1);
   }
   const analysis = analyzeLink(raw);
-  console.log(JSON.stringify(analysis, null, 2));
+  if (analysis.ok) {
+    const creds = loadCreds();
+    if (creds) {
+      saveCreds({
+        phase:
+          analysis.type === "recovery" || analysis.redirectPath === "/reinitialiser"
+            ? "awaiting_recovery_click"
+            : "awaiting_confirm_click",
+        lastCheckedLinkHost: analysis.redirectHost || analysis.host,
+      });
+    }
+  }
+  console.log(
+    JSON.stringify(
+      {
+        ...analysis,
+        humanNext: analysis.ok
+          ? [
+              "Lien OK (Preview, pas Production).",
+              "Cliquez maintenant ce lien dans le navigateur (même machine).",
+              "Confirm: attendre /connexion?confirme=1 puis dites « confirmé ».",
+              "Recovery: attendre /reinitialiser puis définir le nouveau mot de passe; ensuite login-new.",
+            ]
+          : ["Lien invalide ou pointe vers Production — ne pas cliquer."],
+      },
+      null,
+      2,
+    ),
+  );
   process.exit(analysis.ok ? 0 : 1);
+}
+
+if (mode === "login") {
+  const creds = loadCreds();
+  if (!creds?.email || !creds?.password) {
+    console.log(JSON.stringify({ ok: false, error: "missing_creds_file", credsFile: CREDS_FILE }));
+    process.exit(1);
+  }
+  const jar = join(tmpdir(), "cmai-preview-e2e-jar.txt");
+  writeFileSync(jar, "");
+  const r = vercelCurl("/api/auth/login", {
+    method: "POST",
+    jarPath: jar,
+    data: { email: creds.email, password: creds.password },
+  });
+  const ok = r.status === 200 && Boolean(r.json?.account);
+  if (ok) saveCreds({ phase: "logged_in_after_confirm" });
+  console.log(
+    JSON.stringify(
+      {
+        ok,
+        status: r.status,
+        email: creds.email,
+        emailVerified: r.json?.account?.emailVerified ?? null,
+        error: r.json?.error ?? null,
+        passwordPrinted: false,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(ok ? 0 : 1);
+}
+
+if (mode === "forgot") {
+  const creds = loadCreds();
+  if (!creds?.email) {
+    console.log(JSON.stringify({ ok: false, error: "missing_creds_file", credsFile: CREDS_FILE }));
+    process.exit(1);
+  }
+  const stamp = Date.now();
+  const newPassword =
+    process.env.TEST_NEW_PASSWORD?.trim() ||
+    `E2eNew9!${stamp.toString(36)}${randomBytes(3).toString("hex")}`;
+  const r = vercelCurl("/api/auth/forgot", {
+    method: "POST",
+    data: { email: creds.email },
+  });
+  const ok = r.status === 200 && r.json?.via === "supabase_auth_smtp";
+  if (ok) {
+    saveCreds({
+      newPassword,
+      phase: "awaiting_recovery_email",
+      recoveryVia: "supabase_auth_smtp",
+    });
+  }
+  console.log(
+    JSON.stringify(
+      {
+        ok,
+        status: r.status,
+        email: creds.email,
+        via: r.json?.via ?? null,
+        message: r.json?.message ?? null,
+        error: r.json?.error ?? null,
+        newPasswordPrinted: false,
+        agentWillNotOpenLink: true,
+        humanNext: ok
+          ? [
+              "Ouvrez UNIQUEMENT depuis Gmail le plus récent e-mail de reset (template Supabase Auth).",
+              "Ne pas ouvrir le lien depuis Resend ni le coller ici si possible — clic unique depuis Gmail.",
+              "Attendez Preview /reinitialiser (pas commercia-ai.com).",
+              "Saisissez newPassword depuis %TEMP%\\cmai-preview-e2e-creds.json — jamais dans le chat.",
+              "Répondez « reset done », puis: node scripts/preview-auth-email-real-test.mjs login-new",
+            ]
+          : [],
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(ok ? 0 : 1);
+}
+
+if (mode === "login-new") {
+  const creds = loadCreds();
+  if (!creds?.email || !creds?.newPassword) {
+    console.log(JSON.stringify({ ok: false, error: "missing_new_password_in_creds", credsFile: CREDS_FILE }));
+    process.exit(1);
+  }
+  const jar = join(tmpdir(), "cmai-preview-e2e-jar-new.txt");
+  writeFileSync(jar, "");
+  const r = vercelCurl("/api/auth/login", {
+    method: "POST",
+    jarPath: jar,
+    data: { email: creds.email, password: creds.newPassword },
+  });
+  const ok = r.status === 200 && Boolean(r.json?.account);
+  if (ok) saveCreds({ phase: "logged_in_after_reset", password: creds.newPassword });
+  console.log(
+    JSON.stringify(
+      {
+        ok,
+        status: r.status,
+        email: creds.email,
+        emailVerified: r.json?.account?.emailVerified ?? null,
+        error: r.json?.error ?? null,
+        passwordPrinted: false,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(ok ? 0 : 1);
 }
 
 console.log(JSON.stringify({ ok: false, error: "unknown_mode", mode }));
