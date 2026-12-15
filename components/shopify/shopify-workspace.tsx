@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { fetchAccount, type Account } from "@/lib/account";
 import { AppShell } from "@/components/app-shell";
+import { PlanGate } from "@/components/plan-gate";
 
 type Connection = { id: string; shopDomain: string; scope: string; connectedAt: string };
 type Product = {
@@ -24,6 +26,7 @@ type Preview = {
 
 export function ShopifyWorkspace() {
   const search = useSearchParams();
+  const [account, setAccount] = useState<Account | null>(null);
   const [shop, setShop] = useState("");
   const [appConfigured, setAppConfigured] = useState(false);
   const [tableReady, setTableReady] = useState(true);
@@ -50,6 +53,7 @@ export function ShopifyWorkspace() {
   }, []);
 
   useEffect(() => {
+    void fetchAccount().then(setAccount);
     void loadStatus();
     const flag = search.get("shopify");
     if (flag === "connected") setInfo("Boutique connectée. Les jetons restent côté serveur.");
@@ -165,8 +169,9 @@ export function ShopifyWorkspace() {
     setInfo("Publication acceptée.");
   }
 
-  return (
-    <AppShell>
+  // App secrets unlock the workspace; tableReady still gates OAuth connect.
+  const runtimeReady = appConfigured;
+  const workspace = (
       <div className="mx-auto max-w-3xl space-y-6">
         <section className="surface-card p-5 md:p-8">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Business</p>
@@ -309,6 +314,20 @@ export function ShopifyWorkspace() {
           </Link>
         </p>
       </div>
+  );
+
+  return (
+    <AppShell>
+      <PlanGate
+        plan={account?.plan}
+        required="business"
+        toolSlug="shopify"
+        isAdmin={account?.isAdmin}
+        runtimeReady={runtimeReady}
+        preview={workspace}
+      >
+        {workspace}
+      </PlanGate>
     </AppShell>
   );
 }

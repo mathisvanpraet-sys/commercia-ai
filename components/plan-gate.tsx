@@ -9,6 +9,8 @@ type PlanGateProps = {
   required: PlanId;
   toolSlug?: string;
   isAdmin?: boolean;
+  /** Server/runtime readiness override for gated integrations (videos/shopify). */
+  runtimeReady?: boolean;
   children: React.ReactNode;
   preview?: React.ReactNode;
 };
@@ -22,19 +24,23 @@ export function PlanGate({
   required,
   toolSlug,
   isAdmin,
+  runtimeReady,
   children,
   preview,
 }: PlanGateProps) {
   if (isAdmin) return <>{children}</>;
 
   const allowed = plan ? planAllows(plan, required) : false;
-  const operational = toolSlug ? isToolOperational(toolSlug) : true;
+  const staticOps = toolSlug ? isToolOperational(toolSlug) : true;
+  const operational = runtimeReady !== undefined ? runtimeReady : staticOps;
   if (allowed && operational) return <>{children}</>;
 
   const target = minPlanLabel(required);
   const reason = !allowed
     ? `Inclus à partir de l'offre ${target}.`
-    : "Bientôt disponible — aucune génération n'est facturée tant que l'outil n'est pas opérationnel.";
+    : toolSlug === "videos" || toolSlug === "shopify"
+      ? "Non prêt sur ce déploiement (configuration fournisseur / secrets). Aucune action facturée."
+      : "Bientôt disponible — aucune génération n'est facturée tant que l'outil n'est pas opérationnel.";
 
   return (
     <div className="relative overflow-hidden rounded-[1.25rem] border border-line bg-card">

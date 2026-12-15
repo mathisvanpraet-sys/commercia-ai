@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { fetchAccount, type Account } from "@/lib/account";
 import { AppShell } from "@/components/app-shell";
+import { PlanGate } from "@/components/plan-gate";
 import { getTool } from "@/lib/catalog";
 
 type JobState = {
@@ -104,8 +105,7 @@ export function VideoWorkspace() {
 
   const jobIsMock = Boolean(job?.isMock || job?.provider === "mock");
 
-  return (
-    <AppShell>
+  const workspace = (
       <div className="mx-auto max-w-3xl space-y-6">
         <section className="surface-card p-5 md:p-8">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Pro / Business</p>
@@ -189,20 +189,18 @@ export function VideoWorkspace() {
             {job.error ? <p className="text-sm text-rose-300">{job.error}</p> : null}
             {job.status === "completed" && jobIsMock ? (
               <p className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100">
-                Job mock terminé. Prévisualisation / téléchargement MP4 désactivés — ce n&apos;est
-                pas un média réel. La sauvegarde enregistre uniquement les métadonnées du job.
+                Job mock terminé. Aucune sauvegarde ni débit de crédit — ce n&apos;est pas un média
+                réel.
               </p>
             ) : null}
-            {job.status === "completed" ? (
+            {job.status === "completed" && !jobIsMock ? (
               <button
                 type="button"
                 className="btn-primary text-sm disabled:opacity-60"
                 disabled={busy}
                 onClick={() => void saveCompleted()}
               >
-                {jobIsMock
-                  ? "Enregistrer métadonnées mock (débite 1 crédit si RPC OK)"
-                  : "Sauvegarder dans Mes créations (débite 1 crédit)"}
+                Sauvegarder dans Mes créations (débite 1 crédit)
               </button>
             ) : null}
             <p className="text-sm">
@@ -213,6 +211,20 @@ export function VideoWorkspace() {
           </section>
         ) : null}
       </div>
+  );
+
+  return (
+    <AppShell>
+      <PlanGate
+        plan={account?.plan}
+        required="pro"
+        toolSlug="videos"
+        isAdmin={account?.isAdmin}
+        runtimeReady={ready}
+        preview={workspace}
+      >
+        {workspace}
+      </PlanGate>
     </AppShell>
   );
 }

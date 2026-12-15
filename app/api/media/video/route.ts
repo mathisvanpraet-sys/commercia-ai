@@ -224,6 +224,29 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
+    const isMock =
+      job.provider === "mock" || Boolean(job.videoPath?.startsWith("mock://"));
+    if (isMock) {
+      return NextResponse.json(
+        {
+          error:
+            "Job MOCK : aucune sauvegarde ni débit de crédit. Ce n'est pas une vraie vidéo.",
+          debited: false,
+          isMock: true,
+        },
+        { status: 400 },
+      );
+    }
+    if (!job.videoPath || job.videoPath.startsWith("openai://")) {
+      return NextResponse.json(
+        {
+          error:
+            "Fichier vidéo non disponible en Storage. Aucun crédit n'a été débité.",
+          debited: false,
+        },
+        { status: 409 },
+      );
+    }
     if (!adminClient) {
       return NextResponse.json({ error: "Client admin indisponible." }, { status: 503 });
     }

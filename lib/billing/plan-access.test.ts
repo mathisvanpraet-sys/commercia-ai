@@ -111,6 +111,14 @@ test("operational false → assertToolCallable refuse même avec le bon plan", (
   }
 });
 
+test("runtime readiness unlocks videos/shopify without flipping TOOL_ACCESS.operational", () => {
+  assert.equal(assertToolCallable("pro", "videos", { videos: true }).ok, true);
+  assert.equal(assertToolCallable("business", "shopify", { shopify: true }).ok, true);
+  assert.equal(assertToolCallable("pro", "shopify", { shopify: true }).ok, false);
+  assert.equal(TOOL_ACCESS.videos.operational, false);
+  assert.equal(TOOL_ACCESS.shopify.operational, false);
+});
+
 test("Pro et Business — plv autorisé avec quotas image du plan", () => {
   assert.equal(assertToolCallable("pro", "plv").ok, true);
   assert.equal(assertToolCallable("business", "plv").ok, true);

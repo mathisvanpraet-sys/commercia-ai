@@ -1,9 +1,15 @@
 import { withBusinessOrg } from "@/lib/server/org-route";
+import { gateShopifyToolCall } from "@/lib/server/shopify-tool-gate";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
   const ctx = await withBusinessOrg("establishments.write");
   if ("error" in ctx) return ctx.error;
+  const toolGate = gateShopifyToolCall({
+    plan: ctx.account.plan,
+    isAdmin: ctx.account.isAdmin,
+  });
+  if (toolGate) return toolGate;
   if (ctx.membership.role !== "owner" && ctx.membership.role !== "admin") {
     return NextResponse.json({ error: "Permission insuffisante." }, { status: 403 });
   }

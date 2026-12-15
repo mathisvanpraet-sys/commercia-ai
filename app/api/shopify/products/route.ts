@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptSecret } from "@/lib/integrations/shopify-crypto";
 import { withBusinessOrg } from "@/lib/server/org-route";
+import { gateShopifyToolCall } from "@/lib/server/shopify-tool-gate";
 import { NextResponse } from "next/server";
 
 type ProductRow = {
@@ -26,8 +27,13 @@ async function loadActiveToken(admin: SupabaseClient, organizationId: string) {
 
 /** List products for the connected shop. Tokens stay server-side. */
 export async function GET() {
-  const ctx = await withBusinessOrg("campaigns.read");
+  const ctx = await withBusinessOrg("content.view");
   if ("error" in ctx) return ctx.error;
+  const toolGate = gateShopifyToolCall({
+    plan: ctx.account.plan,
+    isAdmin: ctx.account.isAdmin,
+  });
+  if (toolGate) return toolGate;
 
   const conn = await loadActiveToken(ctx.admin, ctx.membership.organizationId);
   if (!conn) {

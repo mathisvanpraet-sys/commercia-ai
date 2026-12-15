@@ -57,6 +57,28 @@ test("live flag defaults off", () => {
   if (prev !== undefined) process.env.VIDEO_LIVE_ENABLED = prev;
 });
 
+test("mock completed jobs are marked mock and use mock:// path", async () => {
+  resetMockVideoJobs();
+  const prev = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = "preview";
+  try {
+    const provider = createMockVideoProvider();
+    const job = await provider.createJob({ prompt: "Promo boulangerie test", format: "1:1" });
+    await new Promise((r) => setTimeout(r, 20));
+    const polled = await provider.getJob(job.id);
+    assert.ok(polled);
+    assert.equal(polled?.provider, "mock");
+    assert.equal(polled?.liveBilled, false);
+    if (polled?.status === "completed") {
+      assert.ok(polled.videoPath?.startsWith("mock://"));
+    }
+  } finally {
+    if (prev === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prev;
+    resetMockVideoJobs();
+  }
+});
+
 test("provider readiness respects VIDEO_PROVIDER", () => {
   const prevP = process.env.VIDEO_PROVIDER;
   const prevE = process.env.VERCEL_ENV;

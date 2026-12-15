@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { VideoCreateInput, VideoJob, VideoProvider } from "./video-provider.ts";
+import type { VideoCreateInput, VideoFormatId, VideoJob, VideoProvider } from "./video-provider.ts";
 import { isVideoLiveEnabled } from "./video-provider.ts";
+
+/** In-process metadata so getJob can restore format/prompt after remote poll. */
+const openAiJobMeta = new Map<
+  string,
+  { format: VideoFormatId; prompt: string; durationSeconds?: number; createdAt: string }
+>();
 
 /**
  * OpenAI video provider adapter.
@@ -84,6 +90,12 @@ export function createOpenAIVideoProvider(): VideoProvider {
           };
         }
         const remoteId = typeof data.id === "string" ? data.id : id;
+        openAiJobMeta.set(remoteId, {
+          format: input.format,
+          prompt: input.prompt.slice(0, 2000),
+          durationSeconds: input.durationSeconds ?? 5,
+          createdAt: now,
+        });
         return {
           id: remoteId,
           status: "processing",
@@ -128,16 +140,21 @@ export function createOpenAIVideoProvider(): VideoProvider {
               : statusRaw === "queued"
                 ? "queued"
                 : "processing";
+        const meta = openAiJobMeta.get(id);
+        // Completed remote jobs still need a Storage upload before debitable save.
+        // Do not invent a playable URL — leave videoPath unset until egress is wired.
         return {
           id,
           status,
-          format: "9:16",
-          prompt: "",
+          format: meta?.format ?? "9:16",
+          prompt: meta?.prompt ?? "",
           provider: "openai",
-          createdAt: nowIso(data.created_at),
+          createdAt: meta?.createdAt ?? nowIso(data.created_at),
           updatedAt: new Date().toISOString(),
           liveBilled: true,
+          durationSeconds: meta?.durationSeconds,
           error: typeof data.error === "string" ? data.error : undefined,
+          videoPath: null,
         };
       } catch {
         return null;

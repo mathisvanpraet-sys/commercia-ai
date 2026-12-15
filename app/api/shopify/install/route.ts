@@ -2,6 +2,7 @@ import { isShopifyAppConfigured, normalizeShopDomain } from "@/lib/integrations/
 import { buildShopifyInstallUrl, createOAuthState } from "@/lib/integrations/shopify-oauth";
 import { SHOPIFY_INTEGRATION } from "@/lib/integrations/upcoming";
 import { withBusinessOrg } from "@/lib/server/org-route";
+import { gateShopifyToolCall } from "@/lib/server/shopify-tool-gate";
 import { appOrigin } from "@/lib/site";
 import { NextResponse } from "next/server";
 
@@ -9,6 +10,11 @@ import { NextResponse } from "next/server";
 export async function POST(request: Request) {
   const ctx = await withBusinessOrg("establishments.write");
   if ("error" in ctx) return ctx.error;
+  const toolGate = gateShopifyToolCall({
+    plan: ctx.account.plan,
+    isAdmin: ctx.account.isAdmin,
+  });
+  if (toolGate) return toolGate;
   if (ctx.membership.role !== "owner" && ctx.membership.role !== "admin") {
     return NextResponse.json(
       { error: "Seuls le propriétaire ou un administrateur peuvent connecter Shopify." },
