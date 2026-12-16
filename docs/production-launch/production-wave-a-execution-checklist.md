@@ -1,10 +1,10 @@
 # Wave A Production — dossier d’exécution (PRÊT · NON EXÉCUTÉ)
 
-**Date préparation :** 2026-12-16 22:25 · **Prep finale :** 2026-12-16 22:35 · **Meta refresh :** 2026-12-16 22:30  
-**Branche :** `prep/production-launch-prep` @ `a7eb420`  
+**Date préparation :** 2026-12-16 22:25 · **Prep finale :** 2026-12-16 22:35 · **Meta refresh :** 2026-12-16 22:45  
+**Branche :** `prep/production-launch-prep` @ `7b758b9`  
 **Projet cible :** `syptbvgoahwbhxqotmdr` (**pas** Preview `livffvwtlwlyrfqetbwz`)  
-**Statut technique :** fichiers Wave A **READY** · empreintes dans `production-wave-a-file-fingerprints.json`  
-**Git :** correctifs A4 **commités** — `a7eb420a1ea734d179c5f9be7faacf1801d83453`  
+**Statut technique :** fichiers Wave A **READY** · empreintes **Git blob** dans `production-wave-a-file-fingerprints.json` (`convention=git_blob_raw_bytes`)  
+**Git :** A4 `a7eb420…` · docs meta `44b8b39…` · **A2 fail-closed** `7b758b9dee18c2a4fb58fc8d2183da5b156b2086`  
 **Exécution SQL :** **NO-GO** jusqu’à ordre humain explicite « apply Production SQL Wave A »
 
 **Interdit dans ce dossier :** migrate sans GO · deploy · unfreeze · DNS · SMTP · Stripe Live · lecture de secrets.  
@@ -117,7 +117,7 @@ Fenêtre : hors pic si possible (A1 court lock ; A4a VALIDATE plus long).
 ### T0 — Avant toute DDL
 
 1. Confirmer dump + manifest encore présents (voir §0 / prep finale).  
-2. Recalculer SHA256 des 6 fichiers A* et comparer à `production-wave-a-file-fingerprints.json` (mismatch = STOP).  
+2. Recalculer SHA256 des **blobs Git** des fichiers A* (`git cat-file blob <rev>:<path>`) et comparer à `production-wave-a-file-fingerprints.json` (`convention=git_blob_raw_bytes` ; mismatch = STOP). Ne pas hasher le working tree Windows (CRLF).  
 3. Ouvrir https://supabase.com/dashboard/project/syptbvgoahwbhxqotmdr/sql/new  
 4. Badge projet = **Production** `syptbvgoahwbhxqotmdr` uniquement.  
 5. Coller `verify-prod-pre-migration-readonly.sql` → Run.  
@@ -359,13 +359,14 @@ Wave A **ne** référence **pas** : `add-org-shared-quotas*.sql` (#9), calendar 
 | Question | Verdict |
 | --- | --- |
 | Fichiers SQL + dossier alignés ? | **OUI** |
-| Empreintes SHA256 conservées ? | **OUI** → `production-wave-a-file-fingerprints.json` |
+| Empreintes SHA256 (blobs Git) ? | **OUI** → `production-wave-a-file-fingerprints.json` (`git_blob_raw_bytes`) |
 | Correctifs A4 **commités** Git ? | **OUI** — `a7eb420a1ea734d179c5f9be7faacf1801d83453` |
+| Correctif A2 fail-closed **commité** ? | **OUI** — `7b758b9dee18c2a4fb58fc8d2183da5b156b2086` |
 | Dump/manifest présents ? | **OUI** · 365667 o · `go=true` |
 | Procédure stop-par-checkpoint ? | **OUI** §5 |
 | Monitor verrous A4a ? | **OUI** §5b |
-| Détection perte paused/canceled/incomplete_expired ? | **OUI** step3 + step4 + wave_a_final |
+| Détection perte paused/canceled/incomplete_expired ? | **OUI** step2 + step3 + step4 + wave_a_final |
 | Appliquer SQL maintenant ? | **NO-GO** — attendre phrase humaine explicite distincte |
 
-**Avant apply :** re-vérifier les SHA256 vs `production-wave-a-file-fingerprints.json` (A4 déjà commité).  
+**Avant apply :** recalculer SHA256 des **blobs Git** (`git cat-file blob <oid>`) vs manifeste (pas le working tree CRLF).  
 **Puis :** `apply Production SQL Wave A` → §5.
