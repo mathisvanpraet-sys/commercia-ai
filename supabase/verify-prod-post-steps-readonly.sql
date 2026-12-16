@@ -31,7 +31,7 @@ select
 
 -- -----------------------------------------------------------------------------
 -- STEP 2 — after harden-stripe-grace-entitlements.sql
--- EXPECT: record_generation(4) still present; body mentions grace materialize
+-- EXPECT: record_generation(4) mentions grace + fail-closed paused/canceled/incomplete_expired
 -- -----------------------------------------------------------------------------
 select
   'step2_harden_grace' as checkpoint,
@@ -40,7 +40,19 @@ select
   (
     select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
     like '%stripe_grace_expires_at%'
-  ) as record_generation_mentions_grace;
+  ) as record_generation_mentions_grace,
+  (
+    select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
+    like '%paused%'
+  ) as record_generation_mentions_paused,
+  (
+    select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
+    like '%canceled%'
+  ) as record_generation_mentions_canceled,
+  (
+    select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
+    like '%incomplete_expired%'
+  ) as record_generation_mentions_incomplete_expired;
 
 -- -----------------------------------------------------------------------------
 -- STEP 3 — after harden-stripe-paused-entitlements-v1.sql
@@ -88,6 +100,11 @@ select
     from pg_constraint
     where conname = 'creations_tool_check'
   ) like '%calendrier%' as tool_check_includes_calendrier,
+  (
+    select pg_get_constraintdef(oid)
+    from pg_constraint
+    where conname = 'creations_tool_check'
+  ) like '%visuels%' as tool_check_includes_visuels,
   (
     select c.relrowsecurity and c.relforcerowsecurity
     from pg_class c

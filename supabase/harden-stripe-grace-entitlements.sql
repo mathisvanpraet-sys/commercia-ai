@@ -5,7 +5,10 @@
 -- Behavior:
 --   Before checking tool/quota rights, materialize expired graces for auth.uid()
 --   using the same filter as expire_stripe_payment_graces (single-user scope).
---   Then entitlements use the resulting plan (free after grace).
+--   Then resolve entitlements with the same fail-closed rules as
+--   effective_subscription_plan (A3): paused / canceled / incomplete_expired → free;
+--   past_due/unpaid keeps paid plan only while grace clock is still in the future.
+--   Rules are inlined so this RPC is safe even before A3 creates the helper.
 --
 -- Prerequisite: add-stripe-payment-grace.sql already applied
 --   (column stripe_grace_expires_at + expire_stripe_payment_graces).
@@ -26,6 +29,8 @@ as $$
 declare
   uid uuid := auth.uid();
   current_plan text;
+  row_status text;
+  row_grace timestamptz;
   required_plan text;
   usage_period text := to_char(timezone('utc', now()), 'YYYY-MM');
   used integer;
@@ -59,26 +64,26 @@ begin
     and stripe_grace_expires_at is not null
     and stripe_grace_expires_at <= timezone('utc', now());
 
-  select plan into current_plan
-  from public.subscriptions
-  where user_id = uid;
+  select s.plan, s.stripe_status, s.stripe_grace_expires_at
+    into current_plan, row_status, row_grace
+  from public.subscriptions s
+  where s.user_id = uid;
   if current_plan is null then
     raise exception 'account not found';
   end if;
 
-  -- Fail closed: past_due/unpaid without a future grace clock → free entitlements.
-  if exists (
-    select 1
-    from public.subscriptions s
-    where s.user_id = uid
-      and s.plan in ('premium', 'pro', 'business')
-      and s.stripe_status in ('past_due', 'unpaid')
-      and (
-        s.stripe_grace_expires_at is null
-        or s.stripe_grace_expires_at <= timezone('utc', now())
-      )
-  ) then
+  -- Fail closed: paused / canceled / incomplete_expired never keep paid rights.
+  -- Keep in sync with public.effective_subscription_plan (A3) and lib/billing/entitlements.ts.
+  if current_plan in ('premium', 'pro', 'business')
+     and coalesce(row_status, '') in ('paused', 'canceled', 'incomplete_expired') then
     current_plan := 'free';
+  elsif current_plan in ('premium', 'pro', 'business')
+     and coalesce(row_status, '') in ('past_due', 'unpaid') then
+    -- Fail closed: past_due/unpaid without a future grace clock → free entitlements.
+    -- Active grace (expires_at > now) keeps the paid plan.
+    if row_grace is null or row_grace <= timezone('utc', now()) then
+      current_plan := 'free';
+    end if;
   end if;
 
   required_plan := public.tool_min_plan(p_tool);

@@ -1,15 +1,16 @@
 {
     "algorithm":  "SHA256",
-    "computed_at_utc":  "2026-12-16T21:24:12.1807028Z",
+    "computed_at_utc":  "2026-12-16T21:37:13.5977632Z",
     "project_ref_target":  "syptbvgoahwbhxqotmdr",
     "note":  "Fingerprints for Wave A operator verification before apply. Recompute if files change.",
     "git":  {
                 "branch":  "prep/production-launch-prep",
-                "head":  "a7eb420",
+                "parent_head":  "44b8b39",
                 "a4_commit":  "a7eb420a1ea734d179c5f9be7faacf1801d83453",
                 "a4_fixes_committed":  true,
-                "working_tree_short":  "A4 package clean vs a7eb420 (SQL + Wave A docs from that commit)",
-                "note":  "A4 fail-closed fix committed as a7eb420. File SHA256 fingerprints unchanged. Production Wave A SQL still not applied."
+                "a2_failclosed_fix":  true,
+                "working_tree_short":  "A2 fail-closed + step2/wave_a verifies + A3 header + rollback Free note",
+                "note":  "A2 record_generation fail-closes paused/canceled/incomplete_expired inline (order A1→A2→A3 unchanged). Production Wave A SQL still not applied."
             },
     "dump":  {
                  "path":  "%USERPROFILE%\\.commercia-local-backups\\prod-syptbvgoahwbhxqotmdr-20261216-215114.dump",
@@ -26,14 +27,14 @@
                   {
                       "step":  "A2",
                       "path":  "supabase/harden-stripe-grace-entitlements.sql",
-                      "sha256":  "781586113152f619eefc55079a9c8db17c0281a5fe39bc89083903069820a27c",
-                      "bytes":  4099
+                      "sha256":  "b5491016d3caf1122b0650cec7c342636d5e3030e6d623affb9a4d65ad22c12f",
+                      "bytes":  4762
                   },
                   {
                       "step":  "A3",
                       "path":  "supabase/harden-stripe-paused-entitlements-v1.sql",
-                      "sha256":  "2680974323b4102c20f999c7d54926942111ef5e33d6da3fdcbdaaaa3fbf1367",
-                      "bytes":  3939
+                      "sha256":  "ef9050f884361e5887e12bf30c4027c97487f8bbe8ccedf2c73f28bad50e1267",
+                      "bytes":  3969
                   },
                   {
                       "step":  "A4a",
@@ -68,8 +69,8 @@
                   {
                       "step":  "V_post",
                       "path":  "supabase/verify-prod-post-steps-readonly.sql",
-                      "sha256":  "4578c6fcbe51fe668a4e074f6cfed1c1787e5d670dedaf1e8717a1dcbfd27e3e",
-                      "bytes":  12786
+                      "sha256":  "97bef028a13099dec55ea5ffd1b9c99c603f52356527616eccefa0dae3b5b2c9",
+                      "bytes":  13486
                   },
                   {
                       "step":  "V_a4a9",
@@ -80,8 +81,8 @@
                   {
                       "step":  "V_wave_a",
                       "path":  "supabase/verify-prod-wave-a-readonly.sql",
-                      "sha256":  "49fe50846ab2f3749c01402f3548a0e02a675e365bfa935a15badd71a1dd2f29",
-                      "bytes":  2938
+                      "sha256":  "341f85f6255423d4e72fdd13e61b63894aca2b7367be9dd9adf6032568c677aa",
+                      "bytes":  3461
                   }
               ]
 }

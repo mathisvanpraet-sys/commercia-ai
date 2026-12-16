@@ -22,6 +22,18 @@ select
     select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
     like '%stripe_grace_expires_at%'
   ) as record_generation_mentions_grace,
+  (
+    select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
+    like '%paused%'
+  ) as record_generation_mentions_paused,
+  (
+    select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
+    like '%canceled%'
+  ) as record_generation_mentions_canceled,
+  (
+    select pg_get_functiondef('public.record_generation(text, text, text, boolean)'::regprocedure)
+    like '%incomplete_expired%'
+  ) as record_generation_mentions_incomplete_expired,
   -- #3
   to_regprocedure('public.effective_subscription_plan(uuid)') is not null as rpc_effective_plan,
   (

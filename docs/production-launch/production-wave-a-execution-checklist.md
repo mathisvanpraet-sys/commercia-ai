@@ -51,7 +51,7 @@
 | Step | Fichier | Rôle |
 | --- | --- | --- |
 | A1 | `supabase/add-stripe-payment-grace.sql` | Colonne grace + `mark_stripe_past_due` + `expire_stripe_payment_graces` |
-| A2 | `supabase/harden-stripe-grace-entitlements.sql` | `record_generation(4)` matérialise grace |
+| A2 | `supabase/harden-stripe-grace-entitlements.sql` | `record_generation(4)` matérialise grace + fail-closed paused/canceled/incomplete_expired |
 | A3 | `supabase/harden-stripe-paused-entitlements-v1.sql` | `effective_subscription_plan` + paused |
 | A4a | `supabase/sync-plan-access-v2-lowlock.sql` | CHECK tools low-lock (NOT VALID → VALIDATE → rename) |
 | A4b | `supabase/sync-plan-access-v2-after-lowlock.sql` | Reste #4 **sans** DROP/ADD CHECK |
@@ -142,7 +142,7 @@ Fenêtre : hors pic si possible (A1 court lock ; A4a VALIDATE plus long).
 
 1. Coller `harden-stripe-grace-entitlements.sql` → Run.  
 2. Checkpoint **step2_harden_grace**.  
-3. **ARRÊT** — STOP si `record_generation_mentions_grace` false.
+3. **ARRÊT** — STOP si `record_generation_mentions_grace` **ou** `_paused` **ou** `_canceled` **ou** `_incomplete_expired` false.
 
 ### T3 — A3 paused
 
@@ -240,19 +240,20 @@ where blocked.pid <> blocking.pid;
 
 | Checkpoint | Colonnes | Si false |
 | --- | --- | --- |
+| step2_harden_grace | `record_generation_mentions_paused` · `_canceled` · `_incomplete_expired` | STOP — A2 incomplet (trou RPC texte) |
 | step3_paused | `effective_plan_mentions_paused` · `_canceled` · `_incomplete_expired` | STOP — A3 incomplet |
 | step4_plan_access | `effective_plan_still_mentions_paused` · `_canceled` · `_incomplete_expired` | STOP — **régression A4b** |
-| wave_a_final | `effective_plan_mentions_paused` · `_canceled` · `_incomplete_expired` | STOP — Wave A non GO |
+| wave_a_final | `record_generation_mentions_*` + `effective_plan_mentions_*` | STOP — Wave A non GO |
 
 Attendu résumé checkpoints :
 
 | Checkpoint | Attendu |
 | --- | --- |
 | step1 | grace col + expire + `mark_past_due_has_grace=true` |
-| step2 | `record_generation` mentionne grace |
+| step2 | `record_generation` grace + **paused + canceled + incomplete_expired** |
 | step3 | effective_plan + **paused + canceled + incomplete_expired** |
 | after_step4_lowlock | seul `creations_tool_check` · validated · calendrier+visuels |
-| step4 | usage_media + limits + RLS + **still_mentions_*** = true |
+| step4 | usage_media + limits + RLS + calendrier+**visuels** + **still_mentions_*** = true |
 | step5 | `record_image_creation(4)` + bucket privé |
 | wave_a_final | tous flags Wave A true ; 5-arg **absent** |
 
@@ -324,7 +325,7 @@ Attendu résumé checkpoints :
 | Step | Fichier | Ordre/deps | Ops destructives | GO/NO-GO indépendant | Verdict fichier |
 | --- | --- | --- | --- | --- | --- |
 | A1 | `add-stripe-payment-grace.sql` | Baseline billing | Aucune DROP TABLE/DELETE ; ADD COLUMN + OR REPLACE ; UPDATE seulement **dans** RPCs | `step1_grace` | **OK** |
-| A2 | `harden-stripe-grace-entitlements.sql` | Après A1 (col grace) | OR REPLACE `record_generation(4)` | `step2_harden_grace` | **OK** |
+| A2 | `harden-stripe-grace-entitlements.sql` | Après A1 (col grace) | OR REPLACE `record_generation(4)` + fail-closed paused/canceled/incomplete_expired (inline, sans dépendre d’A3) | `step2_harden_grace` | **OK** |
 | A3 | `harden-stripe-paused-entitlements-v1.sql` | Après A1 | OR REPLACE `effective_*` + audits ; **pas** de mutation rows | `step3_paused` | **OK** |
 | A4a | `sync-plan-access-v2-lowlock.sql` | Après A1–3 reco | DROP CONSTRAINT **attendu** (après VALIDATE) — pas DROP TABLE | `after_step4_lowlock` | **OK** (lock mitigé) |
 | A4b | `sync-plan-access-v2-after-lowlock.sql` | Après A4a | Pas de DROP CHECK ; IF NOT EXISTS table ; OR REPLACE | `step4_plan_access` (+ `effective_plan_still_mentions_paused`) | **OK après correctif** |

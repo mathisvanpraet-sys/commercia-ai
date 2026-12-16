@@ -11,6 +11,7 @@
 | **Rollback** | `DROP CONSTRAINT creations_tool_check` puis recréer l’ancienne définition (inventaire Prod sauvegardé) ; ou restore dump |
 | **Verify** | `supabase/verify-prod-wave-a4-a9-compat-readonly.sql` section step4 |
 | **Correctif 2026-12-16** | `effective_subscription_plan` dans after-lowlock / sync-plan-access-v2 **doit** conserver le fail-closed `paused` d’A3 (régression corrigée en repo) |
+| **Correctif A2 2026-12-16** | `record_generation(4)` dans `harden-stripe-grace-entitlements.sql` fail-close inline `paused|canceled|incomplete_expired` (sans dépendre d’A3) + verifies step2/wave_a |
 
 ## `add-org-shared-quotas-compat-v1.sql` (#9)
 

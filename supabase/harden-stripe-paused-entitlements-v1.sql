@@ -1,19 +1,18 @@
--- Preview / stripe-test: treat Stripe status `paused` as free entitlements.
+-- Fail-closed entitlements helper: Stripe paused / canceled / incomplete_expired → free.
 -- READ/WRITE migration (function replace only — no DROP TABLE / DELETE / TRUNCATE).
 -- Idempotent: create or replace.
 --
 -- IMPACTS:
---   - Replaces public.effective_subscription_plan only.
+--   - Replaces public.effective_subscription_plan (+ optional audit helpers).
 --   - Does not mutate subscriptions rows.
 --   - Paid users with stripe_status in (paused, canceled, incomplete_expired)
 --     now resolve to 'free' for quotas/RPC (defense in depth vs lagging plan column).
 --   - past_due/unpaid + grace behaviour unchanged.
 --
--- TARGET: Supabase Preview project livffvwtlwlyrfqetbwz ONLY.
--- NEVER run against Production (syptbvgoahwbhxqotmdr) without explicit review.
-
--- Soft guard: refuse if a Production-only marker setting is present (optional).
--- (No-op when unset — still rely on operator selecting the Preview project.)
+-- TARGET: apply on the intended Supabase project only (Preview first, then Production).
+-- Production (syptbvgoahwbhxqotmdr): Wave A step A3 — only with explicit human GO.
+-- Preview (livffvwtlwlyrfqetbwz): safe rehearsal target.
+-- Operator MUST confirm the SQL Editor project badge before Run.
 
 create or replace function public.effective_subscription_plan(p_user_id uuid)
 returns text
