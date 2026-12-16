@@ -1,3 +1,4 @@
+import { recoverySendsEnabled } from "@/lib/auth/recovery-sends";
 import { authRecoveryRedirectTo } from "@/lib/auth/redirects";
 import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { appOrigin } from "@/lib/site";
@@ -34,15 +35,8 @@ function resetError(code: string | undefined, message: string) {
  *
  * Production: sends enabled by default (VERCEL_ENV=production).
  * Preview/local: blocked unless AUTH_RECOVERY_SENDS_ENABLED=1|true.
+ * Gate is evaluated per request (see lib/auth/recovery-sends.ts).
  */
-function recoverySendsEnabled(
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
-  if ((env.VERCEL_ENV || "").trim() === "production") return true;
-  return env.AUTH_RECOVERY_SENDS_ENABLED === "1" || env.AUTH_RECOVERY_SENDS_ENABLED === "true";
-}
-
-const RECOVERY_SENDS_ENABLED = recoverySendsEnabled();
 
 export async function POST(request: Request) {
   const ip = clientIpFromRequest(request);
@@ -59,7 +53,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Indiquez un e-mail valide." }, { status: 400 });
   }
 
-  if (!RECOVERY_SENDS_ENABLED) {
+  if (!recoverySendsEnabled()) {
     return NextResponse.json(
       {
         error:

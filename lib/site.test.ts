@@ -35,6 +35,16 @@ test("Production uses NEXT_PUBLIC_SITE_URL when valid", () => {
   assert.equal(origin, "https://commercia-ai.com");
 });
 
+test("Production falls back to request origin when SITE_URL unset", () => {
+  const request = new Request("https://commercia-ai.com/api/auth/forgot");
+  const origin = appOrigin(request, {
+    VERCEL_ENV: "production",
+    NEXT_PUBLIC_SITE_URL: "",
+  });
+  assert.equal(origin, "https://commercia-ai.com");
+  assert.equal(authRecoveryRedirectTo(origin), "https://commercia-ai.com/auth/recuperation");
+});
+
 test("signup and recovery redirects share /auth/recuperation", () => {
   assert.equal(AUTH_CALLBACK_PATH, "/auth/recuperation");
   assert.equal(

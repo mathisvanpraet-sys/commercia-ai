@@ -394,12 +394,13 @@ test("Flux impayé: deleted payment_failed conserve premium en local", () => {
 });
 
 test("STRIPE_MODE absent ou invalide retombe sur test", () => {
-  assert.equal(readStripeMode(undefined), "test");
-  assert.equal(readStripeMode(""), "test");
-  assert.equal(readStripeMode("foo"), "test");
-  assert.equal(readStripeMode("TEST"), "test");
-  assert.equal(readStripeMode("live"), "live");
-  assert.equal(readStripeMode("LIVE"), "live");
+  // Pass explicit vercelEnv so leftover process.env.VERCEL_ENV=preview cannot flake.
+  assert.equal(readStripeMode(undefined, ""), "test");
+  assert.equal(readStripeMode("", ""), "test");
+  assert.equal(readStripeMode("foo", ""), "test");
+  assert.equal(readStripeMode("TEST", ""), "test");
+  assert.equal(readStripeMode("live", ""), "live");
+  assert.equal(readStripeMode("LIVE", "production"), "live");
   assert.equal(readStripeMode("live", "preview"), "test");
   assert.equal(readStripeMode("live", "production"), "live");
 });
