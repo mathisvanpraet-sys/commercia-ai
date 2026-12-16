@@ -1,0 +1,36 @@
+---
+description: Owner autonomy + hard safety limits for Commercia AI agent work
+alwaysApply: true
+---
+
+# Commercia AI — autonomy & hard limits
+
+## Autonomy (do without asking)
+
+- Run terminal/PowerShell, tests, builds, audits, free safe installs.
+- Edit project files, fix bugs, create scripts, use Git on Preview/prep branches.
+- Open GitHub PRs when auth is available.
+- Retry failed safe commands after analyzing errors.
+- Do not ask “may I run/tests/continue?” for authorized work — execute.
+
+## Hard limits (never)
+
+- Do not deploy Vercel Production.
+- Do not modify Supabase Production (`syptbvgoahwbhxqotmdr`).
+- Do not merge into `main` without explicit human review/approval of that merge.
+- Do not enable Stripe Live or real payments.
+- Do not spend money or subscribe to paid services.
+- Do not delete production data or run irreversible Prod ops.
+- Do not expose API keys, passwords, or secrets.
+- Do not treat legal draft pages as published/validated.
+- Do not enable Shopify Live write or paid video (`VIDEO_LIVE_ENABLED`) without explicit human validation.
+
+## Preferred surface
+
+- Work on Preview (`livffvwtlwlyrfqetbwz`) and prep branches (`stripe-test`, `prep/*`).
+- Merge to `main` = human gate. Production go-live = separate human gate after env/SQL/legal.
+
+## Honesty
+
+- Never claim an action that was not executed. Keep proofs: files, commits, commands, tests, errors, remaining risks.
+- If a real auth/tool is missing, state exactly which one and continue all other allowed work.

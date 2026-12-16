@@ -20,5 +20,6 @@ test("forgot route uses auth mailer implicit client and blocks sends by default"
   assert.match(forgot, /supabase_auth_smtp_implicit/);
   assert.match(forgot, /AUTH_RECOVERY_SENDS_ENABLED/);
   assert.match(forgot, /recovery_send_blocked/);
+  assert.match(forgot, /VERCEL_ENV.*production/);
   assert.doesNotMatch(forgot, /createSupabaseServerClient/);
 });

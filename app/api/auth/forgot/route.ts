@@ -32,12 +32,17 @@ function resetError(code: string | undefined, message: string) {
  * Password recovery via Supabase Auth mailer only (Preview SMTP = Resend).
  * Uses implicit email tokens (not PKCE) so Gmail clicks can establish a session.
  *
- * Sends stay blocked until Preview callback E2E is proven and this flag is flipped.
- * Set AUTH_RECOVERY_SENDS_ENABLED=1 on Preview (or flip the default) before the next real mail.
+ * Production: sends enabled by default (VERCEL_ENV=production).
+ * Preview/local: blocked unless AUTH_RECOVERY_SENDS_ENABLED=1|true.
  */
-const RECOVERY_SENDS_ENABLED =
-  process.env.AUTH_RECOVERY_SENDS_ENABLED === "1" ||
-  process.env.AUTH_RECOVERY_SENDS_ENABLED === "true";
+function recoverySendsEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if ((env.VERCEL_ENV || "").trim() === "production") return true;
+  return env.AUTH_RECOVERY_SENDS_ENABLED === "1" || env.AUTH_RECOVERY_SENDS_ENABLED === "true";
+}
+
+const RECOVERY_SENDS_ENABLED = recoverySendsEnabled();
 
 export async function POST(request: Request) {
   const ip = clientIpFromRequest(request);
@@ -58,7 +63,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Les e-mails de récupération sont temporairement suspendus sur Preview le temps de valider le callback.",
+          "Les e-mails de récupération sont temporairement suspendus hors Production le temps de valider le callback. Sur Preview, définissez AUTH_RECOVERY_SENDS_ENABLED=1.",
         via: "recovery_send_blocked",
       },
       { status: 503 },
