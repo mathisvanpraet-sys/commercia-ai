@@ -1,0 +1,86 @@
+{
+    "algorithm":  "SHA256",
+    "computed_at_utc":  "2026-12-16T21:24:12.1807028Z",
+    "project_ref_target":  "syptbvgoahwbhxqotmdr",
+    "note":  "Fingerprints for Wave A operator verification before apply. Recompute if files change.",
+    "git":  {
+                "branch":  "prep/production-launch-prep",
+                "head":  "d3a3ea4",
+                "a4_fixes_committed":  false,
+                "working_tree_short":  " M supabase/sync-plan-access-v2.sql; ?? docs/production-launch/production-wave-a-execution-checklist.md; ?? docs/production-launch/production-wave-a-file-fingerprints.json; ?? supabase/sync-plan-access-v2-after-lowlock.sql; ?? supabase/sync-plan-access-v2-lowlock.sql; ?? supabase/verify-prod-post-steps-readonly.sql; ?? supabase/verify-prod-wave-a-readonly.sql",
+                "note":  "A4 paused fix + after-lowlock + verifies + fingerprints exist on disk; commit not performed by agent (await human)."
+            },
+    "dump":  {
+                 "path":  "%USERPROFILE%\\.commercia-local-backups\\prod-syptbvgoahwbhxqotmdr-20261216-215114.dump",
+                 "bytes":  365667,
+                 "manifest_go":  true
+             },
+    "files":  [
+                  {
+                      "step":  "A1",
+                      "path":  "supabase/add-stripe-payment-grace.sql",
+                      "sha256":  "197ff30d6101c32c53bb3027b84c4b5c9cc8b5be256b78b0655fb20283b61bd4",
+                      "bytes":  5547
+                  },
+                  {
+                      "step":  "A2",
+                      "path":  "supabase/harden-stripe-grace-entitlements.sql",
+                      "sha256":  "781586113152f619eefc55079a9c8db17c0281a5fe39bc89083903069820a27c",
+                      "bytes":  4099
+                  },
+                  {
+                      "step":  "A3",
+                      "path":  "supabase/harden-stripe-paused-entitlements-v1.sql",
+                      "sha256":  "2680974323b4102c20f999c7d54926942111ef5e33d6da3fdcbdaaaa3fbf1367",
+                      "bytes":  3939
+                  },
+                  {
+                      "step":  "A4a",
+                      "path":  "supabase/sync-plan-access-v2-lowlock.sql",
+                      "sha256":  "9e091cd848b56616e26d692cab3f9e414dbcf75d3f5b79d7981b89be42c29f93",
+                      "bytes":  1896
+                  },
+                  {
+                      "step":  "A4b",
+                      "path":  "supabase/sync-plan-access-v2-after-lowlock.sql",
+                      "sha256":  "e8178930b998514f5c3efca34a4ad0d8e00b95c915f4ee28c32ce0f51983c76c",
+                      "bytes":  9362
+                  },
+                  {
+                      "step":  "A4_source_full",
+                      "path":  "supabase/sync-plan-access-v2.sql",
+                      "sha256":  "86e253185cb149285eb75af860403c990144c6f3b5ddb552493962d79d6e1286",
+                      "bytes":  10059
+                  },
+                  {
+                      "step":  "A5",
+                      "path":  "supabase/add-image-creation-rpc.sql",
+                      "sha256":  "1262a2bac4000aca3823185282ea4c76b6441f9e80bdbfa34ee900ae47885bd9",
+                      "bytes":  4754
+                  },
+                  {
+                      "step":  "V_pre",
+                      "path":  "supabase/verify-prod-pre-migration-readonly.sql",
+                      "sha256":  "67ee3f195573d7d0dd42aeae215d11e52e0eb7a746b5bc0c9a9718e289dccaab",
+                      "bytes":  5448
+                  },
+                  {
+                      "step":  "V_post",
+                      "path":  "supabase/verify-prod-post-steps-readonly.sql",
+                      "sha256":  "4578c6fcbe51fe668a4e074f6cfed1c1787e5d670dedaf1e8717a1dcbfd27e3e",
+                      "bytes":  12786
+                  },
+                  {
+                      "step":  "V_a4a9",
+                      "path":  "supabase/verify-prod-wave-a4-a9-compat-readonly.sql",
+                      "sha256":  "b4d9ddf4e1507cf357fcd78692104a813dab649a93d8a77fd3a9d95af7104b35",
+                      "bytes":  1847
+                  },
+                  {
+                      "step":  "V_wave_a",
+                      "path":  "supabase/verify-prod-wave-a-readonly.sql",
+                      "sha256":  "49fe50846ab2f3749c01402f3548a0e02a675e365bfa935a15badd71a1dd2f29",
+                      "bytes":  2938
+                  }
+              ]
+}
