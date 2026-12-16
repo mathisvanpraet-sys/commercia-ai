@@ -5,10 +5,11 @@
     "note":  "Fingerprints for Wave A operator verification before apply. Recompute if files change.",
     "git":  {
                 "branch":  "prep/production-launch-prep",
-                "head":  "d3a3ea4",
-                "a4_fixes_committed":  false,
-                "working_tree_short":  " M supabase/sync-plan-access-v2.sql; ?? docs/production-launch/production-wave-a-execution-checklist.md; ?? docs/production-launch/production-wave-a-file-fingerprints.json; ?? supabase/sync-plan-access-v2-after-lowlock.sql; ?? supabase/sync-plan-access-v2-lowlock.sql; ?? supabase/verify-prod-post-steps-readonly.sql; ?? supabase/verify-prod-wave-a-readonly.sql",
-                "note":  "A4 paused fix + after-lowlock + verifies + fingerprints exist on disk; commit not performed by agent (await human)."
+                "head":  "a7eb420",
+                "a4_commit":  "a7eb420a1ea734d179c5f9be7faacf1801d83453",
+                "a4_fixes_committed":  true,
+                "working_tree_short":  "A4 package clean vs a7eb420 (SQL + Wave A docs from that commit)",
+                "note":  "A4 fail-closed fix committed as a7eb420. File SHA256 fingerprints unchanged. Production Wave A SQL still not applied."
             },
     "dump":  {
                  "path":  "%USERPROFILE%\\.commercia-local-backups\\prod-syptbvgoahwbhxqotmdr-20261216-215114.dump",

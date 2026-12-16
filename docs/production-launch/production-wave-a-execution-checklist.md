@@ -1,10 +1,10 @@
 # Wave A Production — dossier d’exécution (PRÊT · NON EXÉCUTÉ)
 
-**Date préparation :** 2026-12-16 22:25 · **Prep finale :** 2026-12-16 22:35  
-**Branche :** `prep/production-launch-prep` @ `d3a3ea4`  
+**Date préparation :** 2026-12-16 22:25 · **Prep finale :** 2026-12-16 22:35 · **Meta refresh :** 2026-12-16 22:30  
+**Branche :** `prep/production-launch-prep` @ `a7eb420`  
 **Projet cible :** `syptbvgoahwbhxqotmdr` (**pas** Preview `livffvwtlwlyrfqetbwz`)  
-**Statut technique :** fichiers Wave A **READY sur disque** · empreintes dans `production-wave-a-file-fingerprints.json`  
-**Git :** correctifs A4 **pas encore commités** (working tree) — commit humain recommandé avant apply  
+**Statut technique :** fichiers Wave A **READY** · empreintes dans `production-wave-a-file-fingerprints.json`  
+**Git :** correctifs A4 **commités** — `a7eb420a1ea734d179c5f9be7faacf1801d83453`  
 **Exécution SQL :** **NO-GO** jusqu’à ordre humain explicite « apply Production SQL Wave A »
 
 **Interdit dans ce dossier :** migrate sans GO · deploy · unfreeze · DNS · SMTP · Stripe Live · lecture de secrets.  
@@ -359,12 +359,12 @@ Wave A **ne** référence **pas** : `add-org-shared-quotas*.sql` (#9), calendar 
 | --- | --- |
 | Fichiers SQL + dossier alignés ? | **OUI** |
 | Empreintes SHA256 conservées ? | **OUI** → `production-wave-a-file-fingerprints.json` |
-| Correctifs A4 **commités** Git ? | **NON** — working tree only (`M`/`??`) ; commit humain recommandé avant apply |
+| Correctifs A4 **commités** Git ? | **OUI** — `a7eb420a1ea734d179c5f9be7faacf1801d83453` |
 | Dump/manifest présents ? | **OUI** · 365667 o · `go=true` |
 | Procédure stop-par-checkpoint ? | **OUI** §5 |
 | Monitor verrous A4a ? | **OUI** §5b |
 | Détection perte paused/canceled/incomplete_expired ? | **OUI** step3 + step4 + wave_a_final |
 | Appliquer SQL maintenant ? | **NO-GO** — attendre phrase humaine explicite distincte |
 
-**Avant apply recommandé :** commit Git des fichiers Wave A (ou tag) pour figer les SHA.  
+**Avant apply :** re-vérifier les SHA256 vs `production-wave-a-file-fingerprints.json` (A4 déjà commité).  
 **Puis :** `apply Production SQL Wave A` → §5.
