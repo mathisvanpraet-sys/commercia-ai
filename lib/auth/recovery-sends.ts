@@ -1,8 +1,9 @@
 /**
  * Gate for Auth password-recovery emails (Supabase SMTP).
  *
- * - Production: enabled by default.
- * - Preview / local / development: require AUTH_RECOVERY_SENDS_ENABLED=1|true.
+ * Explicit opt-in everywhere — including Production — so recovery is never
+ * enabled before SMTP + Auth redirect URLs are verified by a human.
+ * Set AUTH_RECOVERY_SENDS_ENABLED=1|true after the Auth checklist passes.
  */
 export function recoverySendsEnabled(
   env: {
@@ -10,7 +11,7 @@ export function recoverySendsEnabled(
     AUTH_RECOVERY_SENDS_ENABLED?: string | null;
   } = process.env,
 ): boolean {
-  if ((env.VERCEL_ENV ?? "").trim() === "production") return true;
+  void env.VERCEL_ENV; // documented for operators; gate is flag-only by design
   const flag = (env.AUTH_RECOVERY_SENDS_ENABLED ?? "").trim().toLowerCase();
   return flag === "1" || flag === "true";
 }

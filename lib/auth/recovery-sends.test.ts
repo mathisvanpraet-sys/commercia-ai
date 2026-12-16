@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { recoverySendsEnabled } from "./recovery-sends.ts";
 
-test("Production enables recovery sends by default", () => {
-  assert.equal(recoverySendsEnabled({ VERCEL_ENV: "production" }), true);
+test("Production stays gated until AUTH_RECOVERY_SENDS_ENABLED is set", () => {
+  assert.equal(recoverySendsEnabled({ VERCEL_ENV: "production" }), false);
   assert.equal(
     recoverySendsEnabled({ VERCEL_ENV: "production", AUTH_RECOVERY_SENDS_ENABLED: "0" }),
+    false,
+  );
+  assert.equal(
+    recoverySendsEnabled({ VERCEL_ENV: "production", AUTH_RECOVERY_SENDS_ENABLED: "1" }),
     true,
   );
 });

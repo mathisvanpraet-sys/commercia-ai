@@ -30,12 +30,11 @@ function resetError(code: string | undefined, message: string) {
 }
 
 /**
- * Password recovery via Supabase Auth mailer only (Preview SMTP = Resend).
+ * Password recovery via Supabase Auth mailer only (SMTP = Auth project config).
  * Uses implicit email tokens (not PKCE) so Gmail clicks can establish a session.
  *
- * Production: sends enabled by default (VERCEL_ENV=production).
- * Preview/local: blocked unless AUTH_RECOVERY_SENDS_ENABLED=1|true.
- * Gate is evaluated per request (see lib/auth/recovery-sends.ts).
+ * All environments (including Production): blocked unless AUTH_RECOVERY_SENDS_ENABLED=1|true.
+ * Enable only after SMTP + redirect URLs are verified (see docs/production-launch/).
  */
 
 export async function POST(request: Request) {
@@ -57,7 +56,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Les e-mails de récupération sont temporairement suspendus hors Production le temps de valider le callback. Sur Preview, définissez AUTH_RECOVERY_SENDS_ENABLED=1.",
+          "Les e-mails de récupération sont temporairement suspendus le temps de valider SMTP et les URLs Auth. Définissez AUTH_RECOVERY_SENDS_ENABLED=1 uniquement après validation.",
         via: "recovery_send_blocked",
       },
       { status: 503 },
