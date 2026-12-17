@@ -25,6 +25,15 @@ export function MarketingHeader() {
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
@@ -48,7 +57,7 @@ export function MarketingHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/85 backdrop-blur-xl pt-[env(safe-area-inset-top,0)]">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4">
-        <Link href="/" aria-label="Commercia AI, accueil" onClick={() => setOpen(false)} className="min-w-0">
+        <Link href="/" aria-label="Commercia AI, accueil" onClick={() => setOpen(false)} className="min-w-0 shrink">
           <Logo />
         </Link>
         <nav className="hidden items-center gap-8 text-sm text-muted md:flex">
@@ -61,9 +70,11 @@ export function MarketingHeader() {
         <div className="flex shrink-0 items-center gap-2">
           {auth === "signed_in" ? (
             <>
-              <Link href="/dashboard" className="btn-secondary hidden px-4 py-2.5 sm:inline-flex">
-                Tableau de bord
-              </Link>
+              <span className="hidden sm:inline-flex">
+                <Link href="/dashboard" className="btn-secondary px-4 py-2.5">
+                  Tableau de bord
+                </Link>
+              </span>
               <Link href="/parametres" className="btn-primary px-3 py-2.5 text-sm sm:px-4">
                 Mon compte
               </Link>
@@ -77,18 +88,19 @@ export function MarketingHeader() {
             </>
           ) : (
             <>
-              <Link
-                href="/connexion"
-                className={`btn-secondary hidden px-4 py-2.5 sm:inline-flex ${auth === "loading" ? "pointer-events-none opacity-60" : ""}`}
+              {/* Wrap: .btn-* sets display:inline-flex and would ignore Tailwind `hidden`. */}
+              <span className={`hidden sm:inline-flex ${auth === "loading" ? "pointer-events-none opacity-60" : ""}`}>
+                <Link href="/connexion" className="btn-secondary px-4 py-2.5">
+                  Connexion
+                </Link>
+              </span>
+              <span
+                className={`hidden min-[400px]:inline-flex ${auth === "loading" ? "pointer-events-none opacity-60" : ""}`}
               >
-                Connexion
-              </Link>
-              <Link
-                href="/inscription"
-                className={`btn-primary px-3 py-2.5 text-sm sm:px-4 ${auth === "loading" ? "pointer-events-none opacity-60" : ""}`}
-              >
-                S&apos;inscrire
-              </Link>
+                <Link href="/inscription" className="btn-primary px-3 py-2.5 text-sm sm:px-4">
+                  S&apos;inscrire
+                </Link>
+              </span>
             </>
           )}
           <button

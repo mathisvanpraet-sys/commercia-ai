@@ -158,36 +158,38 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[280px_minmax(0,1fr)]">
+    <div className="min-h-screen overflow-x-clip md:grid md:grid-cols-[280px_minmax(0,1fr)]">
       {open && (
         <button
           type="button"
           aria-label="Fermer le menu"
-          className="fixed inset-0 z-20 bg-black/55 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
           onClick={() => setOpen(false)}
         />
       )}
 
       <aside
         id="app-navigation"
-        className={`shell-aside fixed inset-y-0 left-0 z-30 flex w-[min(100vw-3rem,280px)] max-w-full flex-col overflow-y-auto px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition duration-300 md:static md:w-auto md:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        className={`shell-aside fixed inset-y-0 left-0 z-50 flex w-[min(100vw-3rem,280px)] max-w-full flex-col px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition duration-300 md:static md:z-auto md:w-auto md:translate-x-0 md:overflow-y-auto md:py-5 ${
+          open
+            ? "translate-x-0 pointer-events-auto"
+            : "-translate-x-full pointer-events-none md:pointer-events-auto md:translate-x-0"
         }`}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="sticky top-0 z-10 -mx-4 mb-2 flex items-center justify-between gap-3 border-b border-white/10 bg-[rgba(10,14,34,0.96)] px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:static md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:px-0 md:py-0">
           <Link href="/dashboard" onClick={() => setOpen(false)} className="min-w-0">
             <Logo />
           </Link>
           <button
             type="button"
-            className="chip md:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/10 px-3 text-sm font-semibold text-ink md:hidden"
             aria-label="Fermer le menu"
             onClick={() => setOpen(false)}
           >
-            Fermer
+            ✕
           </button>
         </div>
-        <div className="flex flex-1 flex-col">{nav}</div>
+        <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain py-2">{nav}</div>
 
         <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white/10 to-violet/10 p-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-turquoise">
@@ -252,11 +254,11 @@ function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-canvas/85 px-4 py-3 backdrop-blur-xl pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
+        <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-canvas/85 px-4 py-3 backdrop-blur-xl pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="chip min-w-11"
+            className="chip min-h-11 min-w-11"
             aria-expanded={open}
             aria-controls="app-navigation"
             aria-label="Ouvrir le menu"

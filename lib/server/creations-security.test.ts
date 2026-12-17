@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { shouldConsumeGenerationQuota } from "../billing/demo-quota.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+function read(rel: string) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+describe("creations isolation + demo debit safety", () => {
+  it("schema: authenticated cannot INSERT creations; only select+delete", () => {
+    const schema = read("supabase/schema.sql");
+    assert.match(schema, /revoke all on table public\.creations from public, anon, authenticated;/i);
+    assert.match(schema, /grant select, delete on table public\.creations to authenticated;/i);
+    assert.doesNotMatch(
+      schema,
+      /grant\s+[^;]*insert[^;]*on table public\.creations to authenticated/i,
+    );
+    assert.doesNotMatch(
+      schema,
+      /grant\s+[^;]*on table public\.creations to anon/i,
+    );
+  });
+
+  it("schema: RLS select/delete policies scope to auth.uid()", () => {
+    const schema = read("supabase/schema.sql");
+    assert.match(schema, /create policy creations_select[\s\S]*user_id = \(select auth\.uid\(\)\)/i);
+    assert.match(schema, /create policy creations_delete[\s\S]*user_id = \(select auth\.uid\(\)\)/i);
+    assert.doesNotMatch(schema, /create policy creations_insert/i);
+  });
+
+  it("org policy still requires membership when reading shared creations", () => {
+    const org = read("supabase/add-organizations-v1.sql");
+    assert.match(org, /create policy creations_select on public\.creations/i);
+    assert.match(org, /user_id = \(select auth\.uid\(\)\)/);
+    assert.match(org, /is_org_member\(organization_id\)/);
+  });
+
+  it("saveDemoCreation forces owner user_id and demo=true without RPC debit", () => {
+    const src = read("lib/server/save-demo-creation.ts");
+    assert.match(src, /assertOwnerId\(input\.userId\)/);
+    assert.match(src, /user_id:\s*userId/);
+    assert.match(src, /demo:\s*true/);
+    assert.doesNotMatch(src, /\.rpc\(/);
+    assert.doesNotMatch(src, /from\("usage_months"\)/);
+    assert.match(src, /createSupabaseAdminClient/);
+  });
+
+  it("generate demo path skips consumeQuota and never calls record_generation there", () => {
+    const src = read("app/api/generate/route.ts");
+    assert.match(src, /shouldConsumeGenerationQuota/);
+    assert.match(src, /if \(!consumeQuota\) \{[\s\S]*saveDemoCreationSupabase/);
+    assert.match(src, /saveDemoCreationLocal/);
+    // Live path still debits via RPC with p_demo false
+    assert.match(src, /p_demo:\s*false/);
+  });
+
+  it("duplicate API ownership-checks before service-role insert", () => {
+    const src = read("app/api/creations/[id]/duplicate/route.ts");
+    assert.match(src, /context\.authUser\.id/);
+    assert.match(src, /user_id:\s*context\.authUser\.id/);
+    assert.match(src, /createSupabaseAdminClient/);
+  });
+
+  it("DELETE creation requires owner user_id filter on supabase path", () => {
+    const src = read("app/api/creations/[id]/route.ts");
+    assert.match(src, /\.eq\("user_id", context\.authUser\.id\)/);
+  });
+
+  it("demo mode never consumes free quota (unit)", () => {
+    assert.equal(shouldConsumeGenerationQuota({ demo: true }), false);
+    assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: false }), false);
+    assert.equal(shouldConsumeGenerationQuota({ demo: false }), true);
+  });
+
+  it("proposal SQL is Preview-gated and does not grant insert to authenticated", () => {
+    const sql = read("supabase/proposal-grant-creations-service-role-v1.sql");
+    assert.match(sql, /PROPOSAL ONLY/i);
+    assert.match(sql, /NEVER Production/i);
+    assert.match(sql, /livffvwtlwlyrfqetbwz/);
+    assert.match(sql, /grant select, insert, delete on table public\.creations to service_role;/i);
+    assert.doesNotMatch(
+      sql,
+      /^\s*grant\s+[^;]*\bon table public\.creations to authenticated\s*;/im,
+    );
+    assert.doesNotMatch(sql, /drop table/i);
+    assert.doesNotMatch(sql, /disable row level security/i);
+  });
+
+  it("readonly verify script exists for Preview grant inventory", () => {
+    const sql = read("supabase/verify-creations-grants-preview-readonly.sql");
+    assert.match(sql, /READONLY/i);
+    assert.match(sql, /has_table_privilege\('service_role', 'public\.creations', 'INSERT'\)/);
+    assert.match(sql, /has_table_privilege\('authenticated', 'public\.creations', 'INSERT'\)/);
+    assert.doesNotMatch(sql, /^\s*grant\s+/im);
+    assert.doesNotMatch(sql, /^\s*insert\s+into/im);
+  });
+});

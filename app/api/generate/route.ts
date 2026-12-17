@@ -15,6 +15,7 @@ import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
+import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
 import { NextResponse } from "next/server";
 
 function cleanFields(tool: string, input: unknown) {
@@ -363,11 +364,33 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: composed.error }, { status: composed.status });
       }
 
-      // Demo placeholders: return text without RPC debit (SQL still increments if called).
+      // Demo placeholders: save history without record_generation (never increments usage).
       if (!consumeQuota) {
+        const title = savedTitle(cleaned.fields, cleaned.definition.menu).slice(0, 400);
+        const saved = await saveDemoCreationSupabase(
+          {
+            userId,
+            tool,
+            title,
+            content: composed.result,
+          },
+          { admin: adminClient },
+        );
+        if (!saved) {
+          console.error(
+            JSON.stringify({
+              scope: "demo.creation",
+              event: "generate_demo_not_persisted",
+              tool,
+              hasAdminClient: Boolean(adminClient),
+            }),
+          );
+        }
         const payload = {
           result: composed.result,
           demo: true as const,
+          creationId: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
           used: account.used,
           limit: account.limit,
           remaining: account.remaining,
@@ -445,9 +468,17 @@ export async function POST(request: Request) {
 
     if (!localConsume) {
       const account = publicUser(user);
+      const title = savedTitle(cleaned.fields, cleaned.definition.menu);
+      const saved = await saveDemoCreationLocal({
+        userId: user.id,
+        tool,
+        title,
+        content: composed.result,
+      });
       const payload = {
         result: composed.result,
         demo: true as const,
+        creationId: saved.id,
         used: account.used,
         limit: account.limit,
         remaining: account.remaining,

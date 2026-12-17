@@ -160,7 +160,6 @@ export const tools: Tool[] = [
     description:
       "Décrivez votre commerce et le produit à mettre en avant. Commercia rédige une publication claire, avec un appel à l'action et des hashtags.",
     minPlan: "free",
-    listed: false,
     fields: [
       {
         name: "commerce",

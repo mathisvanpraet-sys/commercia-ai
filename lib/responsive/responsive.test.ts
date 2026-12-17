@@ -18,6 +18,7 @@ test("globals — overflow-x clip + safe-area + touch targets", () => {
   assert.match(css, /min-height:\s*2\.75rem/);
   assert.match(css, /body\.nav-open/);
   assert.match(css, /@media \(hover: hover\)/);
+  assert.match(css, /\.skip-link/);
 });
 
 test("layout — viewport mobile-friendly", () => {
@@ -34,6 +35,54 @@ test("app-shell — menu mobile avec fermeture et cibles tactiles", () => {
   assert.match(shell, /min-h-11/);
   assert.match(shell, /md:hidden/);
   assert.match(shell, /translate-x-full/);
+  assert.match(shell, /z-40/);
+  assert.match(shell, /z-50/);
+  assert.match(shell, /pointer-events-none/);
+  assert.match(shell, /Fermer le menu/);
+  assert.match(shell, /setOpen\(false\)/);
+});
+
+test("marketing-header — Escape ferme le menu mobile", () => {
+  const header = read("components/marketing-header.tsx");
+  assert.match(header, /nav-open/);
+  assert.match(header, /Escape/);
+  assert.match(header, /setOpen\(false\)/);
+  assert.match(header, /md:hidden/);
+  // Avoid header CTA crowding: wrap buttons so .btn-* display doesn't defeat `hidden`.
+  assert.match(header, /hidden sm:inline-flex/);
+  assert.match(header, /min-\[400px\]:inline-flex/);
+  assert.match(header, /\.btn-\* sets display/);
+});
+
+test("contact — labels associés et alertes accessibles", () => {
+  const page = read("app/contact/page.tsx");
+  assert.match(page, /htmlFor="contact-name"/);
+  assert.match(page, /htmlFor="contact-email"/);
+  assert.match(page, /htmlFor="contact-message"/);
+  assert.match(page, /role="alert"/);
+  assert.match(page, /role="status"/);
+});
+
+test("responsive contracts document target phone widths 375/390/430", () => {
+  // Source contracts cover shell/pricing/dashboard patterns used at those widths.
+  // Pixel QA on real devices remains a human gate before commercial launch.
+  const css = read("app/globals.css");
+  assert.match(css, /@media/);
+  const shell = read("components/app-shell.tsx");
+  assert.match(shell, /md:hidden|md:flex|sm:w-auto|sm:flex-row/);
+});
+
+test("pricing — Commencer gratuitement pointe vers /inscription", () => {
+  const pricing = read("components/pricing-grid.tsx");
+  assert.match(pricing, /href="\/inscription"/);
+  assert.match(pricing, /Commencer gratuitement/);
+  assert.doesNotMatch(pricing, /plan === "free"[\s\S]*router\.push\("\/dashboard"\)/);
+});
+
+test("créations — badge démo distinct", () => {
+  const page = read("app/creations/page.tsx");
+  assert.match(page, /Démo · 0 crédit/);
+  assert.match(page, /\["demo", "Démo"\]/);
 });
 
 test("dashboard — actions empilées sur mobile", () => {

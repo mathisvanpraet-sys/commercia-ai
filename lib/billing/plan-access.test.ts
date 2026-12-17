@@ -16,6 +16,9 @@ const gracePast = "2026-12-13T15:42:02.000Z";
 
 test("Free — Instagram OK, promotions/visuels/plv/avis/calendrier/vidéos/shopify refusés", () => {
   assert.equal(assertToolCallable("free", "instagram").ok, true);
+  assert.equal(assertToolCallable("free", "facebook").ok, true);
+  assert.equal(assertToolCallable("free", "publications").ok, true);
+  assert.equal(assertToolCallable("free", "descriptions").ok, true);
   assert.equal(assertToolCallable("free", "promotions").ok, false);
   const visuelsFree = assertToolCallable("free", "visuels");
   assert.equal(visuelsFree.ok, false);

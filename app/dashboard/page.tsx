@@ -4,7 +4,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
-import { fetchAccount, fetchCreations, openBillingPortal, type Account, type Creation } from "@/lib/account";
+import {
+  fetchAccountDetailed,
+  fetchCreations,
+  openBillingPortal,
+  type Account,
+  type Creation,
+} from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { getPlan, getTool, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
@@ -62,13 +68,27 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
 
 export default function Dashboard() {
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountLoading, setAccountLoading] = useState(true);
+  const [accountUnavailable, setAccountUnavailable] = useState(false);
   const [creations, setCreations] = useState<Creation[]>([]);
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalError, setPortalError] = useState("");
 
   useEffect(() => {
-    fetchAccount().then(setAccount);
+    let active = true;
+    fetchAccountDetailed()
+      .then((result) => {
+        if (!active) return;
+        setAccount(result.account);
+        setAccountUnavailable(Boolean(result.unavailable));
+      })
+      .finally(() => {
+        if (active) setAccountLoading(false);
+      });
     fetchCreations().then(setCreations).catch(() => setCreations([]));
+    return () => {
+      active = false;
+    };
   }, []);
 
   const plan = getPlan(account?.plan ?? "free");
@@ -78,6 +98,8 @@ export default function Dashboard() {
   const imageLimit = account?.quotas?.images.limit ?? 0;
   const videoUsed = account?.quotas?.videos.used ?? 0;
   const videoLimit = account?.quotas?.videos.limit ?? 0;
+  const canImages =
+    Boolean(account?.isAdmin) || (account ? planAllows(account.plan, "premium") : false);
 
   const suggestions = useMemo(() => buildSuggestions(account, creations), [account, creations]);
   const recentActivity = creations.slice(0, 6);
@@ -128,19 +150,36 @@ export default function Dashboard() {
                 ? account.isAdmin
                   ? `Mode test administrateur · ${shopLabel}.`
                   : `Bienvenue dans l'espace de ${shopLabel}. Offre ${planName(account.plan)} · quotas du mois en cours.`
-                : "Chargement de votre offre…"}
+                : accountLoading
+                  ? "Chargement de votre offre…"
+                  : accountUnavailable
+                    ? "Compte temporairement indisponible. Réessayez dans un instant."
+                    : "Connectez-vous pour voir votre offre."}
             </p>
           </div>
           <div className="mobile-actions w-full lg:w-auto">
             <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
               Nouvelle publication
             </Link>
-            <Link href="/outils/visuels" className="btn-secondary w-full sm:w-auto">
-              Créer un visuel
-            </Link>
-            <Link href="/outils/plv" className="btn-secondary w-full sm:w-auto">
-              Affiches & PLV
-            </Link>
+            {canImages ? (
+              <>
+                <Link href="/outils/visuels" className="btn-secondary w-full sm:w-auto">
+                  Créer un visuel
+                </Link>
+                <Link href="/outils/plv" className="btn-secondary w-full sm:w-auto">
+                  Affiches & PLV
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link href="/outils/facebook" className="btn-secondary w-full sm:w-auto">
+                  Post Facebook
+                </Link>
+                <Link href="/outils/descriptions" className="btn-secondary w-full sm:w-auto">
+                  Description produit
+                </Link>
+              </>
+            )}
             <button
               type="button"
               onClick={manageSubscription}
@@ -187,9 +226,13 @@ export default function Dashboard() {
                 <span style={{ width: `${quotaPercent(quota.used, quota.limit)}%` }} />
               </div>
               <p className="mt-3 text-xs text-muted">
-                {quota.limit <= 0
-                  ? `Aucun quota ${quota.hint} sur cette offre.`
-                  : `${Math.max(0, quota.limit - quota.used)} restant${quota.limit - quota.used > 1 ? "s" : ""} ce mois-ci.`}
+                {accountLoading
+                  ? "Chargement des quotas…"
+                  : !account
+                    ? "Connectez-vous pour voir vos quotas."
+                    : quota.limit <= 0
+                      ? `Aucun quota ${quota.hint} sur cette offre.`
+                      : `${Math.max(0, quota.limit - quota.used)} restant${quota.limit - quota.used > 1 ? "s" : ""} ce mois-ci.`}
               </p>
             </article>
           ))}
@@ -260,10 +303,19 @@ export default function Dashboard() {
               ))}
             </ul>
             <div className="mt-5 rounded-2xl border border-line/80 bg-white/5 px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-turquoise">Nouveauté</p>
-              <p className="mt-2 text-sm text-muted">
-                Visuels IA : styles photo premium, formats Story / bannière et brief commerce enrichi.
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-turquoise">
+                {canImages ? "Nouveauté" : "Offre Free"}
               </p>
+              <p className="mt-2 text-sm text-muted">
+                {canImages
+                  ? "Visuels IA : styles photo premium, formats Story / bannière et brief commerce enrichi."
+                  : "5 textes / mois · Instagram, Facebook, publications et descriptions. Visuels & PLV dès Premium."}
+              </p>
+              {!canImages && (
+                <Link href="/tarifs" className="mt-2 inline-block text-sm font-semibold text-electric">
+                  Voir Premium →
+                </Link>
+              )}
             </div>
           </article>
         </section>

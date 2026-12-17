@@ -13,7 +13,7 @@ import {
 import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
 import { getTool, listedTools } from "@/lib/catalog";
 
-type FilterMode = "all" | "favorites" | "text" | "image";
+      type FilterMode = "all" | "favorites" | "text" | "image" | "demo";
 
 export default function CreationsPage() {
   const [creations, setCreations] = useState<Creation[]>([]);
@@ -57,6 +57,7 @@ export default function CreationsPage() {
       if (mode === "favorites" && !favorites.includes(creation.id)) return false;
       if (mode === "text" && isImage) return false;
       if (mode === "image" && !isImage) return false;
+      if (mode === "demo" && !creation.demo) return false;
       if (!q) return true;
       return (
         creation.title.toLowerCase().includes(q) ||
@@ -147,6 +148,7 @@ export default function CreationsPage() {
               ["favorites", "Favoris"],
               ["text", "Texte"],
               ["image", "Visuels"],
+              ["demo", "Démo"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -231,11 +233,21 @@ export default function CreationsPage() {
                     <div className="flex gap-3">
                       <ToolIcon slug={creation.tool} size="sm" />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-violet">
-                          {getTool(creation.tool)?.menu ?? creation.tool}
-                          {creation.demo ? " · Démonstration" : ""}
-                          {isImage ? " · Visuel" : ""}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-violet">
+                            {getTool(creation.tool)?.menu ?? creation.tool}
+                            {isImage ? " · Visuel" : ""}
+                          </p>
+                          {creation.demo ? (
+                            <span className="rounded-full border border-warm/40 bg-warm/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
+                              Démo · 0 crédit
+                            </span>
+                          ) : (
+                            <span className="rounded-full border border-turquoise/35 bg-turquoise/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-turquoise">
+                              Réel
+                            </span>
+                          )}
+                        </div>
                         <h2 className="mt-1 break-words font-display text-xl sm:text-2xl">
                           {creation.title}
                         </h2>

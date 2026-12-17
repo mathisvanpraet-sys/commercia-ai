@@ -15,3 +15,8 @@ test("admin test mode always consumes admin test quota", () => {
   assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: true }), true);
   assert.equal(shouldConsumeGenerationQuota({ demo: false, admin: true }), true);
 });
+
+test("free demo journey never bills text quota when demo flag is set", () => {
+  // Regression: Preview stripe-test used to call record_generation for demo.
+  assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: false }), false);
+});
