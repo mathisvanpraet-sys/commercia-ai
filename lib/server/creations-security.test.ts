@@ -82,7 +82,11 @@ describe("creations isolation + demo debit safety", () => {
     assert.match(sql, /PROPOSAL ONLY/i);
     assert.match(sql, /NEVER Production/i);
     assert.match(sql, /livffvwtlwlyrfqetbwz/);
-    assert.match(sql, /grant select, insert, delete on table public\.creations to service_role;/i);
+    assert.match(sql, /grant select, insert on table public\.creations to service_role;/i);
+    assert.doesNotMatch(
+      sql,
+      /^\s*grant\s+[^;]*\bdelete\b[^;]*on table public\.creations to service_role\s*;/im,
+    );
     assert.doesNotMatch(
       sql,
       /^\s*grant\s+[^;]*\bon table public\.creations to authenticated\s*;/im,

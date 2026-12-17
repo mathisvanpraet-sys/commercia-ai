@@ -38,6 +38,25 @@ describe("A2 record_generation SQL fail-closed contract", () => {
     );
   });
 
+  it("rejects p_demo so RPC cannot debit demo generations", () => {
+    assert.match(body, /demo generations must not use record_generation/i);
+    assert.match(body, /if coalesce\(p_demo, false\) then/);
+    // Live inserts must not default demo=true (historical footgun).
+    assert.match(body, /values \(uid, p_tool, btrim\(p_title\), p_content, false\)/);
+    assert.doesNotMatch(body, /coalesce\(p_demo,\s*true\)/);
+  });
+
+  it("effective_subscription_plan blocks cross-user reads for authenticated callers", () => {
+    for (const src of [
+      a3,
+      read("supabase/sync-plan-access-v2.sql"),
+      read("supabase/sync-plan-access-v2-after-lowlock.sql"),
+    ]) {
+      assert.match(src, /p_user_id is distinct from auth\.uid\(\)/);
+      assert.match(src, /raise exception 'forbidden'/);
+    }
+  });
+
   it("materializes expired past_due/unpaid grace before entitlement checks", () => {
     assert.match(body, /stripe_grace_expires_at <= timezone\('utc', now\(\)\)/);
     assert.match(body, /stripe_status in \('past_due', 'unpaid'\)/);

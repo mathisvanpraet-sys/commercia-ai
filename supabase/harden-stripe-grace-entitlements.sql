@@ -47,6 +47,11 @@ begin
     raise exception 'invalid content';
   end if;
 
+  -- Demo must never debit usage_months. App uses saveDemoCreation; reject RPC demo path.
+  if coalesce(p_demo, false) then
+    raise exception 'demo generations must not use record_generation';
+  end if;
+
   -- Materialize expired payment-failure grace for this user only (idempotent).
   update public.subscriptions
   set
@@ -114,7 +119,7 @@ begin
   where user_id = uid and usage_months.period = usage_period;
 
   insert into public.creations (user_id, tool, title, content, demo)
-  values (uid, p_tool, btrim(p_title), p_content, coalesce(p_demo, true))
+  values (uid, p_tool, btrim(p_title), p_content, false)
   returning id into creation_id;
 
   return jsonb_build_object(

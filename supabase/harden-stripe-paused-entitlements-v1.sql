@@ -26,6 +26,12 @@ declare
   row_status text;
   row_grace timestamptz;
 begin
+  -- Authenticated callers may only resolve their own plan (IDOR guard).
+  -- service_role / nested SECURITY DEFINER with auth.uid() null still allowed for ops.
+  if auth.uid() is not null and p_user_id is distinct from auth.uid() then
+    raise exception 'forbidden';
+  end if;
+
   select s.plan, s.stripe_status, s.stripe_grace_expires_at
     into row_plan, row_status, row_grace
   from public.subscriptions s

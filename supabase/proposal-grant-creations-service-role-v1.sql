@@ -23,8 +23,7 @@
 -- Minimal privileges for the demo/duplicate path:
 --   SELECT  — required for .insert(...).select(...)
 --   INSERT  — required to write the row
---   DELETE  — optional for this feature; included for admin/ops parity with org
---             grants style. Omit DELETE if you want the absolute minimum.
+--   (no DELETE / UPDATE — least privilege; ops delete stays via owner RLS or separate GO)
 --
 -- What this does NOT do:
 --   - No DROP / TRUNCATE / DELETE data
@@ -35,7 +34,7 @@
 -- Safe to re-run (GRANT is idempotent in effect).
 -- =============================================================================
 
-grant select, insert, delete on table public.creations to service_role;
+grant select, insert on table public.creations to service_role;
 
 -- ---------------------------------------------------------------------------
 -- Readonly verify (run separately after GO):
@@ -52,7 +51,7 @@ grant select, insert, delete on table public.creations to service_role;
 --   has_table_privilege('anon', 'public.creations', 'INSERT') as anon_insert;
 --
 -- EXPECT Preview after grant:
---   sr_select=true, sr_insert=true, sr_delete=true
+--   sr_select=true, sr_insert=true, sr_delete=false (unless previously granted)
 --   auth_select=true, auth_insert=false, auth_delete=true
 --   anon_select=false, anon_insert=false
 --

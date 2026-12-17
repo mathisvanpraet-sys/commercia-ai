@@ -10,13 +10,15 @@
 
 Routes no longer call recording RPCs when `mode === "demo"` (or force-demo). Quotas returned unchanged. Admin test mode still always debits.
 
-## Optional SQL hardening (do NOT run without distinct GO)
+## SQL hardening in A2 script (do NOT run without distinct GO)
 
-If you want defense-in-depth so any future caller of `record_generation(..., p_demo := true)` cannot debit:
+`supabase/harden-stripe-grace-entitlements.sql` now **rejects** `p_demo = true`
+(`demo generations must not use record_generation`) and inserts live rows with
+`demo = false` only. Until this script is re-applied on a project, live DB RPCs
+may still debit on `p_demo` — app routes already skip the RPC for demo.
 
-1. Preview first (`livffvwtlwlyrfqetbwz`).
-2. Branch early in `record_generation` / image / video RPCs:
-   - when `coalesce(p_demo, false) is true`, insert creation with `demo = true` **without** incrementing `usage_months` (or skip insert and return current used/limit/remaining).
+1. Preview first (`livffvwtlwlyrfqetbwz`) with explicit SQL GO.
+2. Confirm app demos still use `saveDemoCreation` (no RPC).
 3. Re-run Wave A / org shared-quota compat wrappers so overload signatures stay aligned.
 4. Only after Preview verification, request Production SQL GO.
 

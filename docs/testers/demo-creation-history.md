@@ -42,7 +42,7 @@ Fichier canonique : `supabase/proposal-grant-creations-service-role-v1.sql`
 
 ```sql
 -- PROPOSAL ONLY — Preview livffvwtlwlyrfqetbwz — NEVER Production without separate GO
-grant select, insert, delete on table public.creations to service_role;
+grant select, insert on table public.creations to service_role;
 ```
 
 Inventaire readonly (sans écriture) : `supabase/verify-creations-grants-preview-readonly.sql`
