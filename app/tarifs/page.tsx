@@ -7,7 +7,7 @@ import { PricingGrid } from "@/components/pricing-grid";
 import { IMAGE_QUOTAS, TEXT_QUOTAS, VIDEO_QUOTAS } from "@/lib/billing/plan-access";
 
 export const metadata: Metadata = {
-  title: "Tarifs et abonnements — Commercia AI",
+  title: "Tarifs et abonnements",
   description:
     "Comparez Free, Premium, Pro et Business : quotas texte, images et vidéos pour commerces indépendants. Paiement sécurisé Stripe.",
 };

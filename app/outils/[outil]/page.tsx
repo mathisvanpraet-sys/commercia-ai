@@ -10,7 +10,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { outil } = await params;
   const tool = getTool(outil);
-  return { title: tool ? `${tool.menu} · Commercia AI` : "Outil · Commercia AI" };
+  // Root layout title template already appends "· Commercia AI".
+  return { title: tool ? tool.menu : "Outil" };
 }
 
 export default function OutilPage({

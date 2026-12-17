@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
 
 export const metadata: Metadata = {
-  title: "Confidentialité · Commercia AI",
+  title: "Confidentialité",
   robots: { index: false, follow: false },
 };
 
