@@ -85,7 +85,7 @@ export async function uploadCreationImage(input: {
     return {
       ok: false,
       error:
-        "Stockage images indisponible (SUPABASE_SERVICE_ROLE_KEY ou URL Supabase manquante sur Preview).",
+        "Stockage images indisponible (SUPABASE_SERVICE_ROLE_KEY ou URL Supabase absente / non active sur ce déploiement).",
     };
   }
 
@@ -94,7 +94,7 @@ export async function uploadCreationImage(input: {
     return {
       ok: false,
       error:
-        "Le bucket creation-images est inaccessible. Vérifiez Storage sur commercia-ai-preview et le service role.",
+        "Le bucket creation-images est inaccessible. Vérifiez Storage (Preview/Production) et le service role runtime.",
     };
   }
 
@@ -114,7 +114,7 @@ export async function uploadCreationImage(input: {
       return {
         ok: false,
         error:
-          "Bucket creation-images introuvable. Appliquez add-image-creation-rpc.sql sur Preview ou laissez l'API le créer via le service role.",
+          "Bucket creation-images introuvable. Appliquez add-image-creation-rpc.sql (Wave A) ou laissez l'API le créer via le service role.",
       };
     }
     return { ok: false, error: "Enregistrement du fichier image impossible." };
@@ -135,14 +135,30 @@ export function isSafeCreationImagePath(path: string): boolean {
 export async function signCreationImageUrl(
   supabase: SupabaseClient,
   path: string,
+  options?: { ownerUserId?: string },
 ): Promise<string | null> {
   if (!isSafeCreationImagePath(path)) return null;
+  // Admin fallback must never sign paths outside the caller's prefix.
+  if (options?.ownerUserId && !path.startsWith(`${options.ownerUserId}/`)) {
+    return null;
+  }
   const { data, error } = await supabase.storage
     .from(CREATION_IMAGES_BUCKET)
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
   if (error || !data?.signedUrl) {
+    if (options?.ownerUserId && !path.startsWith(`${options.ownerUserId}/`)) {
+      return null;
+    }
     const admin = createSupabaseAdminClient();
     if (!admin) return null;
+    // Without an owner constraint, refuse service-role signing (fail closed).
+    if (!options?.ownerUserId) {
+      console.error(
+        "creation_image_sign_failed",
+        JSON.stringify({ user: storageErrorInfo(error ?? {}), adminFallback: "refused_no_owner" }),
+      );
+      return null;
+    }
     const fallback = await admin.storage
       .from(CREATION_IMAGES_BUCKET)
       .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);

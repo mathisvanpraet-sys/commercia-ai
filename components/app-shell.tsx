@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
+import { fetchAccountDetailed, logoutAccount, type Account } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
@@ -25,14 +25,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(true);
+  const [accountUnavailable, setAccountUnavailable] = useState(false);
   const [activeEstablishmentName, setActiveEstablishmentName] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetchAccount()
-      .then((next) => {
+    fetchAccountDetailed()
+      .then((result) => {
         if (!active) return;
-        setAccount(next);
+        setAccount(result.account);
+        setAccountUnavailable(Boolean(result.unavailable));
       })
       .finally(() => {
         if (active) setLoadingAccount(false);
@@ -138,7 +140,11 @@ function Shell({ children }: { children: React.ReactNode }) {
                     <span className="flex-1">{tool.menu}</span>
                     {!unlocked && (
                       <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
-                        {!planOk ? minPlanLabel(tool.minPlan) : "Bientôt"}
+                        {!planOk
+                          ? minPlanLabel(tool.minPlan)
+                          : tool.slug === "videos" || tool.slug === "shopify"
+                            ? "Indispo"
+                            : "Bientôt"}
                       </span>
                     )}
                   </Link>
@@ -189,6 +195,11 @@ function Shell({ children }: { children: React.ReactNode }) {
               ? "Mode test admin"
               : `Offre ${account ? planName(account.plan) : loadingAccount ? "…" : "—"}`}
           </p>
+          {account && !account.isAdmin && account.mode === "demo" && (
+            <p className="mt-1.5 text-[11px] font-medium text-warm">
+              Mode démo · 0 crédit consommé
+            </p>
+          )}
           <p className="mt-2 text-sm font-semibold">
             {account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}
           </p>
@@ -218,6 +229,14 @@ function Shell({ children }: { children: React.ReactNode }) {
               className="mt-3 min-h-10 text-sm font-medium text-electric hover:text-violet"
             >
               Se déconnecter
+            </button>
+          ) : accountUnavailable && !loadingAccount ? (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-3 min-h-10 text-sm font-medium text-warm hover:text-electric"
+            >
+              Compte indisponible · réessayer
             </button>
           ) : (
             !loadingAccount && (

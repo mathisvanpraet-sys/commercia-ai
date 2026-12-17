@@ -115,6 +115,10 @@ export default function SettingsPage() {
           </label>
           <fieldset>
             <legend className="text-sm font-medium">Mode de génération</legend>
+            <p className="mt-2 text-xs leading-5 text-muted">
+              Recommandé pour découvrir Commercia : restez en <strong>démo</strong>. Passez en
+              réel seulement pour une génération IA qui consomme 1 crédit en cas de succès.
+            </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "demo" ? "border-pine bg-sand" : "border-line"}`}>
                 <input type="radio" name="mode" checked={mode === "demo"} onChange={() => setMode("demo")} className="mr-2" />

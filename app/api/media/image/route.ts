@@ -155,13 +155,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Connectez-vous pour générer un visuel." }, { status: 401 });
     }
 
-    if (!isImageProviderConfigured()) {
-      return NextResponse.json(
-        { error: "Aucun fournisseur d'images n'est configuré. Aucun quota n'a été consommé." },
-        { status: 503 },
-      );
-    }
-
+    // Plan/quota gates run before provider check so Free testers see Premium upsell,
+    // not a misleading "provider not configured" 503.
     const cleaned = cleanImageFields(tool, body?.fields);
     if (!cleaned) {
       return NextResponse.json(
@@ -266,6 +261,14 @@ export async function POST(request: Request) {
         );
       }
 
+      if (!isImageProviderConfigured()) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json(
+          { error: "Aucun fournisseur d'images n'est configuré. Aucun quota n'a été consommé." },
+          { status: 503 },
+        );
+      }
+
       const prompt = buildImageAdPrompt(imageFields);
       const generated = await generateOpenAIImage({ prompt, size: format.size });
       if (!generated.ok) {
@@ -303,6 +306,7 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
+      // Wave A = 4-arg record_image_creation. Only pass 5th arg when set (Wave C).
       if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
       const { data, error } = await context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
@@ -320,7 +324,9 @@ export async function POST(request: Request) {
         limit?: number;
         remaining?: number;
       } | null;
-      const imageUrl = await signCreationImageUrl(context.supabase, uploaded.path);
+      const imageUrl = await signCreationImageUrl(context.supabase, uploaded.path, {
+        ownerUserId: context.authUser.id,
+      });
 
       const payload = {
         kind: "image" as const,
@@ -356,6 +362,14 @@ export async function POST(request: Request) {
     if ("error" in quota && quota.error) {
       if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: quota.error }, { status: 403 });
+    }
+
+    if (!isImageProviderConfigured()) {
+      if (idemKey) await guard.failIdempotent(idemKey);
+      return NextResponse.json(
+        { error: "Aucun fournisseur d'images n'est configuré. Aucun quota n'a été consommé." },
+        { status: 503 },
+      );
     }
 
     const prompt = buildImageAdPrompt(cleaned.fields);

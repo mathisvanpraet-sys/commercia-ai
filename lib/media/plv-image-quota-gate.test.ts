@@ -24,13 +24,15 @@ test("PLV route only applies IMAGE_QUOTAS soft check on save, not background", a
   assert.match(src, /Backgrounds do not debit image credits/);
 });
 
-test("image route authenticates before provider-configured check", async () => {
+test("image route: auth → plan gate → provider (Free sees Premium, not provider 503)", async () => {
   const src = await readFile(new URL("../../app/api/media/image/route.ts", import.meta.url), "utf8");
   const postIdx = src.indexOf("export async function POST");
   assert.ok(postIdx > 0);
   const body = src.slice(postIdx);
   const authIdx = body.indexOf("Connectez-vous pour générer un visuel");
+  const gateIdx = body.indexOf("assertToolCallable");
   const providerIdx = body.indexOf("isImageProviderConfigured()");
-  assert.ok(authIdx > 0 && providerIdx > 0);
-  assert.ok(authIdx < providerIdx, "401 auth must run before provider 503");
+  assert.ok(authIdx > 0 && gateIdx > 0 && providerIdx > 0);
+  assert.ok(authIdx < gateIdx, "401 auth must run before plan gate");
+  assert.ok(gateIdx < providerIdx, "plan gate must run before provider 503");
 });
