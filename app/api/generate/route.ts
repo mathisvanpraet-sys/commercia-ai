@@ -16,6 +16,7 @@ import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
 import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
+import { rpcEstablishmentAware } from "@/lib/server/record-generation-rpc";
 import { NextResponse } from "next/server";
 
 function cleanFields(tool: string, input: unknown) {
@@ -401,21 +402,22 @@ export async function POST(request: Request) {
       }
 
       const title = savedTitle(cleaned.fields, cleaned.definition.menu).slice(0, 400);
-      const rpcArgs: Record<string, unknown> = {
+      const rpcBase = {
         p_tool: tool,
         p_title: title,
         p_content: composed.result.slice(0, 20000),
         p_demo: false,
       };
-      // Wave A Production = 4-arg only. Omit p_establishment_id unless set
-      // (Wave C 5-arg / compat wrappers). Sending null still breaks PostgREST overload match.
-      if (!admin && establishmentId) {
-        rpcArgs.p_establishment_id = establishmentId;
-      }
-      const { data, error } = await context.supabase.rpc(
-        admin ? "record_admin_generation" : "record_generation",
-        rpcArgs,
-      );
+      // Prefer 5-arg (establishment null|uuid) so Preview dual overloads are unambiguous.
+      // Falls back to 4-arg when the schema is Wave A only. Admin RPC stays 4-arg.
+      const { data, error } = admin
+        ? await context.supabase.rpc("record_admin_generation", rpcBase)
+        : await rpcEstablishmentAware(
+            context.supabase,
+            "record_generation",
+            rpcBase,
+            establishmentId,
+          );
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         // Génération OK mais sauvegarde refusée : ne pas renvoyer le texte comme « sauvé ».

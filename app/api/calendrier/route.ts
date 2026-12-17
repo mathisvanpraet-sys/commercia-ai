@@ -30,6 +30,7 @@ import {
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
+import { rpcEstablishmentAware } from "@/lib/server/record-generation-rpc";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { randomUUID } from "crypto";
@@ -315,18 +316,20 @@ export async function POST(request: Request) {
       }
 
       const summaryContent = serializeCalendarSummary(tempCalendar);
-      const rpcArgs: Record<string, unknown> = {
+      const rpcBase = {
         p_tool: TOOL,
         p_title: title,
         p_content: summaryContent,
         p_demo: false,
       };
-      // Wave A = 4-arg record_generation. Only pass 5th arg when set (Wave C).
-      if (!admin && establishmentId) rpcArgs.p_establishment_id = establishmentId;
-      const { data: recorded, error: recordError } = await context.supabase.rpc(
-        admin ? "record_admin_generation" : "record_generation",
-        rpcArgs,
-      );
+      const { data: recorded, error: recordError } = admin
+        ? await context.supabase.rpc("record_admin_generation", rpcBase)
+        : await rpcEstablishmentAware(
+            context.supabase,
+            "record_generation",
+            rpcBase,
+            establishmentId,
+          );
       if (recordError) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(

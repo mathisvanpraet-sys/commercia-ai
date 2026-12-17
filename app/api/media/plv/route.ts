@@ -17,6 +17,7 @@ import {
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
+import { rpcEstablishmentAware } from "@/lib/server/record-generation-rpc";
 import {
   assertPlvBackgroundAllowed,
   createRequestGuard,
@@ -460,14 +461,17 @@ export async function POST(request: Request) {
         );
       }
 
-      const rpcArgs: Record<string, unknown> = {
-        p_tool: TOOL,
-        p_title: title,
-        p_content: content,
-        p_demo: false,
-      };
-      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
-      const { data, error } = await gated.context.supabase.rpc("record_image_creation", rpcArgs);
+      const { data, error } = await rpcEstablishmentAware(
+        gated.context.supabase,
+        "record_image_creation",
+        {
+          p_tool: TOOL,
+          p_title: title,
+          p_content: content,
+          p_demo: false,
+        },
+        establishmentId,
+      );
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return recordImageErrorResponse(error, {

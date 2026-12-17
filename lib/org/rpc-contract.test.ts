@@ -34,24 +34,24 @@ describe("Wave 7 SQL ↔ API RPC contract", () => {
     assert.match(sql, /record_video_creation/);
   });
 
-  it("API routes call RPCs with matching named args", () => {
+  it("API routes call RPCs with matching named args via overload-safe helper", () => {
     for (const src of [generate, avis, calendrier]) {
-      assert.match(src, /rpc\(\s*(?:admin \? "record_admin_generation" : )?"record_generation"/);
+      assert.match(src, /rpcEstablishmentAware/);
       assert.match(src, /p_tool:/);
       assert.match(src, /p_title:/);
       assert.match(src, /p_content:/);
-      assert.match(src, /p_demo:/);
-      assert.match(src, /p_establishment_id/);
+      assert.match(src, /p_demo:\s*false/);
+      assert.match(src, /"record_generation"/);
     }
     for (const src of [image, plv]) {
-      assert.match(src, /rpc\("record_image_creation"/);
-      assert.match(src, /p_establishment_id/);
+      assert.match(src, /rpcEstablishmentAware/);
+      assert.match(src, /"record_image_creation"/);
     }
   });
 
   it("generate only debits after successful composition", () => {
     const composeIdx = generate.indexOf("composeResult(");
-    const rpcIdx = generate.indexOf('rpc(');
+    const rpcIdx = generate.indexOf("rpcEstablishmentAware(");
     assert.ok(composeIdx > 0 && rpcIdx > composeIdx);
     assert.match(generate, /if \("error" in composed\)/);
   });

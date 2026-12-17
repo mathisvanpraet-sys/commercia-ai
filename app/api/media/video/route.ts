@@ -19,6 +19,7 @@ import {
 } from "@/lib/media/video-storage";
 import { accountContext } from "@/lib/server/account-source";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
+import { rpcEstablishmentAware } from "@/lib/server/record-generation-rpc";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
@@ -332,17 +333,21 @@ export async function POST(request: Request) {
       videoPath: job.videoPath!,
     });
 
-    const { data, error } = await context.supabase.rpc("record_video_creation", {
-      p_tool: "videos",
-      p_title: title,
-      p_content: content,
-      p_demo: false,
-      p_establishment_id: null,
-    });
+    const { data, error } = await rpcEstablishmentAware(
+      context.supabase,
+      "record_video_creation",
+      {
+        p_tool: "videos",
+        p_title: title,
+        p_content: content,
+        p_demo: false,
+      },
+      null,
+    );
     if (error) {
       return NextResponse.json(
         {
-          error: error.message.includes("quota")
+          error: (error?.message ?? "").includes("quota")
             ? "Quota vidéo insuffisant."
             : "Enregistrement impossible. Aucun crédit débité si l'RPC a refusé.",
         },
