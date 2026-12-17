@@ -272,7 +272,11 @@ function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <Logo />
         </div>
-        <div className="px-4 py-5 sm:px-5 md:px-8 md:py-8">
+        <main
+          id="contenu-principal"
+          tabIndex={-1}
+          className="px-4 py-5 sm:px-5 md:px-8 md:py-8 outline-none"
+        >
           <BillingGraceBanner account={account} />
           {activeEstablishmentName ? (
             <p className="mb-4 text-xs text-muted">
@@ -283,7 +287,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             </p>
           ) : null}
           {children}
-        </div>
+        </main>
       </div>
     </div>
   );

@@ -58,7 +58,7 @@ export default function TarifsPage() {
   return (
     <div className="min-h-screen">
       <MarketingHeader />
-      <main className="mx-auto max-w-7xl px-5 py-16">
+      <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Abonnements</p>
         <h1 className="mt-3 max-w-3xl font-display text-5xl tracking-tight">
           Des offres claires pour publier avec méthode.

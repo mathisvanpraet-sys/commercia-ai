@@ -55,7 +55,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#contenu-principal" className="skip-link">
           Aller au contenu
         </a>
-        <div id="contenu-principal">{children}</div>
+        {children}
       </body>
     </html>
   );

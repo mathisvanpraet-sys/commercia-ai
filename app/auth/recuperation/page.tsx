@@ -91,7 +91,11 @@ export default function AuthRecuperationPage() {
   }, []);
 
   return (
-    <main className="flex min-h-[50vh] items-center justify-center px-6">
+    <main
+      id="contenu-principal"
+      tabIndex={-1}
+      className="flex min-h-[50vh] items-center justify-center px-6 outline-none"
+    >
       <p className="text-sm text-muted" role="status">
         {status}
       </p>

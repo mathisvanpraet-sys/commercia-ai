@@ -28,6 +28,28 @@ test("layout — viewport mobile-friendly", () => {
   assert.match(layout, /viewportFit:\s*"cover"/);
 });
 
+test("skip-link targets main content after chrome", () => {
+  const layout = read("app/layout.tsx");
+  assert.match(layout, /href="#contenu-principal"/);
+  assert.match(layout, /className="skip-link"/);
+  // Root must NOT wrap all children — that would include headers/nav in the target.
+  assert.doesNotMatch(layout, /id="contenu-principal"\s*>\s*\{children\}/);
+  assert.doesNotMatch(layout, /<div id="contenu-principal">\{children\}<\/div>/);
+
+  const shell = read("components/app-shell.tsx");
+  assert.match(shell, /<main[\s\S]*id="contenu-principal"/);
+  assert.match(shell, /tabIndex=\{-1\}/);
+  // Aside/nav stays outside main so skip-link leaves chrome reachable via Tab reverse.
+  assert.match(shell, /id="app-navigation"/);
+
+  const legal = read("components/legal-page.tsx");
+  assert.match(legal, /id="contenu-principal"/);
+  const auth = read("components/auth-shell.tsx");
+  assert.match(auth, /id="contenu-principal"/);
+  const home = read("app/page.tsx");
+  assert.match(home, /<main id="contenu-principal"/);
+});
+
 test("app-shell — menu mobile avec fermeture et cibles tactiles", () => {
   const shell = read("components/app-shell.tsx");
   assert.match(shell, /nav-open/);
