@@ -13,7 +13,7 @@ import {
 import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
 import { getTool, listedTools } from "@/lib/catalog";
 
-      type FilterMode = "all" | "favorites" | "text" | "image" | "demo";
+type FilterMode = "all" | "favorites" | "text" | "image" | "demo";
 
 export default function CreationsPage() {
   const [creations, setCreations] = useState<Creation[]>([]);

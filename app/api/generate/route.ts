@@ -479,6 +479,7 @@ export async function POST(request: Request) {
         result: composed.result,
         demo: true as const,
         creationId: saved.id,
+        persisted: true as const,
         used: account.used,
         limit: account.limit,
         remaining: account.remaining,

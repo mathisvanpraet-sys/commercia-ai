@@ -29,6 +29,8 @@ describe("demo creation history (no quota debit)", () => {
     assert.match(src, /saveDemoCreationLocal/);
     assert.match(src, /if \(!consumeQuota\)/);
     assert.match(src, /shouldConsumeGenerationQuota/);
+    assert.match(src, /persisted:\s*Boolean\(saved\?\.id\)/);
+    assert.match(src, /persisted:\s*true/);
     // Live path still uses record_generation with p_demo false
     assert.match(src, /p_demo:\s*false/);
   });
@@ -38,5 +40,7 @@ describe("demo creation history (no quota debit)", () => {
     assert.match(doc, /record_demo_creation/);
     assert.match(doc, /PROPOSAL ONLY/);
     assert.match(doc, /generation_count/);
+    assert.match(doc, /proposal-grant-creations-service-role-v1\.sql/);
+    assert.match(doc, /verify-creations-grants-preview-readonly\.sql/);
   });
 });

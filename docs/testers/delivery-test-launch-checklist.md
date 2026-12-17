@@ -22,7 +22,9 @@
    - Unfreeze temporaire
    - Redeploy commit de livraison (ou merge PR → `main` puis deploy)
    - Re-geler immédiatement
-4. GRANT creations `service_role` SELECT+INSERT déjà fait sur Preview ; **Prod SQL** = GO séparé si historique démo requis.
+4. GRANT creations `service_role` SELECT+INSERT : déjà fait sur Preview — re-vérifier via
+   `supabase/verify-creations-grants-preview-readonly.sql` avant smoke `persisted:true`.
+   **Prod SQL** = GO séparé si historique démo requis.
 
 ## Retour arrière
 

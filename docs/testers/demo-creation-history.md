@@ -21,17 +21,22 @@ Les générations en mode démo doivent apparaître dans **Mes créations**, êt
 
 Isolation : l’owner est forcé à `auth.uid()` côté serveur ; la liste reste filtrée par RLS `user_id = auth.uid()`.
 
-## Blocage observé sur Preview (2026-12-17)
+## Blocage initial Preview (2026-12-17) puis GRANT
 
-Sur le déploiement Preview `commercia-hm6q3anua-…`, l’insert service-role échoue avec :
+Avant GRANT, l’insert service-role échouait avec `42501 permission denied for table creations`
+(`schema.sql` fait `revoke all on creations` sans re-grant `INSERT` à `service_role`).
 
-`42501 permission denied for table creations`
+Les générations démo répondaient déjà (texte + `demo:true` + **aucun** débit), mais
+`persisted:false` tant que le grant manquait.
 
-Cause : `schema.sql` fait `revoke all on creations` puis ne re-grant **pas** `INSERT` à `service_role` (même classe de problème que les tables org — voir `fix-org-service-role-grants-v1.sql`).
+**Preview** (`livffvwtlwlyrfqetbwz`) : GRANT `service_role` SELECT+INSERT(+DELETE) appliqué ;
+vérifier avec `supabase/verify-creations-grants-preview-readonly.sql` (`sr_insert=true`,
+`auth_insert=false`). Smoke attendu : `persisted:true` + ligne `demo:true` dans Mes créations.
 
-Les générations démo répondent bien (texte + `demo:true` + **aucun** débit), mais `persisted:false` tant que le grant manque.
+**Production** (`syptbvgoahwbhxqotmdr`) : **pas** de GRANT dans cette livraison — GO SQL humain
+séparé si l’historique démo Prod est requis.
 
-### Grant minimal proposé (Preview d’abord — NON EXÉCUTÉ)
+### Grant minimal (script versionné — Preview déjà GO ; Prod = GO séparé)
 
 Fichier canonique : `supabase/proposal-grant-creations-service-role-v1.sql`
 
