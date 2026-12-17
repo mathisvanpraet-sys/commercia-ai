@@ -34,7 +34,7 @@ const comparisonRows: string[][] = [
 const faq = [
   {
     q: "Comment fonctionnent les quotas ?",
-    a: "Chaque mois, votre offre crédite un nombre fixe de générations texte, image et vidéo. Une génération réussie consomme 1 crédit du type concerné. Un échec fournisseur ne débite pas.",
+    a: "Chaque mois, votre offre crédite un nombre fixe de générations texte, image et vidéo. Une génération réelle réussie consomme 1 crédit du type concerné. Un échec fournisseur ne débite pas. Le mode démo (Paramètres) renvoie des textes d'exemple sans OpenAI et sans consommation de crédits.",
   },
   {
     q: "Quand mon abonnement est-il activé ?",

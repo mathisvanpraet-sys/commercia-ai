@@ -90,7 +90,7 @@ export function welcomeEmail(name: string) {
   const safeName = name.trim() || "bonjour";
   return layout("Bienvenue", [
     `${escapeText(safeName)}, votre espace Commercia AI est prêt.`,
-    "Vous pouvez préparer vos publications, fiches et promotions. En mode démo, les textes sont des exemples et n'appellent pas l'intelligence artificielle.",
+    "Vous pouvez préparer vos publications, fiches et promotions. En mode démo, les textes sont des exemples : OpenAI n'est pas appelé et vos crédits ne sont pas consommés.",
     "Le mode réel et les offres avancées s'ouvrent lorsque votre compte y est autorisé.",
   ]);
 }

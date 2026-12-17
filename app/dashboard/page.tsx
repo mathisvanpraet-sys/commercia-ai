@@ -49,7 +49,10 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
     tips.push({ text: "Planifiez 30 jours avec le calendrier marketing (Pro).", href: "/outils/calendrier" });
   }
   if (account.mode === "demo" && !account.isAdmin) {
-    tips.push({ text: "Mode démo actif : passez en mode réel dans Paramètres pour OpenAI.", href: "/parametres" });
+    tips.push({
+      text: "Mode démo : textes d'exemple sans OpenAI et sans débit de crédits. Passez en mode réel dans Paramètres.",
+      href: "/parametres",
+    });
   }
   if (tips.length === 0) {
     tips.push({ text: "Continuez sur vos outils débloqués — les suggestions s'adaptent à votre activité." });

@@ -1,3 +1,4 @@
+import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, TEXT_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
 import { serializeAvisContent } from "@/lib/avis/content";
@@ -9,6 +10,7 @@ import {
 import { buildAvisGeneratePrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { parseAvisInput } from "@/lib/avis/validate";
+import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { accountContext } from "@/lib/server/account-source";
 import {
   loadEstablishmentForUser,
@@ -191,16 +193,22 @@ export async function POST(request: Request) {
       }
 
       const used = account.used ?? 0;
-      const limit = account.limit ?? TEXT_QUOTAS[account.plan];
-      if (used >= limit) {
+      const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
+      const demo = !admin && (forceDemo || account.mode === "demo");
+      const consumeQuota = shouldConsumeGenerationQuota({ demo, admin });
+
+      if (consumeQuota && used >= limit) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
-          { error: `Vous avez utilisé vos ${limit} générations de l'offre ${planName(account.plan)} ce mois-ci.` },
+          {
+            error: admin
+              ? `Quota de test administrateur atteint (${limit} générations ce mois-ci).`
+              : `Vous avez utilisé vos ${limit} générations de l'offre ${planName(account.plan)} ce mois-ci.`,
+          },
           { status: 403 },
         );
       }
 
-      const demo = forceDemo || account.mode === "demo";
       const shopName = workingInput.companyName || account.shopName || "";
       const fallback = buildFallbackAvisResult({
         review: workingInput.review,
@@ -221,27 +229,32 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: ai.error }, { status: ai.status });
         }
         const parsed = parseAvisGenerateResponse(ai.text);
-        if (parsed) {
-          const finalized = finalizeAvisGeneration({
-            review: workingInput.review,
-            companyName: shopName,
-            rating: workingInput.rating,
-            customerName: workingInput.customerName,
-            analysis: {
-              ...parsed.analysis,
-              sensitive: parsed.analysis.sensitive || sensitive.sensitive,
-              sensitiveReasons: [
-                ...new Set([...parsed.analysis.sensitiveReasons, ...sensitive.reasons]),
-              ],
-              humanReviewRequired:
-                parsed.analysis.humanReviewRequired || sensitive.sensitive,
-            },
-            responses: parsed.responses,
-          });
-          analysis = finalized.analysis;
-          responses = finalized.responses;
-          usedFallback = false;
+        if (!parsed) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json(
+            { error: "Réponse IA illisible. Aucun quota n'a été consommé." },
+            { status: 502 },
+          );
         }
+        const finalized = finalizeAvisGeneration({
+          review: workingInput.review,
+          companyName: shopName,
+          rating: workingInput.rating,
+          customerName: workingInput.customerName,
+          analysis: {
+            ...parsed.analysis,
+            sensitive: parsed.analysis.sensitive || sensitive.sensitive,
+            sensitiveReasons: [
+              ...new Set([...parsed.analysis.sensitiveReasons, ...sensitive.reasons]),
+            ],
+            humanReviewRequired:
+              parsed.analysis.humanReviewRequired || sensitive.sensitive,
+          },
+          responses: parsed.responses,
+        });
+        analysis = finalized.analysis;
+        responses = finalized.responses;
+        usedFallback = false;
       }
 
       const title = `Avis ${workingInput.platform} — ${analysis.sentiment}`.slice(0, 400);
@@ -263,14 +276,43 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Résultat trop volumineux." }, { status: 400 });
       }
 
+      if (!consumeQuota) {
+        const payload = {
+          kind: "avis" as const,
+          id: null,
+          title,
+          input: workingInput,
+          analysis,
+          responses,
+          usedFallback,
+          humanReviewRequired: analysis.humanReviewRequired,
+          publishDisclaimer:
+            "Aucune réponse n'est publiée automatiquement sur Google, Facebook ou une autre plateforme.",
+          futureConnections: ["Google Business Profile", "Facebook", "Tripadvisor", "Trustpilot"],
+          quotas: {
+            text: {
+              used,
+              limit,
+              remaining: Math.max(0, limit - used),
+            },
+          },
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+        return NextResponse.json(payload);
+      }
+
       const rpcArgs: Record<string, unknown> = {
         p_tool: TOOL,
         p_title: title,
         p_content: content,
-        p_demo: demo,
+        p_demo: false,
       };
-      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
-      const { data, error } = await context.supabase.rpc("record_generation", rpcArgs);
+      // Wave A = 4-arg record_generation. Only pass 5th arg when set (Wave C).
+      if (!admin && establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      const { data, error } = await context.supabase.rpc(
+        admin ? "record_admin_generation" : "record_generation",
+        rpcArgs,
+      );
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
@@ -313,13 +355,16 @@ export async function POST(request: Request) {
         { status: 403 },
       );
     }
-    const quota = assertQuota(context.localUser.id);
-    if ("error" in quota && quota.error) {
-      if (idemKey) await guard.failIdempotent(idemKey);
-      return NextResponse.json({ error: quota.error }, { status: 403 });
+    const demo = forceDemo || context.localUser.mode === "demo";
+    const localConsume = shouldConsumeGenerationQuota({ demo });
+    if (localConsume) {
+      const quota = assertQuota(context.localUser.id);
+      if ("error" in quota && quota.error) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: quota.error }, { status: 403 });
+      }
     }
 
-    const demo = forceDemo || context.localUser.mode === "demo";
     const localShop = input.companyName || context.localUser.shopName;
     let result = buildFallbackAvisResult({
       review: input.review,
@@ -331,26 +376,33 @@ export async function POST(request: Request) {
     });
     if (!demo) {
       const ai = await callOpenAi(buildAvisGeneratePrompt(input, sensitive.reasons));
-      if (ai.ok) {
-        const parsed = parseAvisGenerateResponse(ai.text);
-        if (parsed) {
-          result = finalizeAvisGeneration({
-            review: input.review,
-            companyName: localShop,
-            rating: input.rating,
-            customerName: input.customerName,
-            analysis: {
-              ...parsed.analysis,
-              sensitive: parsed.analysis.sensitive || sensitive.sensitive,
-              sensitiveReasons: [
-                ...new Set([...parsed.analysis.sensitiveReasons, ...sensitive.reasons]),
-              ],
-              humanReviewRequired: parsed.analysis.humanReviewRequired || sensitive.sensitive,
-            },
-            responses: parsed.responses,
-          });
-        }
+      if (!ai.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: ai.error }, { status: ai.status });
       }
+      const parsed = parseAvisGenerateResponse(ai.text);
+      if (!parsed) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json(
+          { error: "Réponse IA illisible. Aucun quota n'a été consommé." },
+          { status: 502 },
+        );
+      }
+      result = finalizeAvisGeneration({
+        review: input.review,
+        companyName: localShop,
+        rating: input.rating,
+        customerName: input.customerName,
+        analysis: {
+          ...parsed.analysis,
+          sensitive: parsed.analysis.sensitive || sensitive.sensitive,
+          sensitiveReasons: [
+            ...new Set([...parsed.analysis.sensitiveReasons, ...sensitive.reasons]),
+          ],
+          humanReviewRequired: parsed.analysis.humanReviewRequired || sensitive.sensitive,
+        },
+        responses: parsed.responses,
+      });
     }
 
     const title = `Avis ${input.platform} — ${result.analysis.sentiment}`.slice(0, 400);
@@ -363,13 +415,32 @@ export async function POST(request: Request) {
       selectedResponseId: result.responses[0]?.id,
       editedResponse: result.responses[0]?.text,
     });
+
+    if (!localConsume) {
+      const account = publicUser(context.localUser);
+      const payload = {
+        kind: "avis" as const,
+        id: null,
+        title,
+        input,
+        analysis: result.analysis,
+        responses: result.responses,
+        humanReviewRequired: result.analysis.humanReviewRequired,
+        publishDisclaimer:
+          "Aucune réponse n'est publiée automatiquement sur Google, Facebook ou une autre plateforme.",
+        quotas: { text: account.quotas.text },
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
+    }
+
     const updated = incrementUsage(context.localUser.id);
     const creation = addCreation({
       userId: context.localUser.id,
       tool: TOOL,
       title,
       content,
-      demo,
+      demo: false,
     });
     const account = publicUser(updated!);
     const payload = {

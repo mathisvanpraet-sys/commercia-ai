@@ -262,7 +262,7 @@ export default function Home() {
               ],
               [
                 "Le mode démo est-il une vraie génération ?",
-                "Non. Ce sont des exemples préparés, signalés comme tels. Le mode réel utilise l'API configurée sur le serveur.",
+                "Non. Ce sont des exemples préparés, signalés comme tels : OpenAI n'est pas appelé et vos crédits ne sont pas consommés. Le mode réel utilise l'API configurée sur le serveur (1 crédit par génération réussie).",
               ],
               [
                 "Comment fonctionne l'abonnement ?",

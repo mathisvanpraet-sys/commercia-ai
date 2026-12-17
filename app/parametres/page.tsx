@@ -118,11 +118,11 @@ export default function SettingsPage() {
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "demo" ? "border-pine bg-sand" : "border-line"}`}>
                 <input type="radio" name="mode" checked={mode === "demo"} onChange={() => setMode("demo")} className="mr-2" />
-                Démo, sans OpenAI
+                Démo, sans OpenAI (ne consomme pas vos crédits)
               </label>
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "live" ? "border-pine bg-sand" : "border-line"}`}>
                 <input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} className="mr-2" />
-                Réel, avec l'API
+                Réel, avec l&apos;API (1 crédit par génération réussie)
               </label>
             </div>
           </fieldset>
