@@ -85,7 +85,7 @@ export default function Home() {
   return (
     <div className="min-h-screen">
       <MarketingHeader />
-      <main>
+      <main id="contenu-principal" tabIndex={-1} className="outline-none">
         <section className="relative overflow-hidden">
           <div className="pointer-events-none absolute inset-0">
             <div className="absolute left-[-10%] top-10 h-72 w-72 rounded-full bg-accent/10 blur-3xl" />
@@ -262,7 +262,7 @@ export default function Home() {
               ],
               [
                 "Le mode démo est-il une vraie génération ?",
-                "Non. Ce sont des exemples préparés, signalés comme tels. Le mode réel utilise l'API configurée sur le serveur.",
+                "Non. Ce sont des exemples préparés, signalés comme tels : OpenAI n'est pas appelé et vos crédits ne sont pas consommés. Le mode réel utilise l'API configurée sur le serveur (1 crédit par génération réussie).",
               ],
               [
                 "Comment fonctionne l'abonnement ?",

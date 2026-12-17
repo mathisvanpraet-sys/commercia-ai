@@ -22,10 +22,15 @@
 
 ### 3. Bad SQL migration
 
-1. Stop deploys that depend on new schema
-2. Restore Supabase snapshot / PITR to pre-migration
-3. Re-apply only verified migrations
-4. Document which step failed in master tracker
+1. Stop deploys that depend on new schema  
+2. **Supabase Free (Production actuelle) : pas de PITR / pas de backups Dashboard planifiés.**  
+   Rollback = dump logique local pré-migration  
+   (`%USERPROFILE%\.commercia-local-backups\prod-syptbvgoahwbhxqotmdr-*.dump`)  
+   + restore isolé / projet neuf / rejeu OR REPLACE selon le step (voir Wave A checklist §7).  
+   Ne pas compter sur « Restore snapshot / PITR » tant que le projet reste Free.  
+3. Si un jour le projet passe Pro+ avec PITR : snapshot Dashboard devient une option *en plus* du dump.  
+4. Re-apply only verified migrations after restore  
+5. Document which step failed in master tracker
 
 ### 4. Stripe Live misconfiguration
 

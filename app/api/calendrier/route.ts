@@ -1,3 +1,4 @@
+import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, TEXT_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
 import {
@@ -15,6 +16,7 @@ import {
   serializeCalendarSummary,
 } from "@/lib/calendar/repository";
 import { parseCalendarBrief } from "@/lib/calendar/validate";
+import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { accountContext } from "@/lib/server/account-source";
 import {
   loadEstablishmentForUser,
@@ -246,16 +248,22 @@ export async function POST(request: Request) {
       }
 
       const used = account.used ?? 0;
-      const limit = account.limit ?? TEXT_QUOTAS[account.plan];
-      if (used >= limit) {
+      const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
+      const demo = !admin && (forceDemo || account.mode === "demo");
+      const consumeQuota = shouldConsumeGenerationQuota({ demo, admin });
+
+      if (consumeQuota && used >= limit) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
-          { error: `Vous avez utilisé vos ${limit} générations de l'offre ${planName(account.plan)} ce mois-ci.` },
+          {
+            error: admin
+              ? `Quota de test administrateur atteint (${limit} générations ce mois-ci).`
+              : `Vous avez utilisé vos ${limit} générations de l'offre ${planName(account.plan)} ce mois-ci.`,
+          },
           { status: 403 },
         );
       }
 
-      const demo = forceDemo || account.mode === "demo";
       let posts = buildFallbackCalendarPosts(workingBrief);
       let usedFallback = true;
       if (!demo) {
@@ -265,10 +273,15 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: ai.error }, { status: ai.status });
         }
         const parsed = parseCalendarAiResponse(ai.text, workingBrief);
-        if (parsed) {
-          posts = parsed;
-          usedFallback = false;
+        if (!parsed) {
+          if (idemKey) await guard.failIdempotent(idemKey);
+          return NextResponse.json(
+            { error: "Réponse IA illisible. Aucun quota n'a été consommé." },
+            { status: 502 },
+          );
         }
+        posts = parsed;
+        usedFallback = false;
       }
 
       const title = `Calendrier 30 j — ${workingBrief.companyName}`.slice(0, 400);
@@ -284,16 +297,34 @@ export async function POST(request: Request) {
         updatedAt: new Date().toISOString(),
       };
 
+      if (!consumeQuota) {
+        const demoPayload = {
+          calendar: tempCalendar,
+          usedFallback,
+          tablesReady: false,
+          quotas: {
+            text: {
+              used,
+              limit,
+              remaining: Math.max(0, limit - used),
+            },
+          },
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, demoPayload);
+        return NextResponse.json(demoPayload);
+      }
+
       const summaryContent = serializeCalendarSummary(tempCalendar);
       const rpcArgs: Record<string, unknown> = {
         p_tool: TOOL,
         p_title: title,
         p_content: summaryContent,
-        p_demo: demo,
+        p_demo: false,
       };
-      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      // Wave A = 4-arg record_generation. Only pass 5th arg when set (Wave C).
+      if (!admin && establishmentId) rpcArgs.p_establishment_id = establishmentId;
       const { data: recorded, error: recordError } = await context.supabase.rpc(
-        "record_generation",
+        admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
       if (recordError) {
@@ -315,11 +346,11 @@ export async function POST(request: Request) {
         posts,
         title,
         creationId,
-        demo,
+        demo: false,
       });
 
-      if (!inserted.ok && inserted.missingTables) {
-        // Fallback: store full structured calendar in creations.content
+      if (!inserted.ok) {
+        // Keep the creation usable via JSON so a successful debit is not wasted.
         const full = serializeCalendarCreation(
           calendarToCreationPayload({ ...tempCalendar, creationId, id: creationId || tempCalendar.id }),
         );
@@ -336,7 +367,9 @@ export async function POST(request: Request) {
           calendar: { ...tempCalendar, id: creationId || tempCalendar.id, creationId },
           usedFallback,
           tablesReady: false,
-          sqlHint: "Appliquez supabase/add-marketing-calendar.sql pour campagnes/édition SQL native.",
+          sqlHint: inserted.missingTables
+            ? "Appliquez supabase/add-marketing-calendar.sql pour campagnes/édition SQL native."
+            : "Calendrier enregistré dans vos créations (tables dédiées indisponibles pour cette écriture).",
           quotas: {
             text: {
               used: used + 1,
@@ -347,11 +380,6 @@ export async function POST(request: Request) {
         };
         if (idemKey) await guard.completeIdempotent(idemKey, 200, fallbackPayload);
         return NextResponse.json(fallbackPayload);
-      }
-
-      if (!inserted.ok) {
-        if (idemKey) await guard.failIdempotent(idemKey);
-        return NextResponse.json({ error: inserted.error }, { status: 400 });
       }
 
       const okPayload = {
@@ -379,20 +407,32 @@ export async function POST(request: Request) {
         { status: 403 },
       );
     }
-    const quota = assertQuota(context.localUser.id);
-    if ("error" in quota && quota.error) {
-      if (idemKey) await guard.failIdempotent(idemKey);
-      return NextResponse.json({ error: quota.error }, { status: 403 });
+    const demo = forceDemo || context.localUser.mode === "demo";
+    const localConsume = shouldConsumeGenerationQuota({ demo });
+    if (localConsume) {
+      const quota = assertQuota(context.localUser.id);
+      if ("error" in quota && quota.error) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: quota.error }, { status: 403 });
+      }
     }
 
-    const demo = forceDemo || context.localUser.mode === "demo";
     let posts = buildFallbackCalendarPosts(brief);
     if (!demo) {
       const ai = await callOpenAiCalendar(buildCalendarPrompt(brief));
-      if (ai.ok) {
-        const parsed = parseCalendarAiResponse(ai.text, brief);
-        if (parsed) posts = parsed;
+      if (!ai.ok) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: ai.error }, { status: ai.status });
       }
+      const parsed = parseCalendarAiResponse(ai.text, brief);
+      if (!parsed) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json(
+          { error: "Réponse IA illisible. Aucun quota n'a été consommé." },
+          { status: 502 },
+        );
+      }
+      posts = parsed;
     }
     const title = `Calendrier 30 j — ${brief.companyName}`.slice(0, 400);
     const calendarId = randomUUID();
@@ -407,6 +447,18 @@ export async function POST(request: Request) {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+
+    if (!localConsume) {
+      const account = publicUser(context.localUser);
+      const demoLocalPayload = {
+        calendar,
+        tablesReady: false,
+        quotas: { text: account.quotas.text },
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, demoLocalPayload);
+      return NextResponse.json(demoLocalPayload);
+    }
+
     const content = serializeCalendarCreation(calendarToCreationPayload(calendar));
     const updated = incrementUsage(context.localUser.id);
     const creation = addCreation({
@@ -414,7 +466,7 @@ export async function POST(request: Request) {
       tool: TOOL,
       title,
       content,
-      demo,
+      demo: false,
     });
     calendar.creationId = creation.id;
     const account = publicUser(updated!);

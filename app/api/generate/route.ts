@@ -1,3 +1,4 @@
+import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, getToolAccess } from "@/lib/billing/plan-access";
 import { getPlan, getTool, planName } from "@/lib/catalog";
 import { demoResult } from "@/lib/demo";
@@ -14,6 +15,7 @@ import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
+import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
 import { NextResponse } from "next/server";
 
 function cleanFields(tool: string, input: unknown) {
@@ -340,7 +342,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
 
-      if (account.used >= account.limit) {
+      // Admin test mode always calls OpenAI (never local demo placeholders).
+      const demoMode = !admin && account.mode === "demo";
+      const consumeQuota = shouldConsumeGenerationQuota({ demo: demoMode, admin });
+
+      if (consumeQuota && account.used >= account.limit) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           {
@@ -352,11 +358,46 @@ export async function POST(request: Request) {
         );
       }
 
-      // Admin test mode always calls OpenAI (never local demo placeholders).
-      const composed = await composeResult(admin ? false : account.mode === "demo", tool, generationFields);
+      const composed = await composeResult(demoMode, tool, generationFields);
       if ("error" in composed) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: composed.error }, { status: composed.status });
+      }
+
+      // Demo placeholders: save history without record_generation (never increments usage).
+      if (!consumeQuota) {
+        const title = savedTitle(cleaned.fields, cleaned.definition.menu).slice(0, 400);
+        const saved = await saveDemoCreationSupabase(
+          {
+            userId,
+            tool,
+            title,
+            content: composed.result,
+          },
+          { admin: adminClient },
+        );
+        if (!saved) {
+          console.error(
+            JSON.stringify({
+              scope: "demo.creation",
+              event: "generate_demo_not_persisted",
+              tool,
+              hasAdminClient: Boolean(adminClient),
+            }),
+          );
+        }
+        const payload = {
+          result: composed.result,
+          demo: true as const,
+          creationId: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          used: account.used,
+          limit: account.limit,
+          remaining: account.remaining,
+          adminTest: admin,
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+        return NextResponse.json(payload);
       }
 
       const title = savedTitle(cleaned.fields, cleaned.definition.menu).slice(0, 400);
@@ -364,8 +405,10 @@ export async function POST(request: Request) {
         p_tool: tool,
         p_title: title,
         p_content: composed.result.slice(0, 20000),
-        p_demo: admin ? false : composed.demo,
+        p_demo: false,
       };
+      // Wave A Production = 4-arg only. Omit p_establishment_id unless set
+      // (Wave C 5-arg / compat wrappers). Sending null still breaks PostgREST overload match.
       if (!admin && establishmentId) {
         rpcArgs.p_establishment_id = establishmentId;
       }
@@ -387,7 +430,7 @@ export async function POST(request: Request) {
       const recorded = data as { used?: number; limit?: number; remaining?: number } | null;
       const payload = {
         result: composed.result,
-        demo: composed.demo,
+        demo: false as const,
         used: recorded?.used ?? account.used + 1,
         limit: recorded?.limit ?? (admin ? ADMIN_TEST_LIMIT : getPlan(account.plan).generations),
         remaining: recorded?.remaining ?? Math.max(0, account.limit - account.used - 1),
@@ -406,31 +449,58 @@ export async function POST(request: Request) {
         { status: gate.reason === "not_operational" ? 503 : 403 },
       );
     }
-    const quota = assertQuota(user.id);
-    if ("error" in quota && quota.error) {
-      if (idemKey) await guard.failIdempotent(idemKey);
-      return NextResponse.json({ error: quota.error }, { status: 403 });
+
+    const localDemo = user.mode === "demo";
+    const localConsume = shouldConsumeGenerationQuota({ demo: localDemo });
+    if (localConsume) {
+      const quota = assertQuota(user.id);
+      if ("error" in quota && quota.error) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: quota.error }, { status: 403 });
+      }
     }
 
-    const composed = await composeResult(user.mode === "demo", tool, cleaned.fields);
+    const composed = await composeResult(localDemo, tool, cleaned.fields);
     if ("error" in composed) {
       if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: composed.error }, { status: composed.status });
     }
 
-    // Incrémente seulement après succès de génération.
+    if (!localConsume) {
+      const account = publicUser(user);
+      const title = savedTitle(cleaned.fields, cleaned.definition.menu);
+      const saved = await saveDemoCreationLocal({
+        userId: user.id,
+        tool,
+        title,
+        content: composed.result,
+      });
+      const payload = {
+        result: composed.result,
+        demo: true as const,
+        creationId: saved.id,
+        persisted: true as const,
+        used: account.used,
+        limit: account.limit,
+        remaining: account.remaining,
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
+    }
+
+    // Incrémente seulement après succès de génération réelle.
     const savedUser = incrementUsage(user.id);
     addCreation({
       userId: user.id,
       tool,
       title: savedTitle(cleaned.fields, cleaned.definition.menu),
       content: composed.result,
-      demo: composed.demo,
+      demo: false,
     });
     const account = publicUser(savedUser ?? user);
     const payload = {
       result: composed.result,
-      demo: composed.demo,
+      demo: false as const,
       used: account.used,
       limit: account.limit,
       remaining: account.remaining,

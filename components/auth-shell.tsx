@@ -45,7 +45,11 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             Accueil
           </Link>
         </div>
-        <main className="relative flex flex-1 items-center justify-center px-5 py-12">
+        <main
+          id="contenu-principal"
+          tabIndex={-1}
+          className="relative flex flex-1 items-center justify-center px-5 py-12 outline-none"
+        >
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
             <div className="absolute left-1/2 top-8 h-40 w-40 -translate-x-1/2 rounded-full bg-accent/10 blur-3xl" />
           </div>

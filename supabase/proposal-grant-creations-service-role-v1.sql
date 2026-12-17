@@ -1,0 +1,61 @@
+-- =============================================================================
+-- PROPOSAL ONLY — DO NOT RUN without an explicit human SQL GO on Preview first.
+-- Target intended: Preview Supabase livffvwtlwlyrfqetbwz — NEVER Production
+--                  (syptbvgoahwbhxqotmdr) until a separate Prod GO.
+-- =============================================================================
+-- Problem (Postgres 42501):
+--   Next.js service-role insert into public.creations fails with
+--   "permission denied for table creations".
+--
+-- Root cause:
+--   schema.sql: revoke all on creations from public/anon/authenticated,
+--   then grant select,delete to authenticated only.
+--   service_role never received INSERT (same class of issue as
+--   fix-org-service-role-grants-v1.sql for organizations).
+--
+-- This is NOT an RLS deny: service_role bypasses RLS. It is a table GRANT gap.
+--
+-- Why service_role needs INSERT here:
+--   - Demo history: saveDemoCreationSupabase() inserts demo=true rows without
+--     calling record_generation (which would increment generation_count).
+--   - Duplicate creation API already uses the same service-role insert pattern.
+--
+-- Minimal privileges for the demo/duplicate path:
+--   SELECT  — required for .insert(...).select(...)
+--   INSERT  — required to write the row
+--   (no DELETE / UPDATE — least privilege; ops delete stays via owner RLS or separate GO)
+--
+-- What this does NOT do:
+--   - No DROP / TRUNCATE / DELETE data
+--   - No RLS policy change
+--   - No grant INSERT to authenticated/anon (clients still cannot insert)
+--   - No change to usage_months / record_generation
+--
+-- Safe to re-run (GRANT is idempotent in effect).
+-- =============================================================================
+
+grant select, insert on table public.creations to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Readonly verify (run separately after GO):
+-- ---------------------------------------------------------------------------
+-- select
+--   has_table_privilege('service_role', 'public.creations', 'SELECT') as sr_select,
+--   has_table_privilege('service_role', 'public.creations', 'INSERT') as sr_insert,
+--   has_table_privilege('service_role', 'public.creations', 'UPDATE') as sr_update,
+--   has_table_privilege('service_role', 'public.creations', 'DELETE') as sr_delete,
+--   has_table_privilege('authenticated', 'public.creations', 'SELECT') as auth_select,
+--   has_table_privilege('authenticated', 'public.creations', 'INSERT') as auth_insert,
+--   has_table_privilege('authenticated', 'public.creations', 'DELETE') as auth_delete,
+--   has_table_privilege('anon', 'public.creations', 'SELECT') as anon_select,
+--   has_table_privilege('anon', 'public.creations', 'INSERT') as anon_insert;
+--
+-- EXPECT Preview after grant:
+--   sr_select=true, sr_insert=true, sr_delete=false (unless previously granted)
+--   auth_select=true, auth_insert=false, auth_delete=true
+--   anon_select=false, anon_insert=false
+--
+-- Post-GO app smoke (Preview deploy with saveDemoCreation):
+--   demo generate → JSON persisted:true, creationId set
+--   /api/account used unchanged
+--   /api/creations lists the new row with demo:true for owner only

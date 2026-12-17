@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { plans, type PlanId } from "@/lib/catalog";
@@ -12,18 +13,13 @@ export function PricingGrid() {
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [error, setError] = useState("");
 
-  async function choose(plan: PlanId) {
+  async function choosePaid(plan: PlanId) {
     if (loadingPlan) return;
     setError("");
 
     const account = await fetchAccount();
     if (!account) {
-      router.push("/inscription");
-      return;
-    }
-
-    if (plan === "free") {
-      router.push("/dashboard");
+      router.push(`/inscription?plan=${encodeURIComponent(plan)}`);
       return;
     }
 
@@ -109,22 +105,31 @@ export function PricingGrid() {
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              disabled={loadingPlan !== null}
-              onClick={() => choose(plan.id)}
-              className={`mt-8 rounded-full px-5 py-3 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-70 ${
-                plan.highlighted
-                  ? "bg-white text-accent-deep hover:bg-sand"
-                  : "bg-accent text-white hover:bg-accent-deep"
-              }`}
-            >
-              {plan.id === "free"
-                ? "Commencer gratuitement"
-                : loadingPlan === plan.id
-                  ? "Préparation du paiement…"
-                  : "Choisir cette offre"}
-            </button>
+            {plan.id === "free" ? (
+              <Link
+                href="/inscription"
+                className={`mt-8 inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 text-center text-sm font-semibold transition ${
+                  plan.highlighted
+                    ? "bg-white text-accent-deep hover:bg-sand"
+                    : "bg-accent text-white hover:bg-accent-deep"
+                }`}
+              >
+                Commencer gratuitement
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled={loadingPlan !== null}
+                onClick={() => choosePaid(plan.id)}
+                className={`mt-8 min-h-12 rounded-full px-5 py-3 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-70 ${
+                  plan.highlighted
+                    ? "bg-white text-accent-deep hover:bg-sand"
+                    : "bg-accent text-white hover:bg-accent-deep"
+                }`}
+              >
+                {loadingPlan === plan.id ? "Préparation du paiement…" : "Choisir cette offre"}
+              </button>
+            )}
           </article>
         ))}
       </div>

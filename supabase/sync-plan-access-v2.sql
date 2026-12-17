@@ -122,7 +122,10 @@ create policy usage_media_months_select on public.usage_media_months
   for select to authenticated
   using (user_id = auth.uid());
 
--- Helper: effective plan for auth.uid() (grace-aware, mirrors app entitlements)
+-- Helper: effective plan for auth.uid()
+-- Keep paused/canceled/incomplete_expired fail-closed aligned with
+-- harden-stripe-paused-entitlements-v1.sql (must not regress if this
+-- script runs after that migration).
 create or replace function public.effective_subscription_plan(p_user_id uuid)
 returns text
 language plpgsql
@@ -135,6 +138,12 @@ declare
   row_status text;
   row_grace timestamptz;
 begin
+  -- Authenticated callers may only resolve their own plan (IDOR guard).
+  -- service_role / nested SECURITY DEFINER with auth.uid() null still allowed for ops.
+  if auth.uid() is not null and p_user_id is distinct from auth.uid() then
+    raise exception 'forbidden';
+  end if;
+
   select s.plan, s.stripe_status, s.stripe_grace_expires_at
     into row_plan, row_status, row_grace
   from public.subscriptions s
@@ -142,6 +151,12 @@ begin
 
   if row_plan is null then
     return null;
+  end if;
+
+  -- Fail closed: paused / canceled / incomplete_expired never keep paid rights.
+  if row_plan in ('premium', 'pro', 'business')
+     and coalesce(row_status, '') in ('paused', 'canceled', 'incomplete_expired') then
+    return 'free';
   end if;
 
   if row_plan in ('premium', 'pro', 'business')

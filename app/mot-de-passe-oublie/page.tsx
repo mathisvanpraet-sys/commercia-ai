@@ -39,7 +39,9 @@ export default function ForgotPasswordPage() {
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Sécurité</p>
         <h1 className="mt-3 font-display text-4xl tracking-tight">Mot de passe oublié</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
-          Indiquez l&apos;e-mail du compte. Le lien part seulement si un service d&apos;envoi est configuré.
+          Indiquez l&apos;e-mail du compte. Pendant le soft-launch, la réinitialisation peut être
+          temporairement suspendue tant que SMTP Auth n&apos;est pas validé — un message clair
+          s&apos;affiche alors (ce n&apos;est pas un bug de votre boîte mail).
         </p>
         <label className="mt-6 block text-sm font-medium">
           E-mail

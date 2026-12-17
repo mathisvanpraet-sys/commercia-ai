@@ -35,4 +35,8 @@ test("signed URL paths reject traversal and absolute forms", () => {
     isSafeCreationImagePath("11111111-2222-3333-4444-555555555555/ok.png"),
     true,
   );
+  assert.equal(
+    isSafeCreationImagePath("11111111-2222-3333-4444-555555555555/../other/x.png"),
+    false,
+  );
 });

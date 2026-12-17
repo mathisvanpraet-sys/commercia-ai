@@ -1,0 +1,127 @@
+{
+    "algorithm":  "SHA256",
+    "convention":  "git_blob_raw_bytes",
+    "convention_note":  "SHA256 is computed over the exact bytes of the Git blob (git cat-file blob \u003coid\u003e), not the working-tree file. On Windows with core.autocrlf=true, working-tree CRLF hashes differ; operators must verify with git blobs.",
+    "computed_at_utc":  "2026-12-16T21:44:59.0949087Z",
+    "project_ref_target":  "syptbvgoahwbhxqotmdr",
+    "git":  {
+                "branch":  "prep/production-launch-prep",
+                "fingerprint_base_commit":  "7b758b9dee18c2a4fb58fc8d2183da5b156b2086",
+                "a2_commit":  "7b758b9dee18c2a4fb58fc8d2183da5b156b2086",
+                "a4_commit":  "a7eb420a1ea734d179c5f9be7faacf1801d83453",
+                "docs_meta_commit":  "44b8b39feff49077abadf6d8f0fa0bb81ece9423",
+                "a2_failclosed_fix":  true,
+                "note":  "Fingerprints use Git blob raw bytes. Identify this docs revision with: git log -1 --format=%H -- docs/production-launch/production-wave-a-file-fingerprints.json (no self-hash inside JSON). V_pre versioned here; source_commit null + introduced_in_fingerprint_docs_commit=true."
+            },
+    "dump":  {
+                 "path":  "%USERPROFILE%\\.commercia-local-backups\\prod-syptbvgoahwbhxqotmdr-20261216-215114.dump",
+                 "bytes":  365667,
+                 "manifest_go":  true
+             },
+    "v_pre_resolution":  {
+                             "decision":  "version",
+                             "reason":  "Wave A T0 gate referenced by checklist; file already existed on disk with real readonly verify SQL; was missing from tree 7b758b9 (untracked). Content not invented.",
+                             "prior_state":  "untracked_on_disk"
+                         },
+    "files":  [
+                  {
+                      "step":  "A1",
+                      "path":  "supabase/add-stripe-payment-grace.sql",
+                      "sha256":  "2e493a9c91c06741af4022ff7ece71bb693a122a2ddc7aa3d489355e572155f9",
+                      "bytes":  5374,
+                      "git_blob_oid":  "059692cd2f0d658a7abbd03a53279535c608733c",
+                      "source_commit":  "e149716d606902e11e1643cce9165b91cf42a96f",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "A2",
+                      "path":  "supabase/harden-stripe-grace-entitlements.sql",
+                      "sha256":  "7ed8205aae4fffd11539b84ede989bec2ebf9070a93833353b3bd91745f6abc9",
+                      "bytes":  4630,
+                      "git_blob_oid":  "6a3535e3274e4f38a47cf6e04b95528647bf4eb6",
+                      "source_commit":  "7b758b9dee18c2a4fb58fc8d2183da5b156b2086",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "A3",
+                      "path":  "supabase/harden-stripe-paused-entitlements-v1.sql",
+                      "sha256":  "4dc79583788d5da186326df0c0c22a5c97312530bd471b423dc2ea679438138f",
+                      "bytes":  3850,
+                      "git_blob_oid":  "606ff31f018a2c099517d5a594a9f7c21047cef0",
+                      "source_commit":  "7b758b9dee18c2a4fb58fc8d2183da5b156b2086",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "A4a",
+                      "path":  "supabase/sync-plan-access-v2-lowlock.sql",
+                      "sha256":  "9e091cd848b56616e26d692cab3f9e414dbcf75d3f5b79d7981b89be42c29f93",
+                      "bytes":  1896,
+                      "git_blob_oid":  "3693e6f92d30a88e052b84990f84f78fc0ce6586",
+                      "source_commit":  "a7eb420a1ea734d179c5f9be7faacf1801d83453",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "A4b",
+                      "path":  "supabase/sync-plan-access-v2-after-lowlock.sql",
+                      "sha256":  "7f7d0906e59bc561701faec367d6adced755bf0b18f4b01e93c63817c1ef8cfa",
+                      "bytes":  9361,
+                      "git_blob_oid":  "58a2d0900677efd8fb1b4ab9e5389580ac15c412",
+                      "source_commit":  "a7eb420a1ea734d179c5f9be7faacf1801d83453",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "A4_source_full",
+                      "path":  "supabase/sync-plan-access-v2.sql",
+                      "sha256":  "84a05409d41288d236ebc811971f1626ab720a226b741b02010f4e2d6d78976a",
+                      "bytes":  9719,
+                      "git_blob_oid":  "3fd0f878f618dd8d9c4ad48977db66c14fb8a7aa",
+                      "source_commit":  "a7eb420a1ea734d179c5f9be7faacf1801d83453",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "A5",
+                      "path":  "supabase/add-image-creation-rpc.sql",
+                      "sha256":  "7236f075eef56dc0148ac574edaf85873d043207eeac422c93f105178b974e5e",
+                      "bytes":  4603,
+                      "git_blob_oid":  "5c01d9a2610aab83ad4cb7e7d276359be72f5868",
+                      "source_commit":  "0e7a0aed0cc0eba4b7538898c38e5fef89e9c95a",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "V_pre",
+                      "path":  "supabase/verify-prod-pre-migration-readonly.sql",
+                      "sha256":  "67ee3f195573d7d0dd42aeae215d11e52e0eb7a746b5bc0c9a9718e289dccaab",
+                      "bytes":  5448,
+                      "git_blob_oid":  "cdba3a92fce3b46b909ce36e9297e3caaa51f62a",
+                      "source_commit":  null,
+                      "introduced_in_fingerprint_docs_commit":  true
+                  },
+                  {
+                      "step":  "V_post",
+                      "path":  "supabase/verify-prod-post-steps-readonly.sql",
+                      "sha256":  "97bef028a13099dec55ea5ffd1b9c99c603f52356527616eccefa0dae3b5b2c9",
+                      "bytes":  13486,
+                      "git_blob_oid":  "d9a85c72a5598b23cb661c598f9cf085d0bc32fe",
+                      "source_commit":  "7b758b9dee18c2a4fb58fc8d2183da5b156b2086",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "V_a4a9",
+                      "path":  "supabase/verify-prod-wave-a4-a9-compat-readonly.sql",
+                      "sha256":  "b4d9ddf4e1507cf357fcd78692104a813dab649a93d8a77fd3a9d95af7104b35",
+                      "bytes":  1847,
+                      "git_blob_oid":  "8caf88f9cafc4b15271e2ca4857a8b455672e369",
+                      "source_commit":  "a7eb420a1ea734d179c5f9be7faacf1801d83453",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  },
+                  {
+                      "step":  "V_wave_a",
+                      "path":  "supabase/verify-prod-wave-a-readonly.sql",
+                      "sha256":  "341f85f6255423d4e72fdd13e61b63894aca2b7367be9dd9adf6032568c677aa",
+                      "bytes":  3461,
+                      "git_blob_oid":  "10ccebc2824f116f3861611b7866508375fd211a",
+                      "source_commit":  "7b758b9dee18c2a4fb58fc8d2183da5b156b2086",
+                      "introduced_in_fingerprint_docs_commit":  false
+                  }
+              ]
+}

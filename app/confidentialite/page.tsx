@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
 
 export const metadata: Metadata = {
-  title: "Confidentialité · Commercia AI",
+  title: "Confidentialité",
   robots: { index: false, follow: false },
 };
 
@@ -26,7 +26,8 @@ export default function PrivacyPage() {
       <p>
         <strong>Traitements IA.</strong> En mode réel, le contenu des formulaires utiles à la génération est
         transmis au fournisseur d&apos;IA (ex. OpenAI) pour produire le résultat. En mode démo, aucun appel
-        externe n&apos;est effectué et le résultat est signalé comme exemple.
+        externe n&apos;est effectué, aucun crédit n&apos;est consommé, et le résultat est signalé comme
+        exemple.
       </p>
       <p>
         <strong>Stockage.</strong> Comptes, quotas et créations dans le projet Supabase de l&apos;éditeur ;

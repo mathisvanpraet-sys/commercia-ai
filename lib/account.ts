@@ -72,12 +72,31 @@ async function send(url: string, init?: RequestInit) {
   return data;
 }
 
-export async function fetchAccount() {
+export type FetchAccountResult = {
+  account: Account | null;
+  /** True when the session exists but /api/account failed (not a logout). */
+  unavailable?: boolean;
+  error?: string;
+};
+
+/** Distinguishes 401 (logged out) from 5xx/profile errors (authenticated but broken). */
+export async function fetchAccountDetailed(): Promise<FetchAccountResult> {
   const response = await fetch("/api/account", { credentials: "same-origin" });
-  if (response.status === 401) return null;
+  if (response.status === 401) return { account: null };
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) return null;
-  return (data.account ?? null) as Account | null;
+  if (!response.ok) {
+    return {
+      account: null,
+      unavailable: true,
+      error: typeof data.error === "string" ? data.error : "Compte temporairement indisponible.",
+    };
+  }
+  return { account: (data.account ?? null) as Account | null };
+}
+
+export async function fetchAccount() {
+  const result = await fetchAccountDetailed();
+  return result.account;
 }
 
 export async function registerAccount(input: { name: string; email: string; password: string }) {

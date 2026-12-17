@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FormEvent, useMemo, useState } from "react";
-import { loginAccount, registerAccount, resendSignupVerification } from "@/lib/account";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  fetchAccountDetailed,
+  loginAccount,
+  registerAccount,
+  resendSignupVerification,
+} from "@/lib/account";
+import { safeNextPath } from "@/lib/auth/redirects";
 
-function safeNextPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
-    return "/dashboard";
-  }
-  return value;
+function isUnconfirmedLoginError(message: string) {
+  const text = message.toLowerCase();
+  return text.includes("confirmez votre e-mail") || text.includes("email not confirmed");
 }
 
 export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
@@ -23,26 +27,44 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(
-    linkError ? "Ce lien est invalide ou a expiré. Demandez-en un nouveau ou reconnectez-vous." : ""
+    linkError ? "Ce lien est invalide ou a expiré. Demandez-en un nouveau ou reconnectez-vous." : "",
   );
   const [notice, setNotice] = useState(
-    confirmed ? "E-mail confirmé. Vous pouvez vous connecter." : ""
+    confirmed ? "E-mail confirmé. Vous pouvez vous connecter." : "",
   );
   const [loading, setLoading] = useState(false);
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [needsConfirmationResend, setNeedsConfirmationResend] = useState(false);
   const [resending, setResending] = useState(false);
+
+  useEffect(() => {
+    if (registering || !confirmed) return;
+    let active = true;
+    fetchAccountDetailed()
+      .then((result) => {
+        if (!active || !result.account) return;
+        window.location.assign(nextPath);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [confirmed, nextPath, registering]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setLoading(true);
     setError("");
     setNotice("");
+    setNeedsConfirmationResend(false);
     try {
       if (registering) {
         const created = await registerAccount({ name, email, password });
         if (created.confirmationRequired) {
           setAwaitingConfirmation(true);
-          setNotice("Compte créé. Confirmez votre e-mail, puis connectez-vous.");
+          setNotice(
+            "Compte créé. Confirmez votre e-mail (pensez à vérifier les spams), puis connectez-vous.",
+          );
           setLoading(false);
           return;
         }
@@ -52,7 +74,11 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       // Navigation complète pour que les cookies Supabase soient bien pris en compte.
       window.location.assign(nextPath);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
+      const message = cause instanceof Error ? cause.message : "Une erreur est survenue.";
+      setError(message);
+      if (!registering && isUnconfirmedLoginError(message)) {
+        setNeedsConfirmationResend(true);
+      }
       setLoading(false);
     }
   }
@@ -74,6 +100,9 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
     }
   }
 
+  const showResendConfirmation =
+    (registering && awaitingConfirmation) || (!registering && needsConfirmationResend);
+
   return (
     <form
       onSubmit={submit}
@@ -88,7 +117,7 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       </h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         {registering
-          ? "Quelques secondes pour ouvrir votre espace commerçant et commencer à publier."
+          ? "Quelques secondes pour ouvrir votre espace commerçant. Offre Free : 5 textes / mois — activez le mode démo dans Paramètres pour essayer sans consommer vos crédits."
           : "Retrouvez vos outils, votre offre et vos créations."}
       </p>
 
@@ -148,7 +177,7 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
         {loading ? "Vérification…" : registering ? "Créer mon compte" : "Se connecter"}
       </button>
 
-      {registering && awaitingConfirmation && (
+      {showResendConfirmation && (
         <button
           type="button"
           disabled={resending}
@@ -171,14 +200,20 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
         {registering ? (
           <>
             Déjà un espace ?{" "}
-            <Link href="/connexion" className="font-semibold text-accent hover:text-accent-deep">
+            <Link
+              href={`/connexion?next=${encodeURIComponent(nextPath)}`}
+              className="font-semibold text-accent hover:text-accent-deep"
+            >
               Connexion
             </Link>
           </>
         ) : (
           <>
             Pas encore de compte ?{" "}
-            <Link href="/inscription" className="font-semibold text-accent hover:text-accent-deep">
+            <Link
+              href={`/inscription?next=${encodeURIComponent(nextPath)}`}
+              className="font-semibold text-accent hover:text-accent-deep"
+            >
               S&apos;inscrire
             </Link>
           </>

@@ -1,0 +1,34 @@
+# Programme premiers testeurs — Commercia AI
+
+**Statut :** prêt pour invitation de commerçants volontaires (soft-launch).  
+**Environnement public :** https://commercia-ai-one.vercel.app  
+**Paiements :** Stripe **TEST** uniquement — aucune carte réelle / Live.  
+**Gel Vercel :** actif (Don’t build anything + `exit 0`) — aucun redeploy sans GO explicite.
+
+## Documents
+
+| Document | Rôle |
+| --- | --- |
+| [parcours-testeurs.md](./parcours-testeurs.md) | Parcours guidé commerçant (9 étapes) |
+| [guide-test.md](./guide-test.md) | Guide de test : à essayer, attendu, erreurs, limites |
+| [suivi-retours.md](./suivi-retours.md) | Classification des retours + modèle de résolution |
+| [retours-log.md](./retours-log.md) | Journal des retours (à remplir au fil de l’eau) |
+| [limites-connues.md](./limites-connues.md) | Fonctionnalités indisponibles / non opérationnelles |
+| [recuperation-wip-seo.md](./recuperation-wip-seo.md) | Récupération WIP + SEO `32fb4e5` (17/12/2026) |
+| [email-resend-status.md](./email-resend-status.md) | État Resend / SMTP / recovery (sans secrets) |
+| [images-premium-status.md](./images-premium-status.md) | Images Premium (sans dépense OpenAI) |
+
+## Règles absolues (équipe)
+
+- Ne pas présenter **Shopify** ni les **vidéos IA** comme opérationnels.
+- Aucun e-mail à un client réel hors comptes testeurs volontaires prévus.
+- Ne pas déployer en Production, ne pas lever le gel Vercel, ne pas modifier Stripe / DNS / SQL Prod.
+- Quotas Free : **5 textes / mois** — privilégier le **mode démo** pour économiser crédits et coûts OpenAI.
+
+## Invitation type (interne)
+
+> Bonjour, merci de tester Commercia AI.  
+> Site : https://commercia-ai-one.vercel.app  
+> Suivez le parcours : `docs/testers/parcours-testeurs.md` (ou le résumé envoyé par e-mail).  
+> Shopify et vidéos IA ne sont **pas** disponibles pour le moment.  
+> Envoyez vos retours avec la grille « Bug bloquant / important / UX / idée / commercial ».

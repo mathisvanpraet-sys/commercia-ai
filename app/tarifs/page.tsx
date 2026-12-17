@@ -7,7 +7,7 @@ import { PricingGrid } from "@/components/pricing-grid";
 import { IMAGE_QUOTAS, TEXT_QUOTAS, VIDEO_QUOTAS } from "@/lib/billing/plan-access";
 
 export const metadata: Metadata = {
-  title: "Tarifs et abonnements — Commercia AI",
+  title: "Tarifs et abonnements",
   description:
     "Comparez Free, Premium, Pro et Business : quotas texte, images et vidéos pour commerces indépendants. Paiement sécurisé Stripe.",
 };
@@ -34,7 +34,7 @@ const comparisonRows: string[][] = [
 const faq = [
   {
     q: "Comment fonctionnent les quotas ?",
-    a: "Chaque mois, votre offre crédite un nombre fixe de générations texte, image et vidéo. Une génération réussie consomme 1 crédit du type concerné. Un échec fournisseur ne débite pas.",
+    a: "Chaque mois, votre offre crédite un nombre fixe de générations texte, image et vidéo. Une génération réelle réussie consomme 1 crédit du type concerné. Un échec fournisseur ne débite pas. Le mode démo (Paramètres) renvoie des textes d'exemple sans OpenAI et sans consommation de crédits.",
   },
   {
     q: "Quand mon abonnement est-il activé ?",
@@ -58,7 +58,7 @@ export default function TarifsPage() {
   return (
     <div className="min-h-screen">
       <MarketingHeader />
-      <main className="mx-auto max-w-7xl px-5 py-16">
+      <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Abonnements</p>
         <h1 className="mt-3 max-w-3xl font-display text-5xl tracking-tight">
           Des offres claires pour publier avec méthode.

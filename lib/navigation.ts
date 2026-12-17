@@ -38,7 +38,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
   {
     id: "content",
     label: "Création de contenu",
-    toolSlugs: ["instagram", "facebook", "descriptions", "promotions", "tiktok"],
+    toolSlugs: ["instagram", "facebook", "publications", "descriptions", "promotions", "tiktok"],
   },
   {
     id: "visual",

@@ -32,7 +32,7 @@ export default function ContactPage() {
   return (
     <div className="min-h-screen">
       <MarketingHeader />
-      <main className="mx-auto max-w-xl px-5 py-16">
+      <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Assistance</p>
         <h1 className="mt-3 font-display text-5xl tracking-tight">Contact</h1>
         <p className="mt-4 text-sm leading-6 text-muted">
@@ -41,11 +41,62 @@ export default function ContactPage() {
           dans les mentions légales.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-4 rounded-3xl border border-line bg-card p-6">
-          <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Votre nom" className="w-full rounded-2xl border border-line px-4 py-3" />
-          <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="E-mail" className="w-full rounded-2xl border border-line px-4 py-3" />
-          <textarea required value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Votre message" rows={5} className="w-full rounded-2xl border border-line px-4 py-3" />
-          {error && <p className="text-sm">{error}</p>}
-          {notice && <p className="text-sm text-pine">{notice}</p>}
+          <div>
+            <label htmlFor="contact-name" className="text-sm font-medium text-ink">
+              Votre nom
+            </label>
+            <input
+              id="contact-name"
+              name="name"
+              required
+              autoComplete="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Camille Martin"
+              className="mt-2 w-full rounded-2xl border border-line px-4 py-3"
+            />
+          </div>
+          <div>
+            <label htmlFor="contact-email" className="text-sm font-medium text-ink">
+              E-mail
+            </label>
+            <input
+              id="contact-email"
+              name="email"
+              required
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="camille@commerce.fr"
+              className="mt-2 w-full rounded-2xl border border-line px-4 py-3"
+            />
+          </div>
+          <div>
+            <label htmlFor="contact-message" className="text-sm font-medium text-ink">
+              Votre message
+            </label>
+            <textarea
+              id="contact-message"
+              name="message"
+              required
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="Comment pouvons-nous vous aider ?"
+              rows={5}
+              className="mt-2 w-full rounded-2xl border border-line px-4 py-3"
+            />
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-warm">
+              {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p role="status" className="text-sm text-pine">
+              {notice}
+            </p>
+          ) : null}
           <button type="submit" className="rounded-full bg-pine px-5 py-3 text-sm font-semibold text-white">
             Envoyer
           </button>

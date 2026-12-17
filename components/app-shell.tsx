@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { fetchAccount, logoutAccount, type Account } from "@/lib/account";
+import { fetchAccountDetailed, logoutAccount, type Account } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
@@ -25,14 +25,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
   const [loadingAccount, setLoadingAccount] = useState(true);
+  const [accountUnavailable, setAccountUnavailable] = useState(false);
   const [activeEstablishmentName, setActiveEstablishmentName] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetchAccount()
-      .then((next) => {
+    fetchAccountDetailed()
+      .then((result) => {
         if (!active) return;
-        setAccount(next);
+        setAccount(result.account);
+        setAccountUnavailable(Boolean(result.unavailable));
       })
       .finally(() => {
         if (active) setLoadingAccount(false);
@@ -138,7 +140,11 @@ function Shell({ children }: { children: React.ReactNode }) {
                     <span className="flex-1">{tool.menu}</span>
                     {!unlocked && (
                       <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
-                        {!planOk ? minPlanLabel(tool.minPlan) : "Bientôt"}
+                        {!planOk
+                          ? minPlanLabel(tool.minPlan)
+                          : tool.slug === "videos" || tool.slug === "shopify"
+                            ? "Indispo"
+                            : "Bientôt"}
                       </span>
                     )}
                   </Link>
@@ -152,36 +158,38 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[280px_minmax(0,1fr)]">
+    <div className="min-h-screen overflow-x-clip md:grid md:grid-cols-[280px_minmax(0,1fr)]">
       {open && (
         <button
           type="button"
           aria-label="Fermer le menu"
-          className="fixed inset-0 z-20 bg-black/55 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
           onClick={() => setOpen(false)}
         />
       )}
 
       <aside
         id="app-navigation"
-        className={`shell-aside fixed inset-y-0 left-0 z-30 flex w-[min(100vw-3rem,280px)] max-w-full flex-col overflow-y-auto px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition duration-300 md:static md:w-auto md:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        className={`shell-aside fixed inset-y-0 left-0 z-50 flex w-[min(100vw-3rem,280px)] max-w-full flex-col px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition duration-300 md:static md:z-auto md:w-auto md:translate-x-0 md:overflow-y-auto md:py-5 ${
+          open
+            ? "translate-x-0 pointer-events-auto"
+            : "-translate-x-full pointer-events-none md:pointer-events-auto md:translate-x-0"
         }`}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="sticky top-0 z-10 -mx-4 mb-2 flex items-center justify-between gap-3 border-b border-white/10 bg-[rgba(10,14,34,0.96)] px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:static md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:px-0 md:py-0">
           <Link href="/dashboard" onClick={() => setOpen(false)} className="min-w-0">
             <Logo />
           </Link>
           <button
             type="button"
-            className="chip md:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/10 px-3 text-sm font-semibold text-ink md:hidden"
             aria-label="Fermer le menu"
             onClick={() => setOpen(false)}
           >
-            Fermer
+            ✕
           </button>
         </div>
-        <div className="flex flex-1 flex-col">{nav}</div>
+        <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain py-2">{nav}</div>
 
         <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white/10 to-violet/10 p-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-turquoise">
@@ -189,6 +197,11 @@ function Shell({ children }: { children: React.ReactNode }) {
               ? "Mode test admin"
               : `Offre ${account ? planName(account.plan) : loadingAccount ? "…" : "—"}`}
           </p>
+          {account && !account.isAdmin && account.mode === "demo" && (
+            <p className="mt-1.5 text-[11px] font-medium text-warm">
+              Mode démo · 0 crédit consommé
+            </p>
+          )}
           <p className="mt-2 text-sm font-semibold">
             {account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}
           </p>
@@ -219,6 +232,14 @@ function Shell({ children }: { children: React.ReactNode }) {
             >
               Se déconnecter
             </button>
+          ) : accountUnavailable && !loadingAccount ? (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-3 min-h-10 text-sm font-medium text-warm hover:text-electric"
+            >
+              Compte indisponible · réessayer
+            </button>
           ) : (
             !loadingAccount && (
               <Link
@@ -233,11 +254,11 @@ function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-canvas/85 px-4 py-3 backdrop-blur-xl pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
+        <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-canvas/85 px-4 py-3 backdrop-blur-xl pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="chip min-w-11"
+            className="chip min-h-11 min-w-11"
             aria-expanded={open}
             aria-controls="app-navigation"
             aria-label="Ouvrir le menu"
@@ -251,7 +272,11 @@ function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <Logo />
         </div>
-        <div className="px-4 py-5 sm:px-5 md:px-8 md:py-8">
+        <main
+          id="contenu-principal"
+          tabIndex={-1}
+          className="px-4 py-5 sm:px-5 md:px-8 md:py-8 outline-none"
+        >
           <BillingGraceBanner account={account} />
           {activeEstablishmentName ? (
             <p className="mb-4 text-xs text-muted">
@@ -262,7 +287,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             </p>
           ) : null}
           {children}
-        </div>
+        </main>
       </div>
     </div>
   );

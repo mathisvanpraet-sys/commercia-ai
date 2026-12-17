@@ -70,7 +70,11 @@ export default function VerifyPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <MarketingHeader />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-5 py-16">
+      <main
+        id="contenu-principal"
+        tabIndex={-1}
+        className="mx-auto flex w-full max-w-md flex-1 items-center px-5 py-16 outline-none"
+      >
         <Suspense>
           <VerifyForm />
         </Suspense>

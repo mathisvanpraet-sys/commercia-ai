@@ -12,7 +12,9 @@ export function Logo({ light = false }: { light?: boolean }) {
         <span className="absolute inset-0 opacity-40 [background:radial-gradient(circle_at_30%_20%,white,transparent_55%)]" />
         <span className="relative">C</span>
       </span>
-      <span className={`font-display text-lg tracking-tight ${light ? "text-white" : "text-ink"}`}>
+      <span
+        className={`font-display text-lg tracking-tight max-[360px]:hidden ${light ? "text-white" : "text-ink"}`}
+      >
         Commercia
         <span className={light ? "text-white/75" : "gradient-text"}> AI</span>
       </span>
