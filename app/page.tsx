@@ -104,6 +104,37 @@ async function HomeBody() {
   await io();
   const previewBeta = isPreviewAiSpendLocked();
   const featuredTools = listedTools().filter((tool) => isToolOperational(tool.slug));
+  const solutionItems = previewBeta
+    ? solutions.map((item) =>
+        item.title === "Visuels + texte exact"
+          ? {
+              ...item,
+              text: "Sur Preview, les visuels sont des simulations. Le prix et le slogan restent composés ensuite pour rester exacts.",
+            }
+          : item,
+      )
+    : solutions;
+  const benefitItems = previewBeta
+    ? benefits.map((item) =>
+        item.title === "Paiement Stripe sécurisé"
+          ? {
+              ...item,
+              title: "Formules lisibles",
+              text: "Aucun paiement n'est demandé pendant cette bêta Preview.",
+            }
+          : item,
+      )
+    : benefits;
+  const demoItems = previewBeta
+    ? demos.map((item) =>
+        item.title === "Prix exact garanti"
+          ? {
+              ...item,
+              body: "Illustration du principe : le prix et le badge sont composés ensuite. Sur Preview, aucun visuel réel n'est généré.",
+            }
+          : item,
+      )
+    : demos;
 
   return (
       <main id="contenu-principal" tabIndex={-1} className="outline-none">
@@ -152,7 +183,7 @@ async function HomeBody() {
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-turquoise">La solution</p>
               <h2 className="mt-3 font-display text-4xl tracking-tight">Ce que Commercia AI change</h2>
               <ul className="mt-8 space-y-4">
-                {solutions.map((item) => (
+                {solutionItems.map((item) => (
                   <li key={item.title} className="rounded-2xl border border-line bg-card/80 p-5">
                     <h3 className="font-semibold text-ink">{item.title}</h3>
                     <p className="mt-2 text-sm leading-6 text-muted">{item.text}</p>
@@ -175,7 +206,7 @@ async function HomeBody() {
             </p>
           </div>
           <div className="mt-10 grid gap-4 md:grid-cols-3">
-            {demos.map((demo, index) => (
+            {demoItems.map((demo, index) => (
               <article
                 key={demo.title}
                 className="rise surface-card p-6 transition duration-300 hover:-translate-y-1"
@@ -198,7 +229,7 @@ async function HomeBody() {
               </h2>
             </div>
             <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {benefits.map((benefit, index) => (
+              {benefitItems.map((benefit, index) => (
                 <article
                   key={benefit.title}
                   className="rise surface-card p-6"

@@ -1,8 +1,14 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { PrivateGate } from "@/components/private-gate";
 import { SessionLoading } from "@/components/session-loading";
 
 export const instant = false;
+
+export const metadata: Metadata = {
+  title: "Créations",
+  description: "Historique des contenus enregistrés dans Commercia AI.",
+};
 
 export default function CreationsLayout({ children }: { children: React.ReactNode }) {
   return (

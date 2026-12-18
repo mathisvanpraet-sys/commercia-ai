@@ -191,7 +191,7 @@ export default function Dashboard() {
                 </Link>
               </>
             )}
-            {account?.previewSimulation ? (
+            {!account ? null : account.previewSimulation ? (
               <Link href="/tarifs" className="btn-secondary w-full sm:w-auto">
                 Voir les formules
               </Link>

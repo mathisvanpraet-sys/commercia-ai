@@ -135,9 +135,11 @@ export default function SettingsPage() {
           <fieldset>
             <legend className="text-sm font-medium">Mode de génération</legend>
             <p className="mt-2 text-xs leading-5 text-muted">
-              {account?.previewSimulation
-                ? "Preview : les générations restent des simulations. Le mode réel n'appelle pas d'IA facturable et aucun crédit n'est débité."
-                : "Recommandé pour découvrir Commercia : restez en démo pour les textes. Passez en réel pour une génération IA texte (1 crédit si succès). Les visuels et affiches ne suivent pas le mode démo : ils consomment un crédit image en cas de succès."}
+              {!account
+                ? "Chargement du mode de génération…"
+                : account.previewSimulation
+                  ? "Preview : les générations restent des simulations. Le mode réel n'appelle pas d'IA facturable et aucun crédit n'est débité."
+                  : "Recommandé pour découvrir Commercia : restez en démo pour les textes. Passez en réel pour une génération IA texte (1 crédit si succès). Les visuels et affiches ne suivent pas le mode démo : ils consomment un crédit image en cas de succès."}
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "demo" ? "border-pine bg-sand" : "border-line"}`}>
@@ -146,9 +148,11 @@ export default function SettingsPage() {
               </label>
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "live" ? "border-pine bg-sand" : "border-line"}`}>
                 <input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} className="mr-2" />
-                {account?.previewSimulation
-                  ? "Réel (bloqué sur Preview : simulation uniquement)"
-                  : "Réel, avec l'API (1 crédit par génération réussie)"}
+                {!account
+                  ? "Chargement…"
+                  : account.previewSimulation
+                    ? "Réel (bloqué sur Preview : simulation uniquement)"
+                    : "Réel, avec l'API (1 crédit par génération réussie)"}
               </label>
             </div>
           </fieldset>
@@ -186,15 +190,17 @@ export default function SettingsPage() {
                 : `textes ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos indisponibles`
               : "—"}{" "}
             ce mois-ci.{" "}
-            {account?.previewSimulation
-              ? "Bêta Preview : aucun paiement n'est demandé."
-              : "Les offres payantes sont confirmées uniquement après le webhook Stripe."}
+            {!account
+              ? "Chargement de l'abonnement…"
+              : account.previewSimulation
+                ? "Bêta Preview : aucun paiement n'est demandé."
+                : "Les offres payantes sont confirmées uniquement après le webhook Stripe."}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link href="/tarifs" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white">
               Voir les offres
             </Link>
-            {!account?.previewSimulation && (
+            {account && !account.previewSimulation && (
               <button
                 type="button"
                 disabled={portalBusy || !account?.billing?.hasCustomer}
@@ -230,7 +236,7 @@ export default function SettingsPage() {
               Se déconnecter
             </button>
           </div>
-          {!account?.previewSimulation && !account?.billing?.hasCustomer && (
+          {account && !account.previewSimulation && !account.billing?.hasCustomer && (
             <p className="mt-3 text-xs text-muted">
               Le portail Stripe s&apos;active après une première souscription payante.
             </p>

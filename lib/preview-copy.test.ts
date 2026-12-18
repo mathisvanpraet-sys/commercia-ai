@@ -52,6 +52,12 @@ test("account responses attach a server Preview simulation flag", async () => {
   assert.match(accountSource, /withPreviewSimulation/);
 });
 
+test("Preview homepage copy does not invite Stripe checkout", async () => {
+  const home = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(home, /Formules lisibles/);
+  assert.match(home, /Aucun paiement n'est demandé pendant cette bêta Preview/);
+});
+
 test("Preview checkout and portal stay closed for testers", async () => {
   const checkout = await readFile(new URL("../app/api/billing/checkout/route.ts", import.meta.url), "utf8");
   const portal = await readFile(new URL("../app/api/billing/portal/route.ts", import.meta.url), "utf8");
@@ -63,5 +69,7 @@ test("Preview checkout and portal stay closed for testers", async () => {
   assert.match(pricing, /previewBeta/);
   assert.match(pricing, /aucun paiement/i);
   assert.match(dashboard, /Voir les formules/);
-  assert.match(settings, /!account\?\.previewSimulation/);
+  assert.match(dashboard, /!account \? null/);
+  assert.match(settings, /account && !account\.previewSimulation/);
+  assert.match(settings, /Chargement du mode de génération/);
 });
