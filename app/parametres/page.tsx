@@ -94,9 +94,11 @@ export default function SettingsPage() {
         <p className="mt-3 text-sm leading-6 text-muted">
           Le mot de passe est géré par Supabase. Il n&apos;est pas enregistré dans le navigateur.
           {" "}
-          {account?.emailVerified
-            ? "L'adresse e-mail est confirmée."
-            : "L'adresse e-mail n'est pas encore confirmée. Vous pouvez demander un e-mail de confirmation ci-dessous (l'envoi dépend de la configuration e-mail du projet Supabase)."}
+          {!account
+            ? "Chargement du statut e-mail…"
+            : account.emailVerified
+              ? "L'adresse e-mail est confirmée."
+              : "L'adresse e-mail n'est pas encore confirmée. Vous pouvez demander un e-mail de confirmation ci-dessous (l'envoi dépend de la configuration e-mail du projet Supabase)."}
         </p>
         {account && !account.emailVerified && (
           <div className="mt-4">
@@ -133,9 +135,9 @@ export default function SettingsPage() {
           <fieldset>
             <legend className="text-sm font-medium">Mode de génération</legend>
             <p className="mt-2 text-xs leading-5 text-muted">
-              Recommandé pour découvrir Commercia : restez en <strong>démo</strong> pour les textes.
-              Passez en réel pour une génération IA texte (1 crédit si succès). Les visuels et
-              affiches ne suivent pas le mode démo : ils consomment un crédit image en cas de succès.
+              {account?.previewSimulation
+                ? "Preview : les générations restent des simulations. Le mode réel n'appelle pas d'IA facturable et aucun crédit n'est débité."
+                : "Recommandé pour découvrir Commercia : restez en démo pour les textes. Passez en réel pour une génération IA texte (1 crédit si succès). Les visuels et affiches ne suivent pas le mode démo : ils consomment un crédit image en cas de succès."}
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "demo" ? "border-pine bg-sand" : "border-line"}`}>
@@ -144,7 +146,9 @@ export default function SettingsPage() {
               </label>
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "live" ? "border-pine bg-sand" : "border-line"}`}>
                 <input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} className="mr-2" />
-                Réel, avec l&apos;API (1 crédit par génération réussie)
+                {account?.previewSimulation
+                  ? "Réel (bloqué sur Preview : simulation uniquement)"
+                  : "Réel, avec l'API (1 crédit par génération réussie)"}
               </label>
             </div>
           </fieldset>
@@ -164,7 +168,7 @@ export default function SettingsPage() {
             <p className="mt-2 text-sm leading-6 text-muted">
               Accès serveur à tous les outils (Premium, Pro, Business) avec un quota de test séparé
               ({account.used} / {account.limit} utilisées · {account.remaining} restantes). Les
-              générations admin appellent OpenAI en mode réel. L&apos;abonnement client affiché
+              générations admin {account.previewSimulation ? "restent simulées sur Preview" : "appellent OpenAI en mode réel"}. L&apos;abonnement client affiché
               ci-dessous n&apos;est pas modifié. Aucun paiement n&apos;est déclenché.
             </p>
           </section>
@@ -181,32 +185,37 @@ export default function SettingsPage() {
                 ? `quota client inchangé · test admin ${account.used} / ${account.limit} utilisées · ${account.remaining} restantes`
                 : `textes ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos indisponibles`
               : "—"}{" "}
-            ce mois-ci. Les offres payantes sont confirmées uniquement après le webhook Stripe.
+            ce mois-ci.{" "}
+            {account?.previewSimulation
+              ? "Bêta Preview : aucun paiement n'est demandé."
+              : "Les offres payantes sont confirmées uniquement après le webhook Stripe."}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link href="/tarifs" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white">
               Voir les offres
             </Link>
-            <button
-              type="button"
-              disabled={portalBusy || !account?.billing?.hasCustomer}
-              onClick={async () => {
-                setPortalError("");
-                setPortalBusy(true);
-                try {
-                  const url = await openBillingPortal();
-                  window.location.assign(url);
-                } catch (cause) {
-                  setPortalError(
-                    cause instanceof Error ? cause.message : "Portail de facturation indisponible.",
-                  );
-                  setPortalBusy(false);
-                }
-              }}
-              className="rounded-full border border-line px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {portalBusy ? "Ouverture…" : "Gérer le paiement (Stripe)"}
-            </button>
+            {!account?.previewSimulation && (
+              <button
+                type="button"
+                disabled={portalBusy || !account?.billing?.hasCustomer}
+                onClick={async () => {
+                  setPortalError("");
+                  setPortalBusy(true);
+                  try {
+                    const url = await openBillingPortal();
+                    window.location.assign(url);
+                  } catch (cause) {
+                    setPortalError(
+                      cause instanceof Error ? cause.message : "Portail de facturation indisponible.",
+                    );
+                    setPortalBusy(false);
+                  }
+                }}
+                className="rounded-full border border-line px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {portalBusy ? "Ouverture…" : "Gérer le paiement (Stripe)"}
+              </button>
+            )}
             <Link href="/creations" className="rounded-full border border-line px-5 py-2.5 text-sm">
               Historique
             </Link>
@@ -221,7 +230,7 @@ export default function SettingsPage() {
               Se déconnecter
             </button>
           </div>
-          {!account?.billing?.hasCustomer && (
+          {!account?.previewSimulation && !account?.billing?.hasCustomer && (
             <p className="mt-3 text-xs text-muted">
               Le portail Stripe s&apos;active après une première souscription payante.
             </p>

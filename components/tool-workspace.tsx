@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchAccountDetailed, fetchCreations, type Account, type Creation } from "@/lib/account";
 import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
+import { toolQuotaStatusLine } from "@/lib/preview-copy";
 import { parseImageContent } from "@/lib/media/image-content";
 import { resolveImageFormat } from "@/lib/media/image-formats";
 import {
@@ -402,9 +403,7 @@ function Workspace({ tool }: { tool: Tool }) {
         <p className="mt-4 text-sm leading-6 text-muted">{tool.description}</p>
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
-            ? account.isAdmin
-              ? `Mode test administrateur · texte ${account.used} / ${account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · mode réel`
-              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · ${account.mode === "demo" ? "mode démo texte (crédits texte non consommés ; images hors démo)" : "mode réel (1 crédit si succès)"}`
+            ? toolQuotaStatusLine(account, planName(account.plan))
             : accountUnavailable
               ? "Compte temporairement indisponible. Rechargez la page pour réessayer."
               : "Chargement de votre offre…"}

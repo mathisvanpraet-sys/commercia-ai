@@ -6,26 +6,25 @@ Complément opérationnel du [parcours-testeurs.md](./parcours-testeurs.md).
 
 | # | Zone | Actions |
 | --- | --- | --- |
-| A | Accueil / Tarifs | Lire offres, FAQ quotas, mentions « Prévu » |
+| A | Accueil / Tarifs | Lire offres, quotas, mentions indisponibles. Ne pas payer. |
 | B | Inscription / Connexion | Créer un compte, confirmer l’e-mail, se reconnecter, mot de passe oublié |
-| C | Dashboard | Quotas, tips, liens vers outils |
+| C | Dashboard | Quotas, tips Preview, liens vers outils |
 | D | Outils Free | Instagram, Facebook, Publications, Descriptions |
-| E | Mode démo | Activer dans Paramètres, générer, vérifier bandeau + non-débit |
-| F | Mode réel *(1–2 essais max sur Free)* | Générer, vérifier débit 1 crédit |
-| G | Créations | Liste, ouverture, libellé Démo |
-| H | Outils Premium verrouillés | Visuels, PLV, Avis, Promotions — message + lien Tarifs |
-| I | Mobile | Menu ☰, scroll, boutons, formulaires sur téléphone |
-| J | Abonnements | Comprendre Free vs Premium **sans** payer Live |
+| E | Simulations Preview | Générer, vérifier bandeau + non-débit |
+| F | Créations | Liste, ouverture, libellé Démo |
+| G | Outils Premium verrouillés | Visuels, PLV, Avis, Promotions — message + lien Tarifs |
+| H | Mobile | Menu ☰, scroll, boutons, formulaires sur téléphone |
+| I | Retours | Envoyer un message depuis `/retours` |
 
 ## Résultats attendus
 
-- Inscription ou confirmation e-mail claire.
+- Inscription puis confirmation e-mail claire.
 - Dashboard affiche l’offre et les quotas.
-- Génération démo : texte exemple, **0 crédit** consommé.
-- Génération réelle réussie : **1 crédit** du bon type.
+- Génération Preview : texte d’exemple / simulation, **0 crédit** consommé, **aucun** appel IA réel.
 - Outil hors offre : message « Inclus à partir de… » + lien Tarifs, **aucun** débit.
-- Vidéos / Shopify : indisponibles / « Bientôt », **aucune** génération facturée.
+- Vidéos / Shopify : indisponibles, **aucune** génération facturée.
 - Créations : historique cohérent.
+- Aucun paiement n’est demandé.
 
 ## Erreurs à signaler
 
@@ -33,7 +32,7 @@ Signalez surtout :
 
 - Impossible de s’inscrire ou de se connecter.
 - Page blanche, erreur 500, boucle de redirection.
-- Quota qui baisse en mode démo.
+- Quota qui baisse pendant une simulation Preview.
 - Bouton qui ne réagit pas / lien cassé.
 - Message d’erreur incompréhensible ou en anglais inattendu.
 - Contenu généré absurde ou dangereux pour un commerce.
@@ -47,17 +46,18 @@ Pour chaque erreur : **page**, **appareil**, **étapes**, **attendu vs obtenu**,
 Voir le détail dans [limites-connues.md](./limites-connues.md).
 
 - Shopify : **non opérationnel**.
-- Vidéos IA : **non opérationnelles** (`VIDEO_LIVE` off).
+- Vidéos IA : **non opérationnelles**.
+- Preview : simulations uniquement, pas d’IA réelle.
 - Free : 5 textes / mois, pas d’images.
-- Soft-launch : domaine Vercel, Stripe TEST côté équipe, gel des builds Prod.
-- E-mails Auth : confirmation / reset peuvent dépendre de la config SMTP (délais ou spam).
+- E-mails Auth : confirmation / reset peuvent arriver en anglais, avec délai ou dans les indésirables.
+- Accès Preview : invitation Vercel obligatoire.
 
 ## Fonctionnalités indisponibles
 
 | Fonction | Statut | Message UX attendu |
 | --- | --- | --- |
-| Vidéos IA | Indisponible | Bientôt / non prêt — pas de facturation |
-| Shopify | Indisponible | Bientôt / non prêt — pas de publication live |
+| Vidéos IA | Indisponible | Non ouvert — pas de facturation |
+| Shopify | Indisponible | Connexion non ouverte |
 | Images / PLV | Premium+ | Upgrade Tarifs |
 | Avis / Promotions / TikTok | Premium+ | Upgrade Tarifs |
 | Calendrier / Assistant | Pro+ | Upgrade Tarifs |
@@ -66,16 +66,16 @@ Voir le détail dans [limites-connues.md](./limites-connues.md).
 ## Consignes pour transmettre un retour
 
 1. Utiliser le modèle dans [suivi-retours.md](./suivi-retours.md).
-2. Une entrée = un sujet (ne pas mélanger 5 bugs dans un seul paragraphe).
+2. Une entrée = un sujet.
 3. Classer : **Bug bloquant** · **Bug important** · **Amélioration UX** · **Nouvelle fonctionnalité** · **Suggestion commerciale**.
-4. Indiquer si le test était en **mode démo** ou **réel**.
-5. Ne pas envoyer de mots de passe ni de données clients réelles dans les retours.
-6. Canal principal : page **Vos retours** (`/retours`) une fois connecté. N’envoyez pas de données clients.
+4. Indiquer que le test était sur la **bêta Preview** (simulations).
+5. Ne pas envoyer de mots de passe ni de données clients réelles.
+6. Canal principal : page **Vos retours** (`/retours`) une fois connecté.
 
 ## Checklist rapide avant envoi
 
-- [ ] J’ai suivi au moins les étapes 1→7 du parcours  
-- [ ] J’ai noté l’offre affichée (Free / autre)  
-- [ ] J’ai précisé mobile ou desktop  
-- [ ] Je n’ai pas demandé de paiement Live  
-- [ ] Je n’ai pas signalé Shopify/vidéo « cassés » comme si c’était livré  
+- [ ] J’ai suivi au moins les étapes 1→7 du parcours
+- [ ] J’ai noté l’offre affichée (Free / autre)
+- [ ] J’ai précisé mobile ou desktop
+- [ ] Je n’ai effectué aucun paiement
+- [ ] Je n’ai pas signalé Shopify/vidéo « cassés » comme si c’était livré

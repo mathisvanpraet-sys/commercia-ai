@@ -45,6 +45,11 @@ export type Account = {
   quotas?: AccountQuotas;
   /** Present when the user belongs to a Business organization. */
   organization?: AccountOrganization;
+  /**
+   * Server-computed Preview lock. When true, generations are simulated and quotas are not debited.
+   * Never trust a client-supplied value.
+   */
+  previewSimulation?: boolean;
 };
 
 export type Creation = {

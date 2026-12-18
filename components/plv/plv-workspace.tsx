@@ -7,6 +7,7 @@ import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { PlanGate } from "@/components/plan-gate";
+import { imageCreditConsumedNotice } from "@/lib/preview-copy";
 import { ToolIcon } from "@/components/tool-icon";
 import { readActiveEstablishment } from "@/lib/org/establishment-context";
 import { PLV_COMPOSITIONS, PLV_FONTS, type PlvCompositionId } from "@/lib/plv/compositions";
@@ -465,7 +466,11 @@ export function PlvWorkspace() {
           fontId: current.fontId,
         }));
       }
-      setInfo("Fond généré. Aucun crédit image débité tant que vous n'enregistrez pas l'affiche.");
+      setInfo(
+        account?.previewSimulation
+          ? "Fond de simulation Preview généré. Aucun crédit image n'est débité."
+          : "Fond généré. Aucun crédit image débité tant que vous n'enregistrez pas l'affiche.",
+      );
       setStep(5);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
@@ -476,7 +481,9 @@ export function PlvWorkspace() {
 
   async function regenerateBackground() {
     const confirmed = window.confirm(
-      "Régénérer le fond appelle OpenAI Images (coût fournisseur). Aucun crédit image Commercia n'est débité tant que vous n'enregistrez pas. Continuer ?",
+      account?.previewSimulation
+        ? "Régénérer le fond de simulation Preview. Aucun appel IA réel et aucun crédit image. Continuer ?"
+        : "Régénérer le fond appelle OpenAI Images (coût fournisseur). Aucun crédit image Commercia n'est débité tant que vous n'enregistrez pas. Continuer ?",
     );
     if (!confirmed) return;
     await generateBackground();
@@ -520,7 +527,7 @@ export function PlvWorkspace() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Enregistrement impossible.");
       setSavedId(typeof data.id === "string" ? data.id : "ok");
-      setInfo("Affiche enregistrée · 1 crédit image consommé.");
+      setInfo(imageCreditConsumedNotice(account, "Affiche enregistrée · 1 crédit image consommé."));
       if (account && data.quotas?.images) {
         setAccount({
           ...account,
@@ -1189,8 +1196,9 @@ export function PlvWorkspace() {
             </p>
             {dateValidation.phrase ? <p className="mt-2">{dateValidation.phrase}</p> : null}
             <p className="mt-2">
-              L&apos;IA génère uniquement le fond. Prix et dates restent exacts. 1 crédit image est débité
-              seulement à l&apos;enregistrement.
+              {account?.previewSimulation
+                ? "Preview : le fond est une simulation. Prix et dates restent exacts. Aucun crédit image n'est débité."
+                : "L'IA génère uniquement le fond. Prix et dates restent exacts. 1 crédit image est débité seulement à l'enregistrement."}
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -1545,7 +1553,13 @@ export function PlvWorkspace() {
               disabled={saving || !backgroundUrl}
               className="btn-primary w-full disabled:opacity-60 sm:flex-1 sm:w-auto"
             >
-              {saving ? "Enregistrement…" : savedId ? "Enregistré ✓" : "Enregistrer (1 crédit image)"}
+              {saving
+                ? "Enregistrement…"
+                : savedId
+                  ? "Enregistré ✓"
+                  : account?.previewSimulation
+                    ? "Enregistrer (simulation Preview)"
+                    : "Enregistrer (1 crédit image)"}
             </button>
             <button
               type="button"

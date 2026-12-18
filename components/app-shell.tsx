@@ -196,10 +196,18 @@ function Shell({ children }: { children: React.ReactNode }) {
               ? "Mode test admin"
               : `Offre ${account ? planName(account.plan) : loadingAccount ? "…" : "—"}`}
           </p>
-          {account && !account.isAdmin && account.mode === "demo" && (
+          {account?.previewSimulation ? (
             <p className="mt-1.5 text-[11px] font-medium text-warm">
-              Mode démo · textes sans crédit (images hors démo)
+              Preview · simulations, aucun crédit débité
             </p>
+          ) : (
+            account &&
+            !account.isAdmin &&
+            account.mode === "demo" && (
+              <p className="mt-1.5 text-[11px] font-medium text-warm">
+                Mode démo · textes sans crédit (images hors démo)
+              </p>
+            )
           )}
           <p className="mt-2 text-sm font-semibold">
             {account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}

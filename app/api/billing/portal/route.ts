@@ -10,12 +10,23 @@ import {
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
 import { NextResponse } from "next/server";
+import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
 
 /**
  * Stripe Customer Portal for payment method update (régularisation).
  * Requires STRIPE_SECRET_KEY + an existing stripe_customer_id on the subscription.
  */
 export async function POST(request: Request) {
+  if (isPreviewAiSpendLocked()) {
+    return NextResponse.json(
+      {
+        error:
+          "Bêta Preview : aucun paiement n'est demandé. Le portail de facturation reste fermé.",
+        code: "preview_portal_disabled",
+      },
+      { status: 403 },
+    );
+  }
   const stripe = createStripeClient();
   if (!stripe) {
     return NextResponse.json(

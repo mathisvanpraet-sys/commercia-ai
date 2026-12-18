@@ -1,4 +1,5 @@
 import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { withPreviewSimulation } from "@/lib/server/preview-account";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { authErrorMessage } from "@/lib/supabase/session-account";
@@ -45,5 +46,5 @@ export async function POST(request: Request) {
     );
   }
 
-  return route.applyCookies(NextResponse.json({ account: loaded.account }));
+  return route.applyCookies(NextResponse.json({ account: withPreviewSimulation(loaded.account) }));
 }

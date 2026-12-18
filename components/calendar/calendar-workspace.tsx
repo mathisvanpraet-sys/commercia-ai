@@ -21,6 +21,7 @@ import {
   type MarketingPost,
 } from "@/lib/calendar/types";
 import { PlanGate } from "@/components/plan-gate";
+import { textCreditConsumedNotice } from "@/lib/preview-copy";
 import { ToolIcon } from "@/components/tool-icon";
 import { readActiveEstablishment } from "@/lib/org/establishment-context";
 
@@ -161,9 +162,12 @@ export function CalendarWorkspace() {
       setSelectedId(data.calendar?.posts?.[0]?.id ?? null);
       setSqlHint(typeof data.sqlHint === "string" ? data.sqlHint : "");
       setInfo(
-        data.tablesReady
-          ? "Calendrier 30 jours généré · 1 crédit texte consommé."
-          : "Calendrier généré (stockage de secours). 1 crédit texte consommé.",
+        textCreditConsumedNotice(
+          account,
+          data.tablesReady
+            ? "Calendrier 30 jours généré · 1 crédit texte consommé."
+            : "Calendrier généré (stockage de secours). 1 crédit texte consommé.",
+        ),
       );
       if (account && data.quotas?.text) {
         setAccount({
@@ -472,8 +476,10 @@ export function CalendarWorkspace() {
               : "Générer mon calendrier marketing"}
       </button>
       <p className="text-xs text-muted">
-        1 crédit texte par génération. Aucune publication automatique sur les réseaux. « Programmé » = planification
-        manuelle.
+        {account?.previewSimulation
+          ? "Simulation Preview : aucun crédit texte n'est débité. Aucune publication automatique sur les réseaux."
+          : "1 crédit texte par génération. Aucune publication automatique sur les réseaux."}{" "}
+        « Programmé » = planification manuelle.
       </p>
     </div>
   );

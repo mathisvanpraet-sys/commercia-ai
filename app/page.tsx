@@ -5,6 +5,9 @@ import { MarketingHeader } from "@/components/marketing-header";
 import { MarketingHeroCtas } from "@/components/marketing-hero-ctas";
 import { PricingGrid } from "@/components/pricing-grid";
 import { ToolIcon } from "@/components/tool-icon";
+import { Suspense } from "react";
+import { io } from "next/cache";
+import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { listedTools, minPlanLabel } from "@/lib/catalog";
 
@@ -80,11 +83,29 @@ const demos = [
 ];
 
 export default function Home() {
-  const featuredTools = listedTools().filter((tool) => isToolOperational(tool.slug));
-
   return (
     <div className="min-h-screen">
       <MarketingHeader />
+      <Suspense
+        fallback={
+          <main id="contenu-principal" tabIndex={-1} className="outline-none">
+            <p className="px-5 py-16 text-sm text-muted">Chargement de l&apos;accueil…</p>
+          </main>
+        }
+      >
+        <HomeBody />
+      </Suspense>
+      <MarketingFooter />
+    </div>
+  );
+}
+
+async function HomeBody() {
+  await io();
+  const previewBeta = isPreviewAiSpendLocked();
+  const featuredTools = listedTools().filter((tool) => isToolOperational(tool.slug));
+
+  return (
       <main id="contenu-principal" tabIndex={-1} className="outline-none">
         <section className="relative overflow-hidden">
           <div className="pointer-events-none absolute inset-0">
@@ -234,7 +255,13 @@ export default function Home() {
             <ol className="mt-8 grid gap-4 md:grid-cols-3">
               {[
                 ["1", "Vous décrivez", "Le commerce, le produit et le canal. Rien de plus."],
-                ["2", "Commercia prépare", "Textes en démo ou en mode réel. Visuels et affiches : générations image Premium."],
+                [
+                  "2",
+                  "Commercia prépare",
+                  previewBeta
+                    ? "Sur cette bêta Preview, textes, visuels et affiches sont des simulations. Aucun appel IA réel."
+                    : "Textes en démo ou en mode réel. Visuels et affiches : générations image Premium.",
+                ],
                 ["3", "Vous gardez le contrôle", "Copiez, téléchargez, composez le texte exact. Historique lié à votre compte."],
               ].map(([step, title, text], index) => (
                 <li
@@ -261,15 +288,21 @@ export default function Home() {
               ],
               [
                 "Le mode démo est-il une vraie génération ?",
-                "Non. La démo concerne les textes : ce sont des exemples préparés, OpenAI n'est pas appelé et vos crédits texte ne sont pas consommés. Les visuels et affiches restent des générations image et débitent un crédit image en cas de succès. Le mode réel texte utilise l'API configurée (1 crédit par génération réussie).",
+                previewBeta
+                  ? "Sur Preview, toutes les générations sont des simulations : aucun appel IA réel et aucun crédit débité, y compris pour les visuels et affiches."
+                  : "Non. La démo concerne les textes : ce sont des exemples préparés, OpenAI n'est pas appelé et vos crédits texte ne sont pas consommés. Les visuels et affiches restent des générations image et débitent un crédit image en cas de succès. Le mode réel texte utilise l'API configurée (1 crédit par génération réussie).",
               ],
               [
                 "Comment fonctionne l'abonnement ?",
-                "Free pour essayer. Premium, Pro et Business se paient via Stripe Checkout. L'offre se met à jour après confirmation du paiement.",
+                previewBeta
+                  ? "Les quatre formules restent lisibles. Cette bêta Preview ne demande aucun paiement."
+                  : "Free pour essayer. Premium, Pro et Business se paient via Stripe Checkout. L'offre se met à jour après confirmation du paiement.",
               ],
               [
                 "Les prix dans les images sont-ils fiables ?",
-                "Oui lorsqu'ils passent par la composition hybride : le modèle génère la photo, Commercia superpose le prix et le slogan exacts.",
+                previewBeta
+                  ? "Sur Preview, les visuels sont des simulations. En production, les prix passent par la composition hybride : le modèle génère la photo, Commercia superpose le prix et le slogan exacts."
+                  : "Oui lorsqu'ils passent par la composition hybride : le modèle génère la photo, Commercia superpose le prix et le slogan exacts.",
               ],
               [
                 "Vidéos et Shopify sont-ils disponibles ?",
@@ -299,7 +332,7 @@ export default function Home() {
               Free pour commencer, Premium pour les visuels et avis, Pro pour le calendrier, Business pour le volume.
             </p>
           </div>
-          <PricingGrid />
+          <PricingGrid previewBeta={previewBeta} />
         </section>
 
         <section className="mx-auto max-w-6xl px-5 pb-20">
@@ -327,7 +360,5 @@ export default function Home() {
           </div>
         </section>
       </main>
-      <MarketingFooter />
-    </div>
   );
 }

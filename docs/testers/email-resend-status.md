@@ -22,8 +22,8 @@
 
 ## Tests exécutés (boîte interne)
 
-1. Confirmation : e-mail reçu, compte `emailVerified: true`, login 200. Landing UX encore `/reinitialiser?erreur=lien` tant que le correctif callback n’est pas redéployé ; la confirmation Auth aboutit.
-2. Recovery : e-mail reçu, clic Gmail → `/reinitialiser`, mot de passe mis à jour, reconnexion 200.
+1. Confirmation : e-mail reçu (modèle encore en anglais), compte confirmé, redirection tableau de bord.
+2. Recovery : e-mail reçu (modèle encore en anglais), clic → `/reinitialiser`, mot de passe mis à jour, reconnexion 200.
 
 ## Message testeurs
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
@@ -54,7 +55,12 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
   if (planAllows(account.plan, "pro") && isToolOperational("calendrier") && !usedTools.has("calendrier")) {
     tips.push({ text: "Planifiez 30 jours avec le calendrier marketing (Pro).", href: "/outils/calendrier" });
   }
-  if (account.mode === "demo" && !account.isAdmin) {
+  if (account.previewSimulation) {
+    tips.push({
+      text: "Preview : simulations uniquement. Aucun appel IA réel, aucun crédit débité, aucun paiement demandé.",
+      href: "/aide",
+    });
+  } else if (account.mode === "demo" && !account.isAdmin) {
     tips.push({
       text: "Mode démo : textes d'exemple sans OpenAI et sans débit de crédits. Passez en mode réel dans Paramètres.",
       href: "/parametres",
@@ -67,6 +73,7 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
 }
 
 export default function Dashboard() {
+  const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountUnavailable, setAccountUnavailable] = useState(false);
@@ -115,8 +122,12 @@ export default function Dashboard() {
   const shopLabel = account?.shopName?.trim() || account?.name || "votre commerce";
 
   async function manageSubscription() {
+    if (account?.previewSimulation) {
+      router.push("/tarifs");
+      return;
+    }
     if (!account?.billing?.hasCustomer) {
-      window.location.assign("/tarifs");
+      router.push("/tarifs");
       return;
     }
     setPortalError("");
@@ -180,14 +191,20 @@ export default function Dashboard() {
                 </Link>
               </>
             )}
-            <button
-              type="button"
-              onClick={manageSubscription}
-              disabled={portalBusy}
-              className="btn-secondary w-full sm:w-auto disabled:opacity-60"
-            >
-              {portalBusy ? "Ouverture…" : "Gérer l'abonnement"}
-            </button>
+            {account?.previewSimulation ? (
+              <Link href="/tarifs" className="btn-secondary w-full sm:w-auto">
+                Voir les formules
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={manageSubscription}
+                disabled={portalBusy}
+                className="btn-secondary w-full sm:w-auto disabled:opacity-60"
+              >
+                {portalBusy ? "Ouverture…" : "Gérer l'abonnement"}
+              </button>
+            )}
             {account && (account.isAdmin || planAllows(account.plan, "business")) ? (
               <>
                 <Link href="/etablissements" className="btn-secondary w-full sm:w-auto">
@@ -234,9 +251,9 @@ export default function Dashboard() {
               </li>
             </ol>
             <p className="mt-4 text-sm leading-6 text-muted">
-              Offre Free : {textLimit || 5} textes ce mois-ci et 0 image. Le mode démo (Paramètres)
-              permet d&apos;essayer les textes sans consommer de crédit. Les visuels restent une offre
-              Premium. Les vidéos IA et Shopify ne sont pas disponibles.
+              {account?.previewSimulation
+                ? `Offre Free : ${textLimit || 5} textes ce mois-ci et 0 image. Sur Preview, les simulations n'appellent pas d'IA réelle et ne débitent pas les quotas. Les visuels restent une offre Premium. Les vidéos IA et Shopify ne sont pas disponibles.`
+                : `Offre Free : ${textLimit || 5} textes ce mois-ci et 0 image. Le mode démo (Paramètres) permet d'essayer les textes sans consommer de crédit. Les visuels restent une offre Premium. Les vidéos IA et Shopify ne sont pas disponibles.`}
             </p>
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
               <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
@@ -305,7 +322,7 @@ export default function Dashboard() {
               <Link href="/tarifs" className="text-sm font-semibold text-electric">
                 Voir les offres →
               </Link>
-              {account?.billing?.hasCustomer && (
+              {account?.billing?.hasCustomer && !account.previewSimulation && (
                 <button
                   type="button"
                   onClick={manageSubscription}

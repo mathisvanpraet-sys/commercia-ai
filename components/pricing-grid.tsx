@@ -8,7 +8,7 @@ import { fetchAccount } from "@/lib/account";
 
 const paidPlans = new Set<PlanId>(["premium", "pro", "business"]);
 
-export function PricingGrid() {
+export function PricingGrid({ previewBeta = false }: { previewBeta?: boolean }) {
   const router = useRouter();
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [error, setError] = useState("");
@@ -16,6 +16,10 @@ export function PricingGrid() {
   async function choosePaid(plan: PlanId) {
     if (loadingPlan) return;
     setError("");
+    if (previewBeta) {
+      setError("Bêta Preview : aucun paiement n'est demandé. Consultez les formules sans souscrire.");
+      return;
+    }
 
     const account = await fetchAccount();
     if (!account) {
@@ -116,6 +120,14 @@ export function PricingGrid() {
               >
                 Commencer gratuitement
               </Link>
+            ) : previewBeta ? (
+              <p
+                className={`mt-8 min-h-12 rounded-full px-5 py-3 text-center text-sm font-semibold ${
+                  plan.highlighted ? "bg-white/15 text-white" : "bg-sand text-ink"
+                }`}
+              >
+                Formule visible · aucun paiement
+              </p>
             ) : (
               <button
                 type="button"
@@ -139,10 +151,9 @@ export function PricingGrid() {
         </p>
       )}
       <p className="mt-5 text-center text-sm text-muted">
-        Les offres payantes ouvrent une page de paiement Stripe (mode test tant que le live n&apos;est
-        pas activé). Votre abonnement n&apos;est mis à jour qu&apos;après confirmation du paiement,
-        pas au simple retour sur le site. Vidéo et Shopify restent « en préparation » jusqu&apos;à
-        activation réelle du fournisseur.
+        {previewBeta
+          ? "Bêta Preview : aucun paiement n'est demandé. Les formules restent lisibles pour comprendre les quotas. Vidéo et Shopify restent indisponibles."
+          : "Les offres payantes ouvrent une page de paiement Stripe (mode test tant que le live n'est pas activé). Votre abonnement n'est mis à jour qu'après confirmation du paiement, pas au simple retour sur le site. Vidéo et Shopify restent « en préparation » jusqu'à activation réelle du fournisseur."}
       </p>
     </div>
   );

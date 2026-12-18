@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { BillingReturnNotice } from "@/components/billing-return-notice";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 import { PricingGrid } from "@/components/pricing-grid";
+import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
 import { IMAGE_QUOTAS, TEXT_QUOTAS, VIDEO_QUOTAS } from "@/lib/billing/plan-access";
 
 export const metadata: Metadata = {
@@ -58,6 +60,40 @@ export default function TarifsPage() {
   return (
     <div className="min-h-screen">
       <MarketingHeader />
+      <Suspense
+        fallback={
+          <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-16 outline-none">
+            <p className="text-sm text-muted">Chargement des offres…</p>
+          </main>
+        }
+      >
+        <TarifsBody />
+      </Suspense>
+      <MarketingFooter />
+    </div>
+  );
+}
+
+async function TarifsBody() {
+  await io();
+  const previewBeta = isPreviewAiSpendLocked();
+  const faqItems = previewBeta
+    ? [
+        {
+          q: "Comment fonctionnent les quotas ?",
+          a: "Les quotas de chaque formule restent affichés. Sur cette bêta Preview, les générations sont des simulations : aucun crédit n'est débité.",
+        },
+        {
+          q: "Faut-il payer pour tester ?",
+          a: "Non. Aucun paiement n'est demandé sur la bêta Preview. Les offres payantes restent visibles pour comprendre Free, Premium, Pro et Business.",
+        },
+        {
+          q: "Les vidéos et Shopify sont-ils inclus ?",
+          a: "Non. Ils restent indisponibles. Aucun rendu fictif n'est proposé.",
+        },
+      ]
+    : faq;
+  return (
       <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Abonnements</p>
         <h1 className="page-title mt-3 max-w-3xl font-display tracking-tight">
@@ -72,7 +108,7 @@ export default function TarifsPage() {
           <BillingReturnNotice kind="cancel" />
         </Suspense>
         <div className="mt-10">
-          <PricingGrid />
+          <PricingGrid previewBeta={previewBeta} />
         </div>
 
         <section className="mt-14">
@@ -116,16 +152,24 @@ export default function TarifsPage() {
             <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
               <li>Contenus adaptés aux commerces de proximité, pas du marketing générique.</li>
               <li>Visuels et PLV avec quotas image séparés du texte.</li>
-              <li>Paiement Stripe sécurisé · portail client pour factures et carte.</li>
-              <li>Grâce de 7 jours en cas de paiement refusé, puis retour Free automatique.</li>
+              <li>
+                {previewBeta
+                  ? "Aucun paiement n'est demandé pendant la bêta Preview."
+                  : "Paiement Stripe sécurisé · portail client pour factures et carte."}
+              </li>
+              <li>
+                {previewBeta
+                  ? "Les quotas de chaque formule restent affichés, même sans souscription."
+                  : "Grâce de 7 jours en cas de paiement refusé, puis retour Free automatique."}
+              </li>
             </ul>
           </article>
           <article className="surface-card p-6 md:p-8">
             <h2 className="font-display text-2xl">Gérer votre abonnement</h2>
             <p className="mt-3 text-sm leading-6 text-muted">
-              Après souscription, ouvrez le portail Stripe depuis le tableau de bord ou Paramètres pour
-              mettre à jour la carte, télécharger une facture ou annuler. Les changements d&apos;offre ne
-              contournent jamais les quotas déjà consommés du mois.
+              {previewBeta
+                ? "Cette bêta Preview ne demande aucun paiement et n'ouvre pas de portail de facturation."
+                : "Après souscription, ouvrez le portail Stripe depuis le tableau de bord ou Paramètres pour mettre à jour la carte, télécharger une facture ou annuler. Les changements d'offre ne contournent jamais les quotas déjà consommés du mois."}
             </p>
           </article>
         </section>
@@ -133,7 +177,7 @@ export default function TarifsPage() {
         <section className="mt-14">
           <h2 className="font-display text-3xl tracking-tight">FAQ</h2>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {faq.map((item) => (
+            {faqItems.map((item) => (
               <article key={item.q} className="rounded-3xl border border-line bg-card/80 p-5">
                 <h3 className="font-semibold text-ink">{item.q}</h3>
                 <p className="mt-2 text-sm leading-6 text-muted">{item.a}</p>
@@ -142,7 +186,5 @@ export default function TarifsPage() {
           </div>
         </section>
       </main>
-      <MarketingFooter />
-    </div>
   );
 }

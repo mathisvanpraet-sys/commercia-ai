@@ -10,6 +10,7 @@ import {
   EMAIL_UNVERIFIED_ERROR,
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
+import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
 import { NextResponse } from "next/server";
 
 const OPEN_STRIPE_STATUSES = new Set([
@@ -22,6 +23,16 @@ const OPEN_STRIPE_STATUSES = new Set([
 ]);
 
 export async function POST(request: Request) {
+  if (isPreviewAiSpendLocked()) {
+    return NextResponse.json(
+      {
+        error:
+          "Bêta Preview : aucun paiement n'est demandé. Consultez les formules sans souscrire.",
+        code: "preview_checkout_disabled",
+      },
+      { status: 403 },
+    );
+  }
   const stripe = createStripeClient();
   if (!stripe) {
     return NextResponse.json(

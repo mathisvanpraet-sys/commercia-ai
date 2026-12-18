@@ -38,6 +38,7 @@ test("videos and shopify stay non-operational for testers", () => {
 test("app shell surfaces demo badge and Indispo for videos/shopify", async () => {
   const src = await readFile(new URL("../../components/app-shell.tsx", import.meta.url), "utf8");
   assert.match(src, /Mode démo · textes sans crédit/);
+  assert.match(src, /Preview · simulations, aucun crédit débité/);
   assert.match(src, /Indispo/);
   assert.match(src, /Vidéos indisponibles/);
   const nav = await readFile(new URL("../../lib/navigation.ts", import.meta.url), "utf8");

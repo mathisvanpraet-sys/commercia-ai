@@ -1,5 +1,6 @@
 import { authSignupRedirectTo } from "@/lib/auth/redirects";
 import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { withPreviewSimulation } from "@/lib/server/preview-account";
 import { appOrigin } from "@/lib/site";
 import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
 
   if (!data.session) {
     return NextResponse.json({
-      account: accountFromAuthUser(data.user),
+      account: withPreviewSimulation(accountFromAuthUser(data.user)),
       confirmationRequired: true,
     });
   }
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
 
   return route.applyCookies(
     NextResponse.json({
-      account: loaded.account,
+      account: withPreviewSimulation(loaded.account),
       confirmationRequired: false,
     })
   );

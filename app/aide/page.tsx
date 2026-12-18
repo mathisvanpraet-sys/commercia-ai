@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import { io } from "next/cache";
 import { MarketingFooter } from "@/components/marketing-footer";
 import { MarketingHeader } from "@/components/marketing-header";
+import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
 
 export const metadata: Metadata = {
   title: "Aide et guide d'utilisation",
@@ -9,56 +12,84 @@ export const metadata: Metadata = {
     "Guide Commercia AI pour commerçants : première publication, mode démo, quotas, abonnement, retours.",
 };
 
-const steps = [
-  {
-    title: "1. Créez votre espace",
-    text: "Inscrivez-vous, confirmez l'e-mail reçu, puis connectez-vous. L'offre Free démarre avec 5 textes par mois.",
-  },
-  {
-    title: "2. Indiquez votre commerce",
-    text: "Dans Paramètres, renseignez le nom de la boutique. Les outils le reprennent pour des textes plus concrets.",
-  },
-  {
-    title: "3. Essayez en démo, puis passez en réel",
-    text: "Le mode démo prépare des textes d'exemple sans consommer vos crédits texte. Les visuels et affiches restent des générations image : ils consomment un crédit image en cas de succès, même si le mode démo est actif.",
-  },
-  {
-    title: "4. Relisez, copiez, publiez vous-même",
-    text: "Commercia AI ne publie pas automatiquement sur Instagram, Facebook ou Shopify. Vous gardez le contrôle du message final.",
-  },
-];
-
-const faq = [
-  {
-    q: "Où voir mes crédits restants ?",
-    a: "Dans le menu de gauche : textes du mois, images, et le statut des vidéos. Paramètres affiche aussi l'offre et les quotas texte et image.",
-  },
-  {
-    q: "Pourquoi un visuel demande Premium ?",
-    a: "L'offre Free couvre les textes. Les visuels, affiches PLV et avis clients commencent à Premium. Aucune génération image n'est facturée si le fournisseur échoue.",
-  },
-  {
-    q: "Le mode démo fonctionne-t-il pour les images ?",
-    a: "Non. La démo concerne les outils texte. Un visuel ou une affiche appelle toujours le fournisseur d'images et débite un crédit image en cas de succès.",
-  },
-  {
-    q: "Les vidéos IA et Shopify sont-ils disponibles ?",
-    a: "Pas encore. Ils restent marqués Indisponible. Aucun rendu fictif n'est proposé, et aucune génération vidéo n'est facturée.",
-  },
-  {
-    q: "Comment changer d'offre ou annuler ?",
-    a: "Depuis Tarifs pour souscrire (Stripe). Depuis Paramètres, « Gérer le paiement » ouvre le portail client pour changer d'offre, mettre à jour la carte ou annuler.",
-  },
-  {
-    q: "Comment envoyer un retour ?",
-    a: "Connectez-vous puis ouvrez Vos retours. Le message est lié à votre compte. Aucun e-mail n'est envoyé : l'équipe relit les retours dans l'outil interne.",
-  },
-];
-
 export default function AidePage() {
   return (
     <div className="min-h-screen">
       <MarketingHeader />
+      <Suspense
+        fallback={
+          <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-3xl px-5 py-16 outline-none">
+            <p className="text-sm text-muted">Chargement du guide…</p>
+          </main>
+        }
+      >
+        <AideBody />
+      </Suspense>
+      <MarketingFooter />
+    </div>
+  );
+}
+
+async function AideBody() {
+  await io();
+  const previewBeta = isPreviewAiSpendLocked();
+  const steps = [
+    {
+      title: "1. Créez votre espace",
+      text: "Inscrivez-vous, confirmez l'e-mail reçu, puis connectez-vous. L'offre Free démarre avec 5 textes par mois.",
+    },
+    {
+      title: "2. Indiquez votre commerce",
+      text: "Dans Paramètres, renseignez le nom de la boutique. Les outils le reprennent pour des textes plus concrets.",
+    },
+    {
+      title: previewBeta ? "3. Essayez les simulations Preview" : "3. Essayez en démo, puis passez en réel",
+      text: previewBeta
+        ? "Sur cette bêta Preview, les textes, visuels et affiches sont des simulations. Aucun appel IA réel n'est effectué et aucun crédit n'est débité."
+        : "Le mode démo prépare des textes d'exemple sans consommer vos crédits texte. Les visuels et affiches restent des générations image : ils consomment un crédit image en cas de succès, même si le mode démo est actif.",
+    },
+    {
+      title: "4. Relisez, copiez, publiez vous-même",
+      text: "Commercia AI ne publie pas automatiquement sur Instagram, Facebook ou Shopify. Vous gardez le contrôle du message final.",
+    },
+  ];
+
+  const faq = [
+    {
+      q: "Où voir mes crédits restants ?",
+      a: previewBeta
+        ? "Dans le menu de gauche : textes du mois, images, et le statut des vidéos. Sur Preview, ces compteurs restent affichés mais les simulations ne les débitent pas."
+        : "Dans le menu de gauche : textes du mois, images, et le statut des vidéos. Paramètres affiche aussi l'offre et les quotas texte et image.",
+    },
+    {
+      q: "Pourquoi un visuel demande Premium ?",
+      a: previewBeta
+        ? "L'offre Free couvre les textes. Les visuels, affiches PLV et avis clients commencent à Premium. Sur Preview, ces outils restent des simulations."
+        : "L'offre Free couvre les textes. Les visuels, affiches PLV et avis clients commencent à Premium. Aucune génération image n'est facturée si le fournisseur échoue.",
+    },
+    {
+      q: "Le mode démo fonctionne-t-il pour les images ?",
+      a: previewBeta
+        ? "Sur Preview, les visuels et affiches Premium sont aussi des simulations. Aucun fournisseur d'images n'est appelé et aucun crédit image n'est débité."
+        : "Non. La démo concerne les outils texte. Un visuel ou une affiche appelle toujours le fournisseur d'images et débite un crédit image en cas de succès.",
+    },
+    {
+      q: "Les vidéos IA et Shopify sont-ils disponibles ?",
+      a: "Pas encore. Ils restent marqués Indisponible. Aucun rendu fictif n'est proposé, et aucune génération vidéo n'est facturée.",
+    },
+    {
+      q: "Comment changer d'offre ou annuler ?",
+      a: previewBeta
+        ? "Cette bêta Preview ne demande aucun paiement. Lisez Tarifs pour comprendre Free, Premium, Pro et Business, sans souscrire."
+        : "Depuis Tarifs pour souscrire (Stripe). Depuis Paramètres, « Gérer le paiement » ouvre le portail client pour changer d'offre, mettre à jour la carte ou annuler.",
+    },
+    {
+      q: "Comment envoyer un retour ?",
+      a: "Connectez-vous puis ouvrez Vos retours. Le message est lié à votre compte. Aucun e-mail n'est envoyé : l'équipe relit les retours dans l'outil interne.",
+    },
+  ];
+
+  return (
       <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-3xl px-5 py-16 outline-none">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-turquoise">Guide commerçant</p>
         <h1 className="page-title mt-2 font-display tracking-tight">Utiliser Commercia AI sans se perdre</h1>
@@ -108,7 +139,5 @@ export default function AidePage() {
           </Link>
         </div>
       </main>
-      <MarketingFooter />
-    </div>
   );
 }
