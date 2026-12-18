@@ -1,3 +1,4 @@
+import { shouldConsumeImageQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, IMAGE_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
 import { generateOpenAIImage, isImageProviderConfigured } from "@/lib/media/openai-image";
@@ -39,6 +40,7 @@ import {
   publicUser,
 } from "@/lib/server/store";
 import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
+import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -136,7 +138,7 @@ async function gateUser(action: "background" | "save") {
     }
     const imageLimit = account.quotas?.images.limit ?? IMAGE_QUOTAS[account.plan];
     const imageUsed = account.quotas?.images.used ?? 0;
-    if (requiresImageCredit && imageUsed >= imageLimit) {
+    if (requiresImageCredit && shouldConsumeImageQuota() && imageUsed >= imageLimit) {
       return {
         error: NextResponse.json(
           { error: imageQuotaMessage(imageLimit, account.plan) },
@@ -163,7 +165,7 @@ async function gateUser(action: "background" | "save") {
       ),
     };
   }
-  if (requiresImageCredit) {
+  if (requiresImageCredit && shouldConsumeImageQuota()) {
     const quota = assertImageQuota(context.localUser.id);
     if ("error" in quota && quota.error) {
       return { error: NextResponse.json({ error: quota.error }, { status: 403 }) };
@@ -480,6 +482,37 @@ export async function POST(request: Request) {
         );
       }
 
+      if (!shouldConsumeImageQuota()) {
+        const saved = await saveDemoCreationSupabase(
+          { userId, tool: TOOL, title, content },
+          { admin: createSupabaseAdminClient() },
+        );
+        const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path, {
+          ownerUserId: userId,
+        });
+        const payload = {
+          kind: "image" as const,
+          id: saved?.id ?? null,
+          title,
+          imageUrl,
+          format: format.label,
+          used: gated.imageUsed,
+          limit: gated.imageLimit,
+          remaining: Math.max(0, (gated.imageLimit ?? 0) - (gated.imageUsed ?? 0)),
+          quotas: {
+            images: {
+              used: gated.imageUsed,
+              limit: gated.imageLimit,
+              remaining: Math.max(0, (gated.imageLimit ?? 0) - (gated.imageUsed ?? 0)),
+            },
+          },
+          debited: false as const,
+          demo: true as const,
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+        return NextResponse.json(payload);
+      }
+
       const rpcArgs: Record<string, unknown> = {
         p_tool: TOOL,
         p_title: title,
@@ -545,6 +578,28 @@ export async function POST(request: Request) {
         fields,
       },
     });
+
+    if (!shouldConsumeImageQuota()) {
+      const saved = await saveDemoCreationLocal({ userId, tool: TOOL, title, content });
+      const localUser = gated.mode === "local" ? gated.context.localUser : null;
+      const account = localUser ? publicUser(localUser) : null;
+      const payload = {
+        kind: "image" as const,
+        id: saved.id,
+        title,
+        imageUrl: dataUrl,
+        format: format.label,
+        used: account?.quotas.images.used ?? 0,
+        limit: account?.quotas.images.limit ?? 0,
+        remaining: account?.quotas.images.remaining ?? 0,
+        quotas: { images: account?.quotas.images },
+        localImageUsed: localUser ? localImageUsed(localUser) : 0,
+        debited: false as const,
+        demo: true as const,
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
+    }
 
     const updated = incrementImageUsage(userId);
     if (!updated) {

@@ -13,3 +13,11 @@ export function shouldConsumeGenerationQuota(options: {
   if (options.admin) return true;
   return !options.demo;
 }
+
+/**
+ * Image / PLV credits follow the commercial plan matrix in Production.
+ * Preview simulations never debit image quotas.
+ */
+export function shouldConsumeImageQuota(): boolean {
+  return !isPreviewAiSpendLocked();
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shouldConsumeGenerationQuota } from "./demo-quota.ts";
+import { shouldConsumeGenerationQuota, shouldConsumeImageQuota } from "./demo-quota.ts";
 
 function withEnv(vars: Record<string, string | undefined>, fn: () => void) {
   const previous: Record<string, string | undefined> = {};
@@ -62,6 +62,13 @@ test("Preview never consumes generation quota, including admin live mode", () =>
     () => {
       assert.equal(shouldConsumeGenerationQuota({ demo: false }), false);
       assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: true }), false);
+      assert.equal(shouldConsumeImageQuota(), false);
     },
   );
+});
+
+test("Production still consumes image quota", () => {
+  withEnv(productionEnv, () => {
+    assert.equal(shouldConsumeImageQuota(), true);
+  });
 });
