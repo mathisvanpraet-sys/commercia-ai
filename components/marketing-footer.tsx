@@ -35,6 +35,9 @@ export function MarketingFooter() {
           <Link href="/aide" className="hover:text-ink">
             Aide
           </Link>
+          <Link href="/guide" className="hover:text-ink">
+            Guide testeurs
+          </Link>
           {signedIn ? (
             <>
               <Link href="/dashboard" className="hover:text-ink">
@@ -70,7 +73,10 @@ export function MarketingFooter() {
             Confidentialité
           </Link>
           <Link href="/conditions" className="hover:text-ink">
-            Conditions
+            CGU
+          </Link>
+          <Link href="/cgv" className="hover:text-ink">
+            CGV
           </Link>
           <Link href="/cookies" className="hover:text-ink">
             Cookies

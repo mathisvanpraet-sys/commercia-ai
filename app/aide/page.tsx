@@ -131,6 +131,9 @@ async function AideBody() {
           <Link href="/tarifs" className="btn-secondary">
             Voir les offres
           </Link>
+          <Link href="/guide" className="btn-secondary">
+            Guide testeurs
+          </Link>
           <Link href="/contact" className="btn-secondary">
             Contact
           </Link>

@@ -49,7 +49,7 @@ Voir le détail dans [limites-connues.md](./limites-connues.md).
 - Vidéos IA : **non opérationnelles**.
 - Preview : simulations uniquement, pas d’IA réelle.
 - Free : 5 textes / mois, pas d’images.
-- E-mails Auth : confirmation / reset peuvent arriver en anglais, avec délai ou dans les indésirables.
+- E-mails Auth Preview : confirmation / reset en français, avec délai ou indésirables possibles.
 - Accès Preview : invitation Vercel obligatoire.
 
 ## Fonctionnalités indisponibles

@@ -20,7 +20,9 @@ test("public page titles omit brand suffix (template adds it)", () => {
     "app/mentions-legales/page.tsx",
     "app/confidentialite/page.tsx",
     "app/conditions/page.tsx",
+    "app/cgv/page.tsx",
     "app/cookies/page.tsx",
+    "app/guide/page.tsx",
     "app/tarifs/page.tsx",
     "app/aide/page.tsx",
   ];

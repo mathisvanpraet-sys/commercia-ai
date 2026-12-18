@@ -10,6 +10,7 @@
 
 | Document | Rôle |
 | --- | --- |
+| [guide-accueil.md](./guide-accueil.md) | Guide d’accueil commerçant (10 points) |
 | [parcours-testeurs.md](./parcours-testeurs.md) | Parcours guidé commerçant |
 | [fonctionnalites-disponibles.md](./fonctionnalites-disponibles.md) | Outils disponibles et indisponibles |
 | [guide-test.md](./guide-test.md) | Guide de test : à essayer, attendu, erreurs, limites |

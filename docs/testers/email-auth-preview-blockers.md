@@ -12,6 +12,7 @@
 | Confirmation inscription | E-mail reçu sur boîte interne ; lien **implicit** (`token` + `type=signup`), pas `pkce_` |
 | Recovery | `POST /api/auth/forgot` → **200** `via: supabase_auth_smtp_implicit` |
 | Recovery E2E | E-mail reçu ; clic Gmail → `/reinitialiser` ; mot de passe mis à jour ; `login-new` 200 |
+| Modèles Auth | Français, identité Commercia AI, appliqués sur Preview uniquement (pas de campagne d’envoi) |
 
 Les docs antérieures qui décrivaient SMTP OFF / recovery 503 sont **périmées** pour Preview.
 

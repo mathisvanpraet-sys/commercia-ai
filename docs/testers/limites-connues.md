@@ -34,7 +34,7 @@ Les quotas restent affichés pour que le testeur comprenne les formules.
 
 - Accès Preview : Vercel Authentication reste active — invitation nominative requise.
 - Les invitations Vercel Hobby sont limitées : l’équipe doit inviter chaque testeur avant le premier accès.
-- Confirmation e-mail / reset Preview : délais ou spam possibles. Les modèles Auth peuvent encore être en anglais.
+- Confirmation e-mail / reset Preview : délais ou spam possibles. Les modèles Auth Preview sont en français.
 - Pages légales : brouillons — ne pas traiter comme validation juridique finale.
 - Production (`commercia-ai-one.vercel.app`) : hors périmètre testeurs Preview.
 

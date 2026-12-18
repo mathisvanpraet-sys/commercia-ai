@@ -33,7 +33,7 @@ Voir [limites-connues.md](./limites-connues.md) :
 
 - vidéos IA et Shopify indisponibles ;
 - simulations Preview, sans IA réelle ;
-- e-mails de confirmation ou de reset encore en anglais ;
+- e-mail de confirmation ou de reset absent, illisible, ou dont le lien ne s’ouvre pas ;
 - pages légales encore en brouillon ;
 - accès Preview uniquement après invitation Vercel.
 

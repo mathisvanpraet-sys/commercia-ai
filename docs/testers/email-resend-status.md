@@ -22,8 +22,10 @@
 
 ## Tests exécutés (boîte interne)
 
-1. Confirmation : e-mail reçu (modèle encore en anglais), compte confirmé, redirection tableau de bord.
-2. Recovery : e-mail reçu (modèle encore en anglais), clic → `/reinitialiser`, mot de passe mis à jour, reconnexion 200.
+1. Confirmation : e-mail reçu (modèle français Commercia AI), compte confirmé, redirection tableau de bord.
+2. Recovery : e-mail reçu (modèle français Commercia AI), clic → `/reinitialiser`, mot de passe mis à jour, reconnexion 200.
+
+Les modèles Auth Preview (confirmation, reset, changement de mot de passe, notifications de compte) ont été traduits et appliqués sur `livffvwtlwlyrfqetbwz` uniquement. Aucune campagne d’envoi n’a été déclenchée pour cette traduction.
 
 ## Message testeurs
 

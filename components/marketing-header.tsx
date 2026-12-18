@@ -12,6 +12,7 @@ const nav = [
   { href: "/#demo", label: "Démo" },
   { href: "/tarifs", label: "Tarifs" },
   { href: "/aide", label: "Aide" },
+  { href: "/guide", label: "Guide" },
   { href: "/contact", label: "Contact" },
 ];
 

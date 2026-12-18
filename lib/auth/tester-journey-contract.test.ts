@@ -49,6 +49,7 @@ test("app shell surfaces demo badge and Indispo for videos/shopify", async () =>
 test("testers pack documents parcours and email limits", async () => {
   const readme = await readFile(new URL("../../docs/testers/README.md", import.meta.url), "utf8");
   assert.match(readme, /parcours-testeurs\.md/);
+  assert.match(readme, /guide-accueil\.md/);
   assert.match(readme, /email-resend-status\.md/);
   assert.match(readme, /Shopify/);
 });

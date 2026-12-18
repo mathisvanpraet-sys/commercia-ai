@@ -22,7 +22,7 @@ Parcours simple pour un commerçant qui découvre le SaaS. Durée indicative : *
 1. Cliquer **S’inscrire** (`/inscription`).
 2. Renseigner nom, e-mail de test, mot de passe (≥ 8 caractères).
 3. Valider **Créer mon compte**.
-4. Ouvrir l’e-mail de confirmation (vérifier les indésirables). Le message peut encore être en anglais.
+4. Ouvrir l’e-mail de confirmation (vérifier les indésirables). Le message Preview est en français.
 
 **Attendu :** confirmation e-mail obligatoire avant la première connexion.
 
