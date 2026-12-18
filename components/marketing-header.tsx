@@ -10,7 +10,9 @@ const nav = [
   { href: "/#fonctionnalites", label: "Fonctionnalités" },
   { href: "/#avantages", label: "Avantages" },
   { href: "/#demo", label: "Démo" },
-  { href: "/#abonnements", label: "Abonnements" },
+  { href: "/tarifs", label: "Tarifs" },
+  { href: "/aide", label: "Aide" },
+  { href: "/contact", label: "Contact" },
 ];
 
 type AuthState = "loading" | "guest" | "signed_in";

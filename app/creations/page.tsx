@@ -6,10 +6,13 @@ import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
 import {
   duplicateCreation,
+  fetchAccount,
   fetchCreations,
   removeCreation,
+  type Account,
   type Creation,
 } from "@/lib/account";
+import { planAllows } from "@/lib/catalog";
 import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
 import { getTool, listedTools } from "@/lib/catalog";
 
@@ -24,6 +27,7 @@ export default function CreationsPage() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  const [account, setAccount] = useState<Account | null>(null);
 
   async function reload() {
     const next = await fetchCreations().catch(() => []);
@@ -33,6 +37,7 @@ export default function CreationsPage() {
   useEffect(() => {
     reload();
     setFavorites(readFavoriteIds());
+    void fetchAccount().then(setAccount);
   }, []);
 
   const categories = useMemo(() => {
@@ -201,9 +206,15 @@ export default function CreationsPage() {
               <Link href="/outils/instagram" className="btn-primary inline-flex">
                 Publication Instagram
               </Link>
-              <Link href="/outils/visuels" className="btn-secondary inline-flex">
-                Créer un visuel
-              </Link>
+              {account && (account.isAdmin || planAllows(account.plan, "premium")) ? (
+                <Link href="/outils/visuels" className="btn-secondary inline-flex">
+                  Créer un visuel
+                </Link>
+              ) : (
+                <Link href="/tarifs" className="btn-secondary inline-flex">
+                  Visuels dès Premium
+                </Link>
+              )}
               {creations.length > 0 && (
                 <button
                   type="button"

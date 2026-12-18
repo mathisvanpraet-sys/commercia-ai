@@ -17,6 +17,10 @@ import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
 import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
 import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { NextResponse } from "next/server";
 
 function cleanFields(tool: string, input: unknown) {
@@ -305,6 +309,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
+      if (!isEmailVerifiedForPaidAction(account)) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+      }
       const admin = account.isAdmin === true;
 
       if (!admin) {

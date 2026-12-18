@@ -498,9 +498,9 @@ export const tools: Tool[] = [
     slug: "videos",
     title: "Vidéos publicitaires IA",
     menu: "Vidéos IA",
-    summary: "Vidéos promotionnelles pour votre commerce (fournisseur configuré requis).",
+    summary: "Vidéos promotionnelles — indisponibles pour le moment.",
     description:
-      "Configurez VIDEO_PROVIDER sur le serveur. Aucun appel payant sans VIDEO_LIVE_ENABLED=1. Quota débité uniquement après sauvegarde d'une vidéo terminée.",
+      "La génération vidéo n'est pas encore ouverte. Aucun rendu fictif n'est proposé et aucun crédit vidéo n'est débité.",
     minPlan: getToolAccess("videos")?.minPlan ?? "pro",
     fields: [
       {
@@ -530,7 +530,7 @@ export const tools: Tool[] = [
     menu: "Shopify",
     summary: "Connectez votre boutique pour lire les produits et préparer des textes (validation humaine).",
     description:
-      "OAuth officiel. Jetons chiffrés côté serveur uniquement. Publication Shopify uniquement après prévisualisation et confirmation.",
+      "La connexion Shopify n'est pas encore ouverte. Aucune boutique n'est lue ni modifiée tant que l'application officielle n'est pas activée.",
     minPlan: getToolAccess("shopify")?.minPlan ?? "business",
     fields: [
       {

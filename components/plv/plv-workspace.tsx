@@ -1217,7 +1217,7 @@ export function PlvWorkspace() {
 
       {step === 5 && (
         <div className="space-y-4">
-          <div className="sticky top-2 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] p-2 backdrop-blur-md">
+          <div className="sticky top-2 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--card)_92%,transparent)] p-2 backdrop-blur-md">
             <button type="button" onClick={undo} disabled={!historyStack.length} className="btn-secondary disabled:opacity-50">
               Annuler
             </button>
@@ -1232,7 +1232,7 @@ export function PlvWorkspace() {
               Réinitialiser
             </button>
             <p className="w-full text-[11px] text-muted sm:ml-auto sm:w-auto">
-              Ctrl/Cmd+Z · Y · Prix et dates restent exacts (overlay)
+              Annuler / rétablir · Prix et dates restent exacts (overlay)
             </p>
           </div>
 

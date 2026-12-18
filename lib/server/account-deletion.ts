@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createStripeClient } from "@/lib/billing/stripe-server";
 import { CREATION_IMAGES_BUCKET } from "@/lib/media/image-storage";
 
 export { ACCOUNT_DELETE_PHRASE } from "./account-deletion-phrase";
@@ -7,6 +8,7 @@ export { ACCOUNT_DELETE_PHRASE } from "./account-deletion-phrase";
  * Privacy deletion for a Supabase Auth user.
  * - Removes creations rows (user-owned).
  * - Best-effort purge of storage objects under userId/.
+ * - Cancels an open Stripe TEST subscription when present (fail closed).
  * - Anonymizes profile; resets subscription plan/status (keeps stripe_customer_id).
  * - Deletes the Auth user last (cascades remaining FKs).
  * Does NOT delete stripe_events (financial audit trail).
@@ -65,6 +67,43 @@ export async function deleteSupabaseAccountData(input: {
     .eq("id", input.userId);
   if (profileError) notes.push("profile_anonymize_failed");
   else notes.push("profile_anonymized");
+
+  const { data: billingRow } = await input.admin
+    .from("subscriptions")
+    .select("stripe_subscription_id")
+    .eq("user_id", input.userId)
+    .maybeSingle();
+  const stripeSubscriptionId =
+    typeof billingRow?.stripe_subscription_id === "string"
+      ? billingRow.stripe_subscription_id.trim()
+      : "";
+  if (stripeSubscriptionId) {
+    const stripe = createStripeClient();
+    if (!stripe) {
+      return {
+        ok: false as const,
+        error: "Impossible d'annuler l'abonnement Stripe avant suppression. Réessayez.",
+        notes,
+      };
+    }
+    try {
+      await stripe.subscriptions.cancel(stripeSubscriptionId);
+      notes.push("stripe_subscription_canceled");
+    } catch (cause) {
+      const code =
+        cause && typeof cause === "object" && "code" in cause
+          ? String((cause as { code?: string }).code ?? "")
+          : "";
+      if (code !== "resource_missing") {
+        return {
+          ok: false as const,
+          error: "L'abonnement Stripe n'a pas pu être annulé. Le compte n'a pas été supprimé.",
+          notes,
+        };
+      }
+      notes.push("stripe_subscription_already_missing");
+    }
+  }
 
   // Keep stripe_customer_id for reconciliation; clear grace / paid plan.
   const { error: subError } = await input.admin

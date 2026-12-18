@@ -5,7 +5,39 @@ import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 function missingRpc(error: { code?: string; message?: string }) {
-  return error.code === "PGRST202" || (error.message ?? "").toLowerCase().includes("could not find");
+  const message = (error.message ?? "").toLowerCase();
+  return (
+    error.code === "PGRST202" ||
+    error.code === "PGRST205" ||
+    message.includes("could not find") ||
+    message.includes("does not exist")
+  );
+}
+
+export async function GET() {
+  const context = await accountContext();
+  if (context.kind !== "supabase") {
+    return NextResponse.json({ error: "Connectez-vous pour relire vos retours." }, { status: 401 });
+  }
+
+  const { data, error } = await context.supabase.rpc("list_own_tester_feedback");
+  if (error) {
+    if (missingRpc(error)) {
+      return NextResponse.json({
+        items: [],
+        available: false,
+        notice:
+          "L'historique dédié des retours n'est pas encore activé. Vos envois restent enregistrés.",
+      });
+    }
+    console.error(error.code ?? "feedback_list_error");
+    return NextResponse.json({ error: "Lecture des retours impossible." }, { status: 503 });
+  }
+
+  return NextResponse.json({
+    items: Array.isArray(data) ? data : [],
+    available: true,
+  });
 }
 
 export async function POST(request: Request) {
@@ -35,6 +67,7 @@ export async function POST(request: Request) {
   if (!error) {
     return NextResponse.json({
       ok: true,
+      storedIn: "tester_feedback",
       notice: "Merci. Votre retour est enregistré et lié à votre compte. Aucun e-mail n'est envoyé.",
     });
   }
@@ -44,8 +77,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Le retour n'a pas pu être enregistré." }, { status: 503 });
   }
 
-  // Preview fallback until add-tester-feedback-v1.sql is applied: reuse contact RPC,
-  // without asking the tester for extra personal data.
   const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
   const name =
     "account" in loaded && loaded.account.name.trim().length >= 2
@@ -71,6 +102,8 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    notice: "Merci. Votre retour est enregistré et lié à votre compte. Aucun e-mail n'est envoyé.",
+    storedIn: "contact_fallback",
+    notice:
+      "Merci. Votre retour est enregistré. L'historique dédié n'est pas encore activé, donc il n'apparaîtra pas encore dans la liste ci-dessous. Aucun e-mail n'est envoyé.",
   });
 }

@@ -58,3 +58,25 @@ $$;
 
 revoke all on function public.submit_tester_feedback(text, text, text) from public, anon;
 grant execute on function public.submit_tester_feedback(text, text, text) to authenticated;
+
+create or replace function public.list_own_tester_feedback()
+returns table (
+  id uuid,
+  kind text,
+  body text,
+  page_path text,
+  created_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select f.id, f.kind, f.body, f.page_path, f.created_at
+  from public.tester_feedback f
+  where f.user_id = auth.uid()
+  order by f.created_at desc
+  limit 20;
+$$;
+
+revoke all on function public.list_own_tester_feedback() from public, anon;
+grant execute on function public.list_own_tester_feedback() to authenticated;

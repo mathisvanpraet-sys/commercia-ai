@@ -78,7 +78,7 @@ export function PricingGrid() {
               <h3 className="font-display text-2xl">{plan.name}</h3>
               {plan.highlighted && (
                 <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
-                  Le plus choisi
+                  Offre recommandée
                 </span>
               )}
             </div>

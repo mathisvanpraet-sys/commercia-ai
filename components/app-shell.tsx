@@ -59,6 +59,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setOpen(false);
+    if (pathname && pathname !== "/retours") {
+      window.sessionStorage.setItem("commercia-last-path", pathname);
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -199,7 +202,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           </p>
           {account && !account.isAdmin && account.mode === "demo" && (
             <p className="mt-1.5 text-[11px] font-medium text-warm">
-              Mode démo · 0 crédit consommé
+              Mode démo · textes sans crédit (images hors démo)
             </p>
           )}
           <p className="mt-2 text-sm font-semibold">
@@ -220,7 +223,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <p className="mt-1.5 text-[11px] text-muted">
                 Images {account.quotas?.images.used ?? 0}/{account.quotas?.images.limit ?? 0}
                 {" · "}
-                Vidéos {account.quotas?.videos.used ?? 0}/{account.quotas?.videos.limit ?? 0}
+                Vidéos indisponibles
               </p>
             </div>
           )}

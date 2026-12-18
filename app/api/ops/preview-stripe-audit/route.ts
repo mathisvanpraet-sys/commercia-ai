@@ -30,9 +30,7 @@ function previewOnly(): NextResponse | null {
 }
 
 function authorizePreviewAudit(request: Request): boolean {
-  if (authorizeCronRequest(request)) return true;
-  // Team access to Preview is already constrained by Vercel Deployment Protection.
-  return (process.env.VERCEL_ENV || "").trim() === "preview";
+  return authorizeCronRequest(request);
 }
 
 export async function GET(request: Request) {

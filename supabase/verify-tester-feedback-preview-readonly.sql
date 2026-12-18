@@ -31,12 +31,12 @@ select
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
-  and p.proname = 'submit_tester_feedback';
+  and p.proname in ('submit_tester_feedback', 'list_own_tester_feedback');
 
 -- 5) Function grants (expect authenticated EXECUTE; no anon)
 select routine_name, grantee, privilege_type
 from information_schema.routine_privileges
 where routine_schema = 'public'
-  and routine_name = 'submit_tester_feedback'
+  and routine_name in ('submit_tester_feedback', 'list_own_tester_feedback')
   and grantee in ('anon', 'authenticated', 'public')
-order by grantee, privilege_type;
+order by routine_name, grantee, privilege_type;

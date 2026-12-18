@@ -19,7 +19,17 @@ function isUnconfirmedLoginError(message: string) {
 export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   const searchParams = useSearchParams();
   const registering = mode === "inscription";
-  const nextPath = useMemo(() => safeNextPath(searchParams.get("next")), [searchParams]);
+  const nextPath = useMemo(() => {
+    const requested = safeNextPath(searchParams.get("next"));
+    const plan = searchParams.get("plan");
+    if (
+      requested === "/dashboard" &&
+      (plan === "premium" || plan === "pro" || plan === "business")
+    ) {
+      return `/tarifs?plan=${encodeURIComponent(plan)}`;
+    }
+    return requested;
+  }, [searchParams]);
   const confirmed = searchParams.get("confirme") === "1";
   const linkError = searchParams.get("erreur") === "lien";
 

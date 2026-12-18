@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { fetchAccount, type Account } from "@/lib/account";
-import { AppShell } from "@/components/app-shell";
 import { PlanGate } from "@/components/plan-gate";
 import { getTool } from "@/lib/catalog";
 
@@ -148,15 +147,15 @@ export function VideoWorkspace() {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Pro / Business</p>
           <h1 className="page-title mt-1 font-display">Vidéos IA</h1>
           <p className="mt-3 text-sm text-muted">
-            Générateur réel via fournisseur serveur. Aucun appel payant sans{" "}
-            <code className="text-xs">VIDEO_LIVE_ENABLED=1</code>. Quota débité uniquement après
-            sauvegarde d&apos;une vidéo terminée.
+            La génération vidéo n&apos;est pas encore ouverte aux commerçants. Aucun rendu fictif
+            n&apos;est proposé et aucun crédit vidéo n&apos;est débité.
           </p>
-          <p className="mt-2 text-xs text-muted">
-            Fournisseur : {providerId ?? "non configuré"} · prêt : {ready ? "oui" : "non"} · Live
-            payant : {liveEnabled ? "oui" : "non"} · Quota : {account?.quotas?.videos.used ?? 0}/
-            {account?.quotas?.videos.limit ?? 0}
-          </p>
+          {account?.isAdmin ? (
+            <p className="mt-2 text-xs text-muted">
+              Diagnostic admin — fournisseur : {providerId ?? "non configuré"} · prêt :{" "}
+              {ready ? "oui" : "non"} · live : {liveEnabled ? "oui" : "non"}
+            </p>
+          ) : null}
           {isMock ? (
             <p
               className="mt-4 rounded-2xl border border-amber-400/50 bg-amber-500/10 p-4 text-sm text-amber-100"
@@ -273,17 +272,15 @@ export function VideoWorkspace() {
   );
 
   return (
-    <AppShell>
-      <PlanGate
-        plan={account?.plan}
-        required="pro"
-        toolSlug="videos"
-        isAdmin={account?.isAdmin}
-        runtimeReady={ready}
-        preview={workspace}
-      >
-        {workspace}
-      </PlanGate>
-    </AppShell>
+    <PlanGate
+      plan={account?.plan}
+      required="pro"
+      toolSlug="videos"
+      isAdmin={account?.isAdmin}
+      runtimeReady={ready}
+      preview={workspace}
+    >
+      {workspace}
+    </PlanGate>
   );
 }

@@ -32,6 +32,9 @@ export function MarketingFooter() {
           <Link href="/tarifs" className="hover:text-ink">
             Abonnements
           </Link>
+          <Link href="/aide" className="hover:text-ink">
+            Aide
+          </Link>
           {signedIn ? (
             <>
               <Link href="/dashboard" className="hover:text-ink">

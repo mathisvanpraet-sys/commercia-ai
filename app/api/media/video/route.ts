@@ -18,6 +18,10 @@ import {
   signCreationVideoUrl,
 } from "@/lib/media/video-storage";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
 import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
@@ -120,6 +124,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }
   const account = loaded.account;
+  if (!isEmailVerifiedForPaidAction(account)) {
+    return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+  }
   const userId = context.authUser.id;
   const guard = createRequestGuard({
     userId,

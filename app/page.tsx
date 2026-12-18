@@ -80,7 +80,7 @@ const demos = [
 ];
 
 export default function Home() {
-  const featuredTools = listedTools().filter((tool) => isToolOperational(tool.slug)).slice(0, 8);
+  const featuredTools = listedTools().filter((tool) => isToolOperational(tool.slug));
 
   return (
     <div className="min-h-screen">
@@ -261,7 +261,7 @@ export default function Home() {
               ],
               [
                 "Le mode démo est-il une vraie génération ?",
-                "Non. Ce sont des exemples préparés, signalés comme tels : OpenAI n'est pas appelé et vos crédits ne sont pas consommés. Le mode réel utilise l'API configurée sur le serveur (1 crédit par génération réussie).",
+                "Non. La démo concerne les textes : ce sont des exemples préparés, OpenAI n'est pas appelé et vos crédits texte ne sont pas consommés. Les visuels et affiches restent des générations image et débitent un crédit image en cas de succès. Le mode réel texte utilise l'API configurée (1 crédit par génération réussie).",
               ],
               [
                 "Comment fonctionne l'abonnement ?",

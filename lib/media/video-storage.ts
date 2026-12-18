@@ -147,8 +147,12 @@ export async function signCreationVideoUrl(
   return data.signedUrl;
 }
 
-export async function deleteCreationVideo(path: string): Promise<boolean> {
+export async function deleteCreationVideo(
+  path: string,
+  ownerUserId?: string,
+): Promise<boolean> {
   if (!isPrivateVideoStoragePath(path)) return false;
+  if (ownerUserId && !path.startsWith(`${ownerUserId}/`)) return false;
   const admin = createSupabaseAdminClient();
   if (!admin) return false;
   const { error } = await admin.storage.from(CREATION_VIDEOS_BUCKET).remove([path]);

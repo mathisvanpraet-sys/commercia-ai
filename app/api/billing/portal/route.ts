@@ -5,6 +5,10 @@ import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { appOrigin } from "@/lib/site";
 import { billingLog } from "@/lib/billing/webhook-log";
 import { createStripeClient } from "@/lib/billing/stripe-server";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { NextResponse } from "next/server";
 
 /**
@@ -35,6 +39,9 @@ export async function POST(request: Request) {
   const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
   if ("error" in loaded) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
+  if (!isEmailVerifiedForPaidAction(loaded.account)) {
+    return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
   }
   if (loaded.account.isAdmin) {
     return NextResponse.json(

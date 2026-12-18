@@ -4,6 +4,10 @@ import { buildAvisAssistPrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { AVIS_ASSIST_ACTIONS, type AvisAssistAction } from "@/lib/avis/types";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { createRequestGuard } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -104,6 +108,9 @@ export async function POST(request: Request) {
     const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
     if ("error" in loaded) {
       return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+    }
+    if (!isEmailVerifiedForPaidAction(loaded.account)) {
+      return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
     }
     plan = loaded.account.plan;
     userId = context.authUser.id;

@@ -13,6 +13,10 @@ import { parseAvisInput } from "@/lib/avis/validate";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { accountContext } from "@/lib/server/account-source";
 import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
+import {
   loadEstablishmentForUser,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
@@ -149,6 +153,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
+      if (!isEmailVerifiedForPaidAction(account)) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+      }
       const admin = account.isAdmin === true;
       if (!admin) {
         const gate = assertToolCallable(account.plan, TOOL);

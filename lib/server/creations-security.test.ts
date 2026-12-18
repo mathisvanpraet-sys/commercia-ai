@@ -62,6 +62,7 @@ describe("creations isolation + demo debit safety", () => {
   it("duplicate API ownership-checks before service-role insert", () => {
     const src = read("app/api/creations/[id]/duplicate/route.ts");
     assert.match(src, /context\.authUser\.id/);
+    assert.match(src, /\.eq\("user_id", context\.authUser\.id\)/);
     assert.match(src, /user_id:\s*context\.authUser\.id/);
     assert.match(src, /createSupabaseAdminClient/);
   });

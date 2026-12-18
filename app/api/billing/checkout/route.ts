@@ -6,12 +6,20 @@ import { appOrigin } from "@/lib/site";
 import { billingLog } from "@/lib/billing/webhook-log";
 import { createStripeClient } from "@/lib/billing/stripe-server";
 import { priceIdForPlan, readStripePriceMap, type PaidPlanId } from "@/lib/billing/prices";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { NextResponse } from "next/server";
 
-// Only block a second Checkout while the live subscription is still open.
-// past_due/unpaid may have a deleted Stripe sub (payment_failed) — portal cannot recreate it.
-const BLOCK_CHECKOUT_STATUSES = new Set(["active", "trialing"]);
-const MAYBE_OPEN_STATUSES = new Set(["past_due", "unpaid"]);
+const OPEN_STRIPE_STATUSES = new Set([
+  "active",
+  "trialing",
+  "past_due",
+  "unpaid",
+  "incomplete",
+  "paused",
+]);
 
 export async function POST(request: Request) {
   const stripe = createStripeClient();
@@ -57,6 +65,9 @@ export async function POST(request: Request) {
   const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
   if ("error" in loaded) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
+  if (!isEmailVerifiedForPaidAction(loaded.account)) {
+    return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
   }
   if (loaded.account.isAdmin) {
     return NextResponse.json(
@@ -106,52 +117,42 @@ export async function POST(request: Request) {
     );
   }
 
-  const existingStatus = (subscription?.stripe_status ?? "").trim().toLowerCase();
   const existingSubId =
     typeof subscription?.stripe_subscription_id === "string"
       ? subscription.stripe_subscription_id.trim()
       : "";
 
-  if (existingSubId && BLOCK_CHECKOUT_STATUSES.has(existingStatus)) {
-    return NextResponse.json(
-      {
-        error:
-          "Un abonnement est déjà actif. Utilisez le portail client pour le gérer ou changer d'offre.",
-        usePortal: true,
-      },
-      { status: 409 },
-    );
-  }
-
-  // past_due/unpaid: portal if Stripe sub still open; allow Checkout if deleted/canceled.
-  if (existingSubId && MAYBE_OPEN_STATUSES.has(existingStatus)) {
+  if (existingSubId) {
     try {
       const live = await stripe.subscriptions.retrieve(existingSubId);
-      const stillOpen = ["active", "trialing", "past_due", "unpaid", "incomplete", "paused"].includes(
-        live.status,
-      );
-      if (stillOpen) {
+      if (OPEN_STRIPE_STATUSES.has(live.status)) {
         return NextResponse.json(
           {
             error:
-              "Un abonnement est déjà en cours ou en période de grâce. Utilisez le portail client pour régulariser le paiement.",
+              "Un abonnement est déjà en cours. Utilisez le portail client pour le gérer, changer d'offre ou régulariser le paiement.",
             usePortal: true,
           },
           { status: 409 },
         );
       }
-      // canceled / incomplete_expired → allow a fresh Checkout (reuse customer below).
     } catch (error) {
       const code =
         error && typeof error === "object" && "code" in error
           ? String((error as { code?: string }).code ?? "")
           : "";
-      // resource_missing → allow new Checkout
-      if (code && code !== "resource_missing") {
+      if (code !== "resource_missing") {
         billingLog("warn", "checkout_subscription_lookup_failed", {
           code,
           plan,
         });
+        return NextResponse.json(
+          {
+            error:
+              "Impossible de vérifier l'abonnement en cours. Réessayez, ou ouvrez le portail client.",
+            usePortal: true,
+          },
+          { status: 503 },
+        );
       }
     }
   }

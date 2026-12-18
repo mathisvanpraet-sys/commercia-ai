@@ -1,8 +1,25 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { FEEDBACK_KINDS, feedbackKindLabel, type FeedbackKind } from "@/lib/feedback/validate";
+
+type FeedbackItem = {
+  id: string;
+  kind: FeedbackKind;
+  body: string;
+  page_path: string | null;
+  created_at: string;
+};
+
+function lastToolPath() {
+  if (typeof window === "undefined") return "/retours";
+  const stored = window.sessionStorage.getItem("commercia-last-path");
+  if (stored && stored.startsWith("/") && !stored.startsWith("//") && stored.length <= 120) {
+    return stored;
+  }
+  return "/retours";
+}
 
 export default function RetoursPage() {
   const [kind, setKind] = useState<FeedbackKind>("problem");
@@ -10,6 +27,23 @@ export default function RetoursPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState<FeedbackItem[]>([]);
+  const [historyNotice, setHistoryNotice] = useState("");
+
+  async function reloadHistory() {
+    const response = await fetch("/api/feedback", { credentials: "same-origin" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setHistoryNotice(typeof data.error === "string" ? data.error : "Historique indisponible.");
+      return;
+    }
+    setItems(Array.isArray(data.items) ? data.items : []);
+    setHistoryNotice(typeof data.notice === "string" ? data.notice : "");
+  }
+
+  useEffect(() => {
+    void reloadHistory();
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -23,7 +57,7 @@ export default function RetoursPage() {
         body: JSON.stringify({
           kind,
           body,
-          pagePath: "/retours",
+          pagePath: lastToolPath(),
         }),
       });
       const data = await response.json();
@@ -33,6 +67,7 @@ export default function RetoursPage() {
       }
       setNotice(data.notice);
       setBody("");
+      await reloadHistory();
     } catch {
       setError("Envoi impossible. Vérifiez votre connexion puis réessayez.");
     } finally {
@@ -99,6 +134,22 @@ export default function RetoursPage() {
             {busy ? "Envoi…" : "Envoyer mon retour"}
           </button>
         </form>
+        <section className="mt-8 rounded-3xl border border-line bg-card p-6">
+          <h2 className="font-display text-2xl tracking-tight">Vos envois</h2>
+          {historyNotice ? <p className="mt-2 text-sm text-muted">{historyNotice}</p> : null}
+          {items.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">Aucun retour listé pour le moment.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {items.map((item) => (
+                <li key={item.id} className="rounded-2xl border border-line px-4 py-3 text-sm">
+                  <p className="font-medium">{feedbackKindLabel(item.kind)}</p>
+                  <p className="mt-1 leading-6 text-muted">{item.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </AppShell>
   );

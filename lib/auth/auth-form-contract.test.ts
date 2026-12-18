@@ -17,6 +17,7 @@ test("forgot-password page explains soft-launch SMTP suspension", async () => {
     new URL("../../app/mot-de-passe-oublie/page.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(src, /SMTP Auth|soft-launch|temporairement suspendu/i);
+  assert.match(src, /réinitialisation|lien/i);
   assert.match(src, /\/api\/auth\/forgot/);
+  assert.doesNotMatch(src, /temporairement suspendu/);
 });

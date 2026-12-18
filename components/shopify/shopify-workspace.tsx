@@ -4,7 +4,6 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { fetchAccount, type Account } from "@/lib/account";
-import { AppShell } from "@/components/app-shell";
 import { PlanGate } from "@/components/plan-gate";
 import type { OrgRole } from "@/lib/org/limits";
 
@@ -206,14 +205,16 @@ export function ShopifyWorkspace() {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Business</p>
           <h1 className="page-title mt-1 font-display">Shopify</h1>
           <p className="mt-3 text-sm text-muted">
-            OAuth officiel. Jetons chiffrés serveur. Prévisualisation obligatoire avant toute
-            écriture. Publication live verrouillée (`SHOPIFY_PUBLISH_ENABLED`).
+            La connexion Shopify n&apos;est pas encore ouverte. Aucune boutique n&apos;est lue ni
+            modifiée, et aucune publication n&apos;est envoyée.
           </p>
-          <p className="mt-2 text-xs text-muted">
-            App configurée : {appConfigured ? "oui" : "non"} · Table connexions :{" "}
-            {tableReady ? "oui" : "non"}
-          </p>
-          {migrationHint ? (
+          {account?.isAdmin ? (
+            <p className="mt-2 text-xs text-muted">
+              Diagnostic admin — app : {appConfigured ? "oui" : "non"} · table :{" "}
+              {tableReady ? "oui" : "non"}
+            </p>
+          ) : null}
+          {account?.isAdmin && migrationHint ? (
             <p className="mt-3 rounded-2xl border border-line bg-white/5 p-3 text-xs text-muted">
               {migrationHint}
             </p>
@@ -354,17 +355,15 @@ export function ShopifyWorkspace() {
   );
 
   return (
-    <AppShell>
-      <PlanGate
-        plan={account?.plan}
-        required="business"
-        toolSlug="shopify"
-        isAdmin={account?.isAdmin}
-        runtimeReady={runtimeReady}
-        preview={workspace}
-      >
-        {workspace}
-      </PlanGate>
-    </AppShell>
+    <PlanGate
+      plan={account?.plan}
+      required="business"
+      toolSlug="shopify"
+      isAdmin={account?.isAdmin}
+      runtimeReady={runtimeReady}
+      preview={workspace}
+    >
+      {workspace}
+    </PlanGate>
   );
 }

@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BillingReturnNotice } from "@/components/billing-return-notice";
 import {
-  fetchAccount,
+  fetchAccountDetailed,
   logoutAccount,
   openBillingPortal,
   updateAccount,
@@ -29,9 +29,16 @@ export default function SettingsPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleteAck, setDeleteAck] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchAccount().then((next) => {
+    fetchAccountDetailed().then((result) => {
+      if (result.unavailable) {
+        setLoadError(result.error || "Compte temporairement indisponible. Rechargez la page.");
+        return;
+      }
+      const next = result.account;
       if (!next) return;
       setAccount(next);
       setName(next.name);
@@ -42,6 +49,9 @@ export default function SettingsPage() {
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (saving || !account) return;
+    setSaving(true);
+    setMessage("");
     try {
       const next = await updateAccount({ name, shopName, mode });
       setAccount(next);
@@ -51,6 +61,8 @@ export default function SettingsPage() {
       setMessage("Préférences enregistrées.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Enregistrement impossible.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -59,6 +71,11 @@ export default function SettingsPage() {
       <div className="mx-auto max-w-3xl">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Compte</p>
         <h1 className="page-title mt-2 font-display tracking-tight">Paramètres</h1>
+        {loadError ? (
+          <p className="mt-4 rounded-2xl border border-warm/40 bg-warm/10 px-4 py-3 text-sm" role="alert">
+            {loadError}
+          </p>
+        ) : null}
         {account?.plan === "business" || account?.isAdmin ? (
           <p className="mt-4 text-sm">
             <Link href="/parametres/equipe" className="font-semibold text-accent">
@@ -116,13 +133,14 @@ export default function SettingsPage() {
           <fieldset>
             <legend className="text-sm font-medium">Mode de génération</legend>
             <p className="mt-2 text-xs leading-5 text-muted">
-              Recommandé pour découvrir Commercia : restez en <strong>démo</strong>. Passez en
-              réel seulement pour une génération IA qui consomme 1 crédit en cas de succès.
+              Recommandé pour découvrir Commercia : restez en <strong>démo</strong> pour les textes.
+              Passez en réel pour une génération IA texte (1 crédit si succès). Les visuels et
+              affiches ne suivent pas le mode démo : ils consomment un crédit image en cas de succès.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "demo" ? "border-pine bg-sand" : "border-line"}`}>
                 <input type="radio" name="mode" checked={mode === "demo"} onChange={() => setMode("demo")} className="mr-2" />
-                Démo, sans OpenAI (ne consomme pas vos crédits)
+                Démo texte, sans OpenAI (ne consomme pas vos crédits texte)
               </label>
               <label className={`rounded-2xl border px-4 py-3 text-sm ${mode === "live" ? "border-pine bg-sand" : "border-line"}`}>
                 <input type="radio" name="mode" checked={mode === "live"} onChange={() => setMode("live")} className="mr-2" />
@@ -130,8 +148,12 @@ export default function SettingsPage() {
               </label>
             </div>
           </fieldset>
-          <button type="submit" className="rounded-full bg-pine px-5 py-3 text-sm font-semibold text-white">
-            Enregistrer
+          <button
+            type="submit"
+            disabled={saving || !account}
+            className="rounded-full bg-pine px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {saving ? "Enregistrement…" : "Enregistrer"}
           </button>
           {message && <p className="text-sm text-pine">{message}</p>}
         </form>
@@ -157,7 +179,7 @@ export default function SettingsPage() {
             {account
               ? account.isAdmin
                 ? `quota client inchangé · test admin ${account.used} / ${account.limit} utilisées · ${account.remaining} restantes`
-                : `${account.used} / ${account.limit} utilisées · ${account.remaining} restantes`
+                : `textes ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos indisponibles`
               : "—"}{" "}
             ce mois-ci. Les offres payantes sont confirmées uniquement après le webhook Stripe.
           </p>

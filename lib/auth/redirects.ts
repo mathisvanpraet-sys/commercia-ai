@@ -10,6 +10,9 @@ export function safeNextPath(value: string | null | undefined, fallback = "/dash
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
     return fallback;
   }
+  if (value.includes("://") || value.includes("@")) {
+    return fallback;
+  }
   return value;
 }
 

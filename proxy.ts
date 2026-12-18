@@ -7,7 +7,10 @@ import { publicSupabaseConfig } from "@/lib/supabase/config";
 
 function withPathnameHeader(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-commercia-pathname", request.nextUrl.pathname);
+  requestHeaders.set(
+    "x-commercia-pathname",
+    `${request.nextUrl.pathname}${request.nextUrl.search}`,
+  );
   return requestHeaders;
 }
 
@@ -28,7 +31,7 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/connexion";
     url.search = "";
-    url.searchParams.set("next", pathname);
+    url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
 
@@ -56,7 +59,7 @@ export async function proxy(request: NextRequest) {
   const url = request.nextUrl.clone();
   url.pathname = "/connexion";
   url.search = "";
-  url.searchParams.set("next", pathname);
+  url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
   return NextResponse.redirect(url);
 }
 

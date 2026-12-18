@@ -32,14 +32,15 @@ export function PlanGate({
 
   const allowed = plan ? planAllows(plan, required) : false;
   const staticOps = toolSlug ? isToolOperational(toolSlug) : true;
-  const operational = runtimeReady !== undefined ? runtimeReady : staticOps;
+  const operational = staticOps && (runtimeReady !== undefined ? runtimeReady : true);
   if (allowed && operational) return <>{children}</>;
 
   const target = minPlanLabel(required);
+  const unavailable = allowed && !operational;
   const reason = !allowed
     ? `Inclus à partir de l'offre ${target}.`
     : toolSlug === "videos" || toolSlug === "shopify"
-      ? "Non prêt sur ce déploiement (configuration fournisseur / secrets). Aucune action facturée."
+      ? "Indisponible pour le moment. Aucune action n'est facturée."
       : "Bientôt disponible — aucune génération n'est facturée tant que l'outil n'est pas opérationnel.";
 
   return (
@@ -52,12 +53,21 @@ export function PlanGate({
         {plan && (
           <p className="text-xs text-muted">Offre actuelle : {planName(plan)}</p>
         )}
-        <Link
-          href="/tarifs"
-          className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-deep"
-        >
-          Découvrir {target}
-        </Link>
+        {unavailable ? (
+          <Link
+            href="/aide"
+            className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-deep"
+          >
+            Voir l&apos;aide
+          </Link>
+        ) : (
+          <Link
+            href="/tarifs"
+            className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-deep"
+          >
+            Découvrir {target}
+          </Link>
+        )}
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ export function LegalPage({
       <MarketingHeader />
       <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-3xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Brouillon à vérifier</p>
-        <h1 className="mt-3 font-display text-5xl tracking-tight">{title}</h1>
+        <h1 className="page-title mt-3 font-display tracking-tight">{title}</h1>
         <aside
           className="mt-6 rounded-2xl border border-warm/40 bg-warm/10 px-4 py-3 text-sm leading-6 text-ink"
           role="status"

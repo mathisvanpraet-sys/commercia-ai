@@ -8,9 +8,9 @@
 
 | Fichier | Rôle |
 | --- | --- |
-| `supabase/add-tester-feedback-v1.sql` | Création table + RLS + RPC |
+| `supabase/add-tester-feedback-v1.sql` | Création table + RLS + RPC d'envoi + RPC de relecture (own rows) |
 | `supabase/verify-tester-feedback-preview-readonly.sql` | Vérification lecture seule après application |
-| `app/api/feedback/route.ts` | RPC dédiée ; fallback `submit_contact_message` si RPC absente |
+| `app/api/feedback/route.ts` | POST RPC dédiée ; GET liste ses retours ; fallback contact si RPC absente |
 
 ## Caractère non destructif
 

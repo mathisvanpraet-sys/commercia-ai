@@ -404,7 +404,7 @@ function Workspace({ tool }: { tool: Tool }) {
           {account
             ? account.isAdmin
               ? `Mode test administrateur · texte ${account.used} / ${account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · mode réel`
-              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · ${account.mode === "demo" ? "mode démo (0 crédit)" : "mode réel (1 crédit si succès)"}`
+              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · ${account.mode === "demo" ? "mode démo texte (crédits texte non consommés ; images hors démo)" : "mode réel (1 crédit si succès)"}`
             : accountUnavailable
               ? "Compte temporairement indisponible. Rechargez la page pour réessayer."
               : "Chargement de votre offre…"}

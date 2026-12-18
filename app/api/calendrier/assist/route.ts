@@ -1,6 +1,10 @@
 import { assertToolCallable } from "@/lib/billing/plan-access";
 import { buildCalendarAssistPrompt } from "@/lib/calendar/prompt";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { createRequestGuard } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -59,6 +63,9 @@ export async function POST(request: Request) {
     const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
     if ("error" in loaded) {
       return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+    }
+    if (!isEmailVerifiedForPaidAction(loaded.account)) {
+      return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
     }
     userId = context.authUser.id;
     plan = loaded.account.plan;

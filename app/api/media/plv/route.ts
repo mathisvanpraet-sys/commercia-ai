@@ -17,6 +17,10 @@ import {
 } from "@/lib/plv/validate";
 import { accountContext } from "@/lib/server/account-source";
 import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
+import {
   loadEstablishmentForUser,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
@@ -113,6 +117,11 @@ async function gateUser(action: "background" | "save") {
       return { error: NextResponse.json({ error: loaded.error }, { status: loaded.status }) };
     }
     const account = loaded.account;
+    if (!isEmailVerifiedForPaidAction(account)) {
+      return {
+        error: NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 }),
+      };
+    }
     const admin = account.isAdmin === true;
     if (!admin) {
       const gate = assertToolCallable(account.plan, TOOL);

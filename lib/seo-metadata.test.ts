@@ -22,6 +22,7 @@ test("public page titles omit brand suffix (template adds it)", () => {
     "app/conditions/page.tsx",
     "app/cookies/page.tsx",
     "app/tarifs/page.tsx",
+    "app/aide/page.tsx",
   ];
   for (const page of pages) {
     const src = read(page);

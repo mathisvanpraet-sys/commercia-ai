@@ -94,6 +94,7 @@ export async function GET(request: Request) {
   let query = context.supabase
     .from("creations")
     .select("id, tool, title, content, demo, created_at")
+    .eq("user_id", context.authUser.id)
     .order("created_at", { ascending: false })
     .limit(40);
   if (tool) query = query.eq("tool", tool);

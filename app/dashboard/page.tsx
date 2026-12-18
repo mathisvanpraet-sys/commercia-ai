@@ -234,8 +234,9 @@ export default function Dashboard() {
               </li>
             </ol>
             <p className="mt-4 text-sm leading-6 text-muted">
-              Offre Free : {textLimit || 5} textes ce mois-ci. Le mode démo (Paramètres) permet d&apos;essayer
-              sans consommer de crédit. Les vidéos IA et Shopify ne sont pas disponibles.
+              Offre Free : {textLimit || 5} textes ce mois-ci et 0 image. Le mode démo (Paramètres)
+              permet d&apos;essayer les textes sans consommer de crédit. Les visuels restent une offre
+              Premium. Les vidéos IA et Shopify ne sont pas disponibles.
             </p>
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
               <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
