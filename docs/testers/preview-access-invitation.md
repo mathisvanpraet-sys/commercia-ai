@@ -48,7 +48,7 @@ Risque : le lien peut être transféré. À n’utiliser que si l’invitation n
 
 - [ ] Autoriser l’envoi des invitations Vercel aux e-mails testeurs
 - [ ] Confirmer la liste des testeurs (petit groupe)
-- [ ] Utiliser le Preview Ready actuel (`https://commercia-fma6zqjp7-mathisvanpraet-6611.vercel.app`) ou redéployer CLI après les correctifs callback non commités
+- [ ] Utiliser le dernier Preview Ready CLI de `prep/finalization-launch-20261218` (l’URL exacte est communiquée avec l’invitation ; ne pas réutiliser une ancienne URL de déploiement)
 - [ ] Ne pas utiliser l’alias git `…-git-prep-finalization-launch-20261218-…` (ne résout pas tant que le gel ignore les builds)
 - [ ] Révoquer les accès après la vague de tests
 

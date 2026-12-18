@@ -20,7 +20,7 @@ Les docs antérieures qui décrivaient SMTP OFF / recovery 503 sont **périmées
 - Inscription et renvoi de confirmation utilisent le mailer **implicit** (liens Gmail sans cookie PKCE).
 - Callback `/auth/recuperation` lit `search.type ?? hash.type` pour renvoyer un signup vers `/connexion` plutôt que `/reinitialiser`.
 
-Le déploiement Preview live `commercia-fma6zqjp7-…` contient le correctif mailer inscription. Le correctif `type` du callback n’est **pas** encore redéployé.
+Les correctifs mailer inscription et callback `type` sont inclus dans les déploiements Preview CLI suivants de `prep/finalization-launch-20261218`.
 
 ## Reste humain
 

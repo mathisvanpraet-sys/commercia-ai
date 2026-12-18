@@ -30,7 +30,7 @@ Si `confirmationRequired: true`, confirmer **uniquement** ces alias fixture. Ne 
 
 ## État préparé le 2026-12-18
 
-Preview : `https://commercia-fma6zqjp7-mathisvanpraet-6611.vercel.app`
+Preview : dernier déploiement Ready CLI de `prep/finalization-launch-20261218` (URL communiquée avec l’invitation).
 
 | Fixture | Alias interne | Plan | Quota texte |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ Comptes confirmés, connectables, **aucune génération** effectuée. Secrets un
 Vérification :
 
 ```powershell
-$env:PREVIEW_DEPLOYMENT_URL = "https://commercia-fma6zqjp7-mathisvanpraet-6611.vercel.app"
+$env:PREVIEW_DEPLOYMENT_URL = "<url Preview Ready actuelle>"
 node scripts/preview-provision-free-quota-fixtures.mjs verify
 ```
 

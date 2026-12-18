@@ -78,6 +78,7 @@ export default function Dashboard() {
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountUnavailable, setAccountUnavailable] = useState(false);
   const [creations, setCreations] = useState<Creation[]>([]);
+  const [creationsLoaded, setCreationsLoaded] = useState(false);
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalError, setPortalError] = useState("");
 
@@ -92,7 +93,17 @@ export default function Dashboard() {
       .finally(() => {
         if (active) setAccountLoading(false);
       });
-    fetchCreations().then(setCreations).catch(() => setCreations([]));
+    fetchCreations()
+      .then((items) => {
+        if (!active) return;
+        setCreations(items);
+      })
+      .catch(() => {
+        if (active) setCreations([]);
+      })
+      .finally(() => {
+        if (active) setCreationsLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -226,7 +237,7 @@ export default function Dashboard() {
           </p>
         )}
 
-        {account && creations.length === 0 ? (
+        {account && creationsLoaded && creations.length === 0 ? (
           <section className="mt-8 rounded-[1.5rem] border border-accent/30 bg-accent-soft/40 p-6">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">Première création</p>
             <h2 className="mt-2 font-display text-3xl tracking-tight">Votre premier texte en 3 étapes</h2>
@@ -401,7 +412,11 @@ export default function Dashboard() {
                 Tout voir
               </Link>
             </div>
-            {creations.length === 0 ? (
+            {!creationsLoaded ? (
+              <p className="mt-4 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-10 text-sm text-muted">
+                Chargement de l&apos;historique…
+              </p>
+            ) : creations.length === 0 ? (
               <p className="mt-4 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-10 text-sm text-muted">
                 Aucune création pour le moment. Commencez par Instagram : décrivez votre commerce et une actualité, puis créez le texte.
               </p>

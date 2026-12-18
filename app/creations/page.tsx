@@ -28,10 +28,12 @@ export default function CreationsPage() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   async function reload() {
     const next = await fetchCreations().catch(() => []);
     setCreations(next);
+    setLoaded(true);
   }
 
   useEffect(() => {
@@ -192,7 +194,14 @@ export default function CreationsPage() {
           </p>
         )}
 
-        {filtered.length === 0 ? (
+        {!loaded ? (
+          <div className="mt-8 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-12 text-center">
+            <p className="font-display text-2xl text-ink">Chargement de l&apos;historique…</p>
+            <p className="mx-auto mt-3 max-w-md text-sm text-muted">
+              Vos créations enregistrées apparaissent ici dès que le compte est lu.
+            </p>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="mt-8 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-12 text-center">
             <p className="font-display text-2xl text-ink">
               {creations.length === 0 ? "Votre bibliothèque est vide" : "Aucun résultat"}

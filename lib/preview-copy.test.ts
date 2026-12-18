@@ -73,3 +73,12 @@ test("Preview checkout and portal stay closed for testers", async () => {
   assert.match(settings, /account && !account\.previewSimulation/);
   assert.match(settings, /Chargement du mode de génération/);
 });
+
+test("history pages wait before claiming the library is empty", async () => {
+  const creations = await readFile(new URL("../app/creations/page.tsx", import.meta.url), "utf8");
+  const dashboard = await readFile(new URL("../app/dashboard/page.tsx", import.meta.url), "utf8");
+  assert.match(creations, /Chargement de l&apos;historique/);
+  assert.match(creations, /!loaded \?/);
+  assert.match(dashboard, /Chargement de l&apos;historique/);
+  assert.match(dashboard, /creationsLoaded && creations\.length === 0/);
+});
