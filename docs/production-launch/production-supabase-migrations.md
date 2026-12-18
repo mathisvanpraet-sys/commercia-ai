@@ -2,9 +2,31 @@
 
 **Prod project ref:** `syptbvgoahwbhxqotmdr`  
 **Preview project ref:** `livffvwtlwlyrfqetbwz`  
-**Status:** `NOT TESTED` against Production (agent must not query/apply Prod).
+**Readonly audit:** 2026-12-16 (SQL Editor, live re-audit) — see `supabase/verify-prod-pre-migration-readonly.sql`  
+**Execution dossier:** `production-migration-execution-dossier.md`
 
-Assume Production may still be near the pre–stripe-test schema (`main` era). Treat every apply as a human Dashboard SQL Editor action after backup.
+## Observed Production state (readonly live 2026-12-16)
+
+| Object | Present? |
+| --- | --- |
+| `public.subscriptions` | **yes** (8 cols — **no** `stripe_grace_expires_at`) |
+| `public.stripe_events` | **yes** |
+| `mark_stripe_past_due` | **yes** (legacy billing body — **no** grace) |
+| `expire_stripe_payment_graces()` | **no** |
+| `effective_subscription_plan` | **no** |
+| `record_generation(4)` | **yes** |
+| `record_generation(5)` / `record_image_*(5)` | **no** |
+| `public.usage_media_months` | **no** |
+| `image_plan_limit` | **no** |
+| `tool_min_plan` / `creations` / `creations_tool_check` | **yes** |
+| `public.api_rate_windows` (+ locks/idempotency/cost) | **no** |
+| `public.marketing_calendars` (+ posts/campaigns) | **no** |
+| `public.organizations` / members | **no** |
+| `public.shopify_connections` | **no** |
+| bucket `creation-images` / `creation-videos` | **no** |
+
+**Implication:** skip `add-stripe-billing.sql`. Apply steps **1→10** (+ optional 11).  
+**Preview:** all plan objects present after rehearsal (calendar included). Tests unitaires 97/97.
 
 ## Never apply on Production
 
@@ -13,38 +35,49 @@ Assume Production may still be near the pre–stripe-test schema (`main` era). T
 | `preview-auth.config.toml` | Preview Auth URLs only |
 | `APPLY-PREVIEW-*.md` / `PREVIEW-APPLY-*.sql` | Operator checklists for Preview |
 | `verify-*-preview*.sql` / `diagnose-*.sql` | Readonly/tools; some are Preview-labeled |
-| `create-image-rpc-preview.sql` | Preview variant — prefer `add-image-creation-rpc.sql` for Prod |
+| `create-image-rpc-preview.sql` | Prefer `add-image-creation-rpc.sql` for Prod |
 | `scripts/apply-preview-*.mjs` | Refuse Prod host, but never point at Prod |
 
-## Recommended apply order (human)
+## Recommended apply order (human — updated)
 
-| # | File | Objective | Tables / objects | Risk | Pre-checks | Rollback |
-| --- | --- | --- | --- | --- | --- | --- |
-| 0 | Snapshot | Backup | — | — | Supabase backup / PITR | Restore snapshot |
-| 1 | `add-stripe-billing.sql` | Subscriptions + stripe_events | billing tables | Medium | Confirm no conflicting tables | Drop new tables (destructive) |
-| 2 | `add-stripe-payment-grace.sql` | Grace columns / logic | subscriptions | Medium | Billing present | Reverse ALTER carefully |
-| 3 | `harden-stripe-grace-entitlements.sql` | Entitlement functions | RPCs | Low–Med | Grace applied | OR REPLACE prior fn |
-| 4 | `harden-stripe-paused-entitlements-v1.sql` | paused → free | `effective_subscription_plan` | Low | Review paused semantics | OR REPLACE prior |
-| 5 | `sync-plan-access-v2.sql` | Quota matrix sync | RPCs / quotas | Medium | Align with `plan-access.ts` | Prior function versions |
-| 6 | `add-image-creation-rpc.sql` | Image debit + storage hooks | RPCs, bucket policies | Medium | Storage bucket plan | Drop RPC / policies |
-| 7 | `add-marketing-calendar.sql` | Calendar Pro | calendar tables | Low | — | Drop tables |
-| 8 | `add-api-request-guards.sql` | DB rate/idempotency | guard tables | Medium | Large SQL — review | Drop tables |
-| 9 | `add-organizations-v1.sql` | Business orgs | orgs, members, invites, establishments | **High** | Only if Business launch | Complex — prefer restore |
-| 10 | `add-org-shared-quotas-v1.sql` | Shared org quotas | RPCs | High | Orgs present | Restore |
-| 11 | `fix-org-service-role-grants-v1.sql` | service_role grants | grants | Medium | Orgs | Revoke grants |
-| 12 | `add-org-primary-unique-v1.sql` | Unique primary establishment | index | **High if dupes** | Run verify-org-primary-duplicates | Drop index |
-| — | `add-shopify-*.sql` | Shopify | connections/log | Medium | **Defer** (gated) | Drop tables |
-| — | `add-video-storage-v1.sql` | `creation-videos` bucket | storage | Medium | **Defer** | Drop policies/bucket |
+| # | File | Objective | Depends on | Code consumers | Risk | Pre-checks | Rollback |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | Snapshot / `pg_dump` | Backup (Free = **no** scheduled backups) | — | — | — | Dump file or Pro upgrade | Restore |
+| ~~1~~ | ~~`add-stripe-billing.sql`~~ | ~~subscriptions + stripe_events~~ | — | — | — | **SKIP — already present** | — |
+| 1 | `add-stripe-payment-grace.sql` | Grace column + mark/expire RPCs | `subscriptions` | `/api/billing/expire-graces`, Stripe webhook past_due | Medium | Confirm table exists | Reverse ALTER / drop new fns carefully |
+| 2 | `harden-stripe-grace-entitlements.sql` | Entitlement fns | Grace applied | Billing entitlements | Low–Med | Grace applied | `CREATE OR REPLACE` prior |
+| 3 | `harden-stripe-paused-entitlements-v1.sql` | paused → free | grace col | Plan gate | Low | Review paused semantics | OR REPLACE prior |
+| 4 | `sync-plan-access-v2-lowlock.sql` **puis** reste de `sync-plan-access-v2.sql` (sans DROP/ADD CHECK) | Quota matrix + `usage_media_months` | Billing + entitlements | `app/api/generate`, plan-access | **Lower lock** (NOT VALID → VALIDATE) | Align `lib/billing/plan-access.ts` | Prior fn versions |
+| 5 | `add-image-creation-rpc.sql` | Image debit 4-arg + `creation-images` | sync-plan-access-v2 | `app/api/media/image`, PLV | Medium | Bucket plan | Drop RPC / policies |
+| 6 | `add-marketing-calendar.sql` | Calendar Pro | — | marketing routes | Low | — | Drop tables |
+| 7 | `add-api-request-guards.sql` | DB rate/idempotency | — | API guards | Medium | Review large SQL | Drop tables |
+| 8 | `add-organizations-v1.sql` | Business orgs | — | `app/api/org/*`, establishments | **High** | Business launch only | Prefer restore |
+| 9 | **`add-org-shared-quotas-compat-v1.sql`** (pas le DROP brutal) | Shared org quotas ; **4-arg wrappers** → 5-arg | Orgs + image RPC | generate/image with org | Medium | Prefer after app sends `p_establishment_id` | Drop wrappers later |
+| 10 | `fix-org-service-role-grants-v1.sql` | service_role grants | Orgs | Admin invites/bootstrap | Medium | Orgs + **SERVICE_ROLE env** | Revoke |
+| 11 | `add-org-primary-unique-v1.sql` | Unique primary | Orgs | Establishments | **High if dupes** | duplicates query = 0 rows | Drop index |
+| — | `add-shopify-*.sql` | Shopify | Orgs optional | `app/api/shopify/*` (gated) | Medium | **Defer** | Drop |
+| — | `add-video-storage-v1.sql` | `creation-videos` | — | video routes (gated) | Medium | **Defer** | Drop |
 
-## RLS / Storage / RPC focus
+## Code ↔ SQL dependency map (main)
 
-- **RLS:** org tables force RLS; Shopify revoke anon/authenticated; video bucket private select/delete own, no authenticated insert.
-- **Buckets:** `creation-images` (images RPC path); `creation-videos` optional later.
-- **Quotas:** `record_generation`, `record_image_creation`, org shared variants — must match app.
-- **Images/PLV:** image debit on save; PLV background must not debit (code already gates).
+| App surface | Requires DB object | Migration step |
+| --- | --- | --- |
+| Stripe webhook + grace cron | `subscriptions`, grace col, `expire_stripe_payment_graces` | 1–2 |
+| Text generate debit (pre-org) | `record_generation(4)` | 2 |
+| Text/image debit (post-org) | `record_*(5)` | 9 |
+| Image / PLV save debit | `record_image_creation`, `creation-images` | 5 (+ 9) |
+| Org invites/members | `organizations`, `organization_*` | 8–10 |
+| Shopify APIs | `shopify_connections` | deferred |
+| Video | video bucket | deferred |
+| Admin client | `SUPABASE_SERVICE_ROLE_KEY` env (not SQL) | Vercel |
 
-## Verification after each apply (human, readonly)
+## Verification
 
-- `\dt` / `to_regclass` / `to_regprocedure` for expected objects.
-- Spot-check RLS enabled + forced where documented.
-- No agent `apply-preview-sql` against Prod.
+```text
+Before:  supabase/verify-prod-pre-migration-readonly.sql
+After each step: supabase/verify-prod-post-steps-readonly.sql  (section stepN_*)
+Anytime: supabase/verify-prod-schema-readonly.sql
+Full runbook: docs/production-launch/production-migration-execution-dossier.md
+```
+
+Never `apply-preview-sql` against Prod.

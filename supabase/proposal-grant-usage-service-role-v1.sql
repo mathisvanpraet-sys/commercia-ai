@@ -1,0 +1,3 @@
+-- SUPERSEDED by supabase/fix-usage-service-role-grants-v1.sql
+-- Apply that file on Preview (livffvwtlwlyrfqetbwz) only — never Production
+-- without a separate explicit GO.
