@@ -3,7 +3,7 @@ import { accountContext } from "@/lib/server/account-source";
 import { prepareVerification } from "@/lib/server/store";
 import { authSignupRedirectTo } from "@/lib/auth/redirects";
 import { appOrigin } from "@/lib/site";
-import { createSupabaseRouteClient } from "@/lib/supabase/route";
+import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { NextResponse } from "next/server";
 
 const acceptedUnauth =
@@ -33,14 +33,14 @@ export async function POST(request: Request) {
         { status: 429 },
       );
     }
-    const route = await createSupabaseRouteClient();
-    if (!route) {
+    const mailer = createAuthMailerClient();
+    if (!mailer) {
       return NextResponse.json(
         { error: "La confirmation est indisponible pour le moment." },
         { status: 503 },
       );
     }
-    const { error } = await route.supabase.auth.resend({
+    const { error } = await mailer.auth.resend({
       type: "signup",
       email: emailFromBody,
       options: { emailRedirectTo: redirectTo },
@@ -61,7 +61,14 @@ export async function POST(request: Request) {
     }
     const email = context.authUser.email;
     if (!email) return NextResponse.json({ error: "Adresse e-mail introuvable." }, { status: 400 });
-    const { error } = await context.supabase.auth.resend({
+    const mailer = createAuthMailerClient();
+    if (!mailer) {
+      return NextResponse.json(
+        { error: "La confirmation est indisponible pour le moment." },
+        { status: 503 },
+      );
+    }
+    const { error } = await mailer.auth.resend({
       type: "signup",
       email,
       options: { emailRedirectTo: redirectTo },

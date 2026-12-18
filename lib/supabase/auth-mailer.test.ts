@@ -11,6 +11,23 @@ test("auth mailer client forces implicit flow (not @supabase/ssr PKCE)", async (
   assert.doesNotMatch(src, /createServerClient|createBrowserClient|createSupabaseServerClient/);
 });
 
+test("register and verification use implicit mailer client (Gmail-safe signup links)", async () => {
+  const register = await readFile(
+    new URL("../../app/api/auth/register/route.ts", import.meta.url),
+    "utf8",
+  );
+  const verification = await readFile(
+    new URL("../../app/api/auth/verification/route.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(register, /createAuthMailerClient/);
+  assert.match(register, /mailer\.auth\.signUp/);
+  assert.doesNotMatch(register, /route\.supabase\.auth\.signUp/);
+  assert.match(verification, /createAuthMailerClient/);
+  assert.match(verification, /mailer\.auth\.resend/);
+  assert.doesNotMatch(verification, /route\.supabase\.auth\.resend/);
+});
+
 test("forgot route uses auth mailer implicit client and blocks sends by default", async () => {
   const forgot = await readFile(
     new URL("../../app/api/auth/forgot/route.ts", import.meta.url),

@@ -26,7 +26,8 @@ Mode **démo** (Paramètres) : textes d’exemple, **sans** OpenAI, **sans** dé
 - URL publique Vercel (domaine custom hors scope sans GO).
 - Stripe **TEST** côté équipe ; **pas** de paiement Live.
 - Gel Vercel Prod : builds ignorés tant que gel actif.
-- Confirmation e-mail / reset : dépendent de la config Auth / SMTP ; délais ou spam possibles.
+- Confirmation e-mail / reset Preview : SMTP custom actif ; délais ou spam possibles. Toujours ouvrir le lien depuis la boîte du testeur.
+- Accès Preview : Vercel Authentication reste active — invitation nominative requise.
 - Pages légales : brouillons / soft-launch — ne pas traiter comme validation juridique finale.
 
 ## Comportements attendus (pas des régressions)

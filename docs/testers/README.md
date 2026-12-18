@@ -16,6 +16,11 @@
 | [limites-connues.md](./limites-connues.md) | Fonctionnalités indisponibles / non opérationnelles |
 | [recuperation-wip-seo.md](./recuperation-wip-seo.md) | Récupération WIP + SEO `32fb4e5` (17/12/2026) |
 | [email-resend-status.md](./email-resend-status.md) | État Resend / SMTP / recovery (sans secrets) |
+| [preview-access-invitation.md](./preview-access-invitation.md) | Accès Preview sans désactiver la protection |
+| [feedback-sql-preview-apply.md](./feedback-sql-preview-apply.md) | SQL `tester_feedback` préparé, non appliqué |
+| [legal-missing-human-validation.md](./legal-missing-human-validation.md) | Infos légales manquantes — validation humaine |
+| [free-quota-fixtures.md](./free-quota-fixtures.md) | Fixtures Free isolées pour tests quotas |
+| [ouverture-controlee-rapport.md](./ouverture-controlee-rapport.md) | Rapport d’ouverture contrôlée Preview |
 | [images-premium-status.md](./images-premium-status.md) | Images Premium (sans dépense OpenAI) |
 
 ## Règles absolues (équipe)
@@ -28,7 +33,8 @@
 ## Invitation type (interne)
 
 > Bonjour, merci de tester Commercia AI.  
-> Site : https://commercia-ai-one.vercel.app  
+> Environnement **Preview** (pas la Production `commercia-ai-one.vercel.app`).  
+> Accès : invitation Vercel (voir [preview-access-invitation.md](./preview-access-invitation.md)) — la protection Vercel Authentication reste active.  
 > Suivez le parcours : `docs/testers/parcours-testeurs.md` (ou le résumé envoyé par e-mail).  
 > Shopify et vidéos IA ne sont **pas** disponibles pour le moment.  
-> Envoyez vos retours avec la grille « Bug bloquant / important / UX / idée / commercial ».
+> Envoyez vos retours via `/retours` ou la grille « Bug bloquant / important / UX / idée / commercial ».

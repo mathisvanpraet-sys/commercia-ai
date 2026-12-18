@@ -7,7 +7,7 @@ Complément opérationnel du [parcours-testeurs.md](./parcours-testeurs.md).
 | # | Zone | Actions |
 | --- | --- | --- |
 | A | Accueil / Tarifs | Lire offres, FAQ quotas, mentions « Prévu » |
-| B | Inscription / Connexion | Créer un compte, se reconnecter, mot de passe oublié *(si testé)* |
+| B | Inscription / Connexion | Créer un compte, confirmer l’e-mail, se reconnecter, mot de passe oublié |
 | C | Dashboard | Quotas, tips, liens vers outils |
 | D | Outils Free | Instagram, Facebook, Publications, Descriptions |
 | E | Mode démo | Activer dans Paramètres, générer, vérifier bandeau + non-débit |

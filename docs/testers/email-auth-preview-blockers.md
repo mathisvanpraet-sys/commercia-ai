@@ -1,31 +1,36 @@
-# E-mails Auth Preview — éléments manquants / portes humaines
+# E-mails Auth Preview — état observé
 
 **Projet :** `livffvwtlwlyrfqetbwz` uniquement.  
 **Interdit :** Production `syptbvgoahwbhxqotmdr`, e-mails commerçants, affichage de secrets.
 
-## Déjà prêt (non secret)
+## Observé le 2026-12-18 (Preview)
 
 | Élément | État |
 | --- | --- |
-| Domaine Resend `commercia-ai.com` | Vérifié (docs ops) |
-| Snippet SMTP Preview | `scripts/preview-supabase-resend-smtp.md.snippet.txt` (host/port/user/sender — **pas** le mot de passe) |
-| Code forgot / recovery | Bloqué tant que `AUTH_RECOVERY_SENDS_ENABLED` unset |
-| Confirm signup | Via mailer Supabase par défaut (SMTP custom OFF) |
+| Custom SMTP Preview | **ON** — host `smtp.resend.com`, port `465`, user `resend`, sender `Commercia AI <noreply@commercia-ai.com>` |
+| Confirm email | ON (`mailer_autoconfirm: false`, `external_email: true`) |
+| Confirmation inscription | E-mail reçu sur boîte interne ; lien **implicit** (`token` + `type=signup`), pas `pkce_` |
+| Recovery | `POST /api/auth/forgot` → **200** `via: supabase_auth_smtp_implicit` |
+| Recovery E2E | E-mail reçu ; clic Gmail → `/reinitialiser` ; mot de passe mis à jour ; `login-new` 200 |
 
-## Manque pour un test d’envoi contrôlé sur Preview
+Les docs antérieures qui décrivaient SMTP OFF / recovery 503 sont **périmées** pour Preview.
 
-1. **Activer Custom SMTP** dans Supabase Dashboard → Auth → SMTP (Preview only) avec le mot de passe = clé Resend `re_…` collée **uniquement** dans le Dashboard (jamais Git / chat).
-2. **Boîte de test contrôlée** (jetable / inbox propriétaire) — aucune adresse commerçant.
-3. Vérifier réception d’un e-mail de confirmation (inscription ou renvoi `/api/auth/verification`).
-4. Seulement ensuite : `AUTH_RECOVERY_SENDS_ENABLED=1` sur **Preview** Vercel, puis tester forgot → reset.
+## Correctifs code (working tree, Preview CLI)
+
+- Inscription et renvoi de confirmation utilisent le mailer **implicit** (liens Gmail sans cookie PKCE).
+- Callback `/auth/recuperation` lit `search.type ?? hash.type` pour renvoyer un signup vers `/connexion` plutôt que `/reinitialiser`.
+
+Le déploiement Preview live `commercia-fma6zqjp7-…` contient le correctif mailer inscription. Le correctif `type` du callback n’est **pas** encore redéployé.
+
+## Reste humain
+
+- Ne pas activer SMTP Production sans GO.
+- `commercia-ai.com` : le domaine d’envoi Resend est utilisé ; le site marketing custom n’est pas l’URL testeurs.
+- Bounce historique Preview (15 déc.) : surveiller les prochains envois.
 
 ## Ne pas faire sans GO séparé
 
-- SMTP Prod ON  
-- `AUTH_RECOVERY_SENDS_ENABLED` Prod  
-- DNS / domaine custom Auth  
-- Envoi vers des clients réels  
-
-## Message testeurs (soft-launch)
-
-Confirmation d’e-mail possible (délai / spam). « Mot de passe oublié » peut rester indisponible tant que SMTP + flag Preview ne sont pas validés.
+- SMTP Prod ON
+- `AUTH_RECOVERY_SENDS_ENABLED` Prod
+- DNS / domaine custom Auth
+- Envoi vers des clients réels

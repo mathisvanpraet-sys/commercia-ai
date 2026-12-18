@@ -17,7 +17,9 @@ test("register and verification emailRedirectTo both use AUTH_CALLBACK_PATH sign
     "utf8",
   );
   assert.match(register, /authSignupRedirectTo/);
+  assert.match(register, /createAuthMailerClient/);
   assert.match(verification, /authSignupRedirectTo/);
+  assert.match(verification, /createAuthMailerClient/);
   assert.match(forgot, /authRecoveryRedirectTo/);
   assert.match(forgot, /resetPasswordForEmail/);
   assert.match(forgot, /via:\s*"supabase_auth_smtp_implicit"/);

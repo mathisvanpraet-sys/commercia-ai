@@ -1,6 +1,7 @@
 import { authSignupRedirectTo } from "@/lib/auth/redirects";
 import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { appOrigin } from "@/lib/site";
+import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { accountFromAuthUser, authErrorMessage } from "@/lib/supabase/session-account";
@@ -31,11 +32,13 @@ export async function POST(request: Request) {
   }
 
   const route = await createSupabaseRouteClient();
-  if (!route) {
+  const mailer = createAuthMailerClient();
+  if (!route || !mailer) {
     return NextResponse.json({ error: "L'inscription est indisponible pour le moment." }, { status: 503 });
   }
 
-  const { data, error } = await route.supabase.auth.signUp({
+  // Implicit mailer: confirmation links must work from Gmail without a PKCE verifier cookie.
+  const { data, error } = await mailer.auth.signUp({
     email,
     password,
     options: {
@@ -57,21 +60,25 @@ export async function POST(request: Request) {
             debugStatus: typeof error?.status === "number" ? error.status : null,
           }
         : {};
-    return route.applyCookies(
-      NextResponse.json(
-        { error: authErrorMessage(error?.code, error?.message ?? ""), ...previewDebug },
-        { status },
-      ),
+    return NextResponse.json(
+      { error: authErrorMessage(error?.code, error?.message ?? ""), ...previewDebug },
+      { status },
     );
   }
 
   if (!data.session) {
-    return route.applyCookies(
-      NextResponse.json({
-        account: accountFromAuthUser(data.user),
-        confirmationRequired: true,
-      })
-    );
+    return NextResponse.json({
+      account: accountFromAuthUser(data.user),
+      confirmationRequired: true,
+    });
+  }
+
+  const { error: sessionError } = await route.supabase.auth.setSession({
+    access_token: data.session.access_token,
+    refresh_token: data.session.refresh_token,
+  });
+  if (sessionError) {
+    return NextResponse.json({ error: "L'inscription est indisponible pour le moment." }, { status: 503 });
   }
 
   const loaded = await ensureSupabaseAccount(route.supabase, data.user);
