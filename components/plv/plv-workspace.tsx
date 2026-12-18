@@ -1206,7 +1206,7 @@ export function PlvWorkspace() {
               {loading
                 ? "Génération du fond…"
                 : lockedByOps
-                  ? "Bientôt disponible"
+                  ? "Indisponible pour le moment"
                   : lockedByPlan
                     ? `Réservé ${minPlanLabel("premium")}`
                     : "Générer l'affiche"}

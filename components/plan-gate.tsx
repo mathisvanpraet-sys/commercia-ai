@@ -41,7 +41,7 @@ export function PlanGate({
     ? `Inclus à partir de l'offre ${target}.`
     : toolSlug === "videos" || toolSlug === "shopify"
       ? "Indisponible pour le moment. Aucune action n'est facturée."
-      : "Bientôt disponible — aucune génération n'est facturée tant que l'outil n'est pas opérationnel.";
+      : "Indisponible pour le moment — aucune génération n'est facturée tant que l'outil n'est pas opérationnel.";
 
   return (
     <div className="relative overflow-hidden rounded-[1.25rem] border border-line bg-card">

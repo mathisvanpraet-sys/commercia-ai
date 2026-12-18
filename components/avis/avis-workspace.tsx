@@ -434,7 +434,7 @@ export function AvisWorkspace() {
           {loading
             ? "Analyse en cours…"
             : lockedByOps
-              ? "Bientôt disponible"
+              ? "Indisponible pour le moment"
               : lockedByPlan
                 ? `Réservé ${minPlanLabel("premium")}`
                 : "Générer mes réponses"}

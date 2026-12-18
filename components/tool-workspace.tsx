@@ -375,7 +375,7 @@ function Workspace({ tool }: { tool: Tool }) {
               ? "Création du visuel…"
               : "Rédaction en cours…"
             : lockedByOps
-              ? "Bientôt disponible"
+              ? "Indisponible pour le moment"
               : lockedByPlan
                 ? `Réservé ${minPlanLabel(tool.minPlan)}`
                 : isImageTool

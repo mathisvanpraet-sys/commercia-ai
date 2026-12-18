@@ -266,7 +266,7 @@ export default function Dashboard() {
                 <h2 className="text-sm font-semibold">{quota.label}</h2>
                 <span className="badge-glow rounded-full px-3 py-1 text-xs font-semibold text-electric">
                   {!quota.operational
-                    ? "Bientôt"
+                    ? "Indisponible"
                     : account
                       ? `${quota.used} / ${quota.limit}`
                       : "—"}
@@ -478,7 +478,7 @@ export default function Dashboard() {
                     const badge = !planOk
                       ? `Verrouillé · ${minPlanLabel(tool.minPlan)}`
                       : !opsOk
-                        ? "Bientôt"
+                        ? "Indisponible"
                         : minPlanLabel(tool.minPlan);
                     return (
                       <Link

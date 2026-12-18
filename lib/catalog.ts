@@ -528,7 +528,7 @@ export const tools: Tool[] = [
     slug: "shopify",
     title: "Connexion Shopify",
     menu: "Shopify",
-    summary: "Connectez votre boutique pour lire les produits et préparer des textes (validation humaine).",
+    summary: "Connexion boutique indisponible pour le moment. Aucune lecture ni publication Shopify.",
     description:
       "La connexion Shopify n'est pas encore ouverte. Aucune boutique n'est lue ni modifiée tant que l'application officielle n'est pas activée.",
     minPlan: getToolAccess("shopify")?.minPlan ?? "business",

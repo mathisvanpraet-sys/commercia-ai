@@ -24,8 +24,10 @@ test("app shell surfaces demo badge and Indispo for videos/shopify", async () =>
   const src = await readFile(new URL("../../components/app-shell.tsx", import.meta.url), "utf8");
   assert.match(src, /Mode démo · textes sans crédit/);
   assert.match(src, /Indispo/);
-  assert.match(src, /videos/);
-  assert.match(src, /shopify/);
+  assert.match(src, /Vidéos indisponibles/);
+  const nav = await readFile(new URL("../../lib/navigation.ts", import.meta.url), "utf8");
+  assert.match(nav, /videos/);
+  assert.match(nav, /shopify/);
 });
 
 test("testers pack documents parcours and email limits", async () => {
@@ -33,6 +35,18 @@ test("testers pack documents parcours and email limits", async () => {
   assert.match(readme, /parcours-testeurs\.md/);
   assert.match(readme, /email-resend-status\.md/);
   assert.match(readme, /Shopify/);
+});
+
+test("videos and shopify merchant screens stay unavailable without fake forms", async () => {
+  const videos = await readFile(new URL("../../components/video/video-workspace.tsx", import.meta.url), "utf8");
+  const shopify = await readFile(new URL("../../components/shopify/shopify-workspace.tsx", import.meta.url), "utf8");
+  const catalog = await readFile(new URL("../../lib/catalog.ts", import.meta.url), "utf8");
+  assert.match(videos, /La génération vidéo n&apos;est pas ouverte/);
+  assert.doesNotMatch(videos, /Lancer la génération/);
+  assert.doesNotMatch(videos, /VIDEO_PROVIDER/);
+  assert.match(shopify, /La connexion Shopify n&apos;est pas ouverte/);
+  assert.doesNotMatch(shopify, /Connecter via OAuth/);
+  assert.match(catalog, /Connexion boutique indisponible/);
 });
 
 test("first-tester onboarding and feedback surfaces exist", async () => {

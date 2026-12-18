@@ -234,7 +234,7 @@ export default function Home() {
             <ol className="mt-8 grid gap-4 md:grid-cols-3">
               {[
                 ["1", "Vous décrivez", "Le commerce, le produit et le canal. Rien de plus."],
-                ["2", "Commercia prépare", "Texte, visuel ou affiche — en démo ou en mode réel selon vos paramètres."],
+                ["2", "Commercia prépare", "Textes en démo ou en mode réel. Visuels et affiches : générations image Premium."],
                 ["3", "Vous gardez le contrôle", "Copiez, téléchargez, composez le texte exact. Historique lié à votre compte."],
               ].map(([step, title, text], index) => (
                 <li

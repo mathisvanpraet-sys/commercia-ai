@@ -466,7 +466,7 @@ export function CalendarWorkspace() {
         {loading
           ? "Génération des 30 jours…"
           : lockedByOps
-            ? "Bientôt disponible"
+            ? "Indisponible pour le moment"
             : lockedByPlan
               ? `Réservé ${minPlanLabel("pro")}`
               : "Générer mon calendrier marketing"}

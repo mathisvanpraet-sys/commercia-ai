@@ -142,7 +142,7 @@ export async function POST(request: Request) {
         {
           error:
             gate.reason === "not_operational"
-              ? "La génération vidéo n'est pas opérationnelle (fournisseur non configuré)."
+              ? "La génération vidéo n'est pas disponible pour le moment."
               : "Votre offre ne permet pas cet outil vidéo.",
           readiness: VIDEO_INTEGRATION,
         },

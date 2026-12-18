@@ -143,11 +143,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                     <span className="flex-1">{tool.menu}</span>
                     {!unlocked && (
                       <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
-                        {!planOk
-                          ? minPlanLabel(tool.minPlan)
-                          : tool.slug === "videos" || tool.slug === "shopify"
-                            ? "Indispo"
-                            : "Bientôt"}
+                        {!planOk ? minPlanLabel(tool.minPlan) : "Indispo"}
                       </span>
                     )}
                   </Link>
