@@ -323,11 +323,16 @@ async function main() {
   const cancel = ops("cancel_subscription", { userId, subscriptionId });
   record(
     "10_cancel_to_free",
-    cancel.status === 200 && cancel.json?.ok === true && cancel.json?.effectivePlan === "free",
+    cancel.status === 200 &&
+      cancel.json?.effectivePlan === "free" &&
+      (cancel.json?.ok === true ||
+        cancel.json?.subscription?.stripe_status === "canceled"),
     {
       effectivePlan: cancel.json?.effectivePlan ?? null,
       textLimit: cancel.json?.textLimit ?? null,
       stripeStatus: cancel.json?.subscription?.stripe_status ?? null,
+      syncApplied: cancel.json?.syncApplied ?? null,
+      okFlag: cancel.json?.ok ?? null,
     },
   );
   record("10_quota_after_cancel", cancel.json?.textLimit === EXPECTED_LIMITS.free, {

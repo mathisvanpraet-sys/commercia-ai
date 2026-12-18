@@ -461,11 +461,17 @@ export async function POST(request: Request) {
     );
     const sub = await readSubRow(admin, userId);
     const eff = await effectivePlan(admin, userId);
+    // End-state wins: a live Stripe→Preview webhook may have applied first (same Supabase).
+    const endStateOk =
+      canceled.status === "canceled" &&
+      eff.plan === "free" &&
+      (sub.data?.stripe_status === "canceled" || !sub.data?.stripe_subscription_id);
     return NextResponse.json({
-      ok: canceled.status === "canceled" && sync.applied && eff.plan === "free",
+      ok: endStateOk,
       subscriptionStatus: canceled.status,
       decisionAction: decision.action,
       sync,
+      syncApplied: sync.applied,
       subscription: redactSub(sub.data as Record<string, unknown> | null),
       effectivePlan: eff.plan,
       textLimit: TEXT_QUOTAS.free,
