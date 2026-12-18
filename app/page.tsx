@@ -30,7 +30,7 @@ const solutions = [
   },
   {
     title: "Visuels + texte exact",
-    text: "Image IA photoréaliste, puis prix, slogan et dates composés de façon déterministe pour rester exacts.",
+    text: "L'image est générée, puis le prix et le slogan sont ajoutés ensuite pour rester exacts.",
   },
   {
     title: "Un espace unique",
@@ -104,8 +104,8 @@ export default function Home() {
                 </span>
               </h1>
               <p className="mt-6 max-w-xl text-lg leading-8 text-muted">
-                Préparez publications, descriptions, promotions, visuels et affiches sans y passer la soirée.
-                Des quotas clairs, un historique partagé, un abonnement que vous contrôlez.
+                Pour une boulangerie, un restaurant, un salon, un magasin ou un commerce alimentaire :
+                préparez publications, descriptions et promotions sans y passer la soirée.
               </p>
               <MarketingHeroCtas />
             </div>
@@ -201,8 +201,7 @@ export default function Home() {
               Les outils opérationnels aujourd&apos;hui
             </h2>
             <p className="mt-3 text-sm text-muted">
-              Vidéos IA et Shopify sont accessibles en espace dédié, mais restent non opérationnels tant que
-              le fournisseur / la config Preview n&apos;est pas validée (pas de fausse disponibilité).
+              Vidéos IA et Shopify restent indisponibles pour le moment. Aucun rendu fictif n&apos;est proposé.
             </p>
           </div>
           <div className="mt-10 grid gap-4 md:grid-cols-2">

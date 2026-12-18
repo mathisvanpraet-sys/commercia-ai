@@ -1,9 +1,9 @@
 # Programme premiers testeurs — Commercia AI
 
-**Statut :** prêt pour invitation de commerçants volontaires (soft-launch).  
-**Environnement public :** https://commercia-ai-one.vercel.app  
+**Statut :** préparation Preview des premiers testeurs — **aucun commerçant n’a encore testé** dans ce cycle.  
+**Environnement de test :** Preview Vercel (branche `prep/finalization-launch-20261218`) — pas la Production.  
 **Paiements :** Stripe **TEST** uniquement — aucune carte réelle / Live.  
-**Gel Vercel :** actif (Don’t build anything + `exit 0`) — aucun redeploy sans GO explicite.
+**Gel Vercel Production :** actif — aucun déploiement Production.
 
 ## Documents
 

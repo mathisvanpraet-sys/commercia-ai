@@ -118,11 +118,11 @@ export const tools: Tool[] = [
     menu: "Instagram",
     summary: "Un post court, visuel, prêt à coller sur Instagram.",
     description:
-      "Indiquez votre commerce et le sujet. Commercia prépare une publication Instagram avec une accroche, un appel à l'action et des hashtags.",
+      "Indiquez votre commerce et le sujet (fournée, plat du jour, coupe, arrivage…). Commercia prépare une publication Instagram avec une accroche, un appel à l'action et des hashtags.",
     minPlan: "free",
     fields: [
-      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
-      { name: "sujet", label: "Produit ou actualité", placeholder: "Nouvelle collection de manteaux en laine" },
+      { name: "commerce", label: "Nom du commerce", placeholder: "Boulangerie du Parc" },
+      { name: "sujet", label: "Produit ou actualité", placeholder: "Fournée du matin, plat du jour, nouvelle coupe…" },
       {
         name: "style",
         label: "Ton",
@@ -141,8 +141,8 @@ export const tools: Tool[] = [
       "Décrivez ce que vous voulez annoncer. Commercia rédige une publication Facebook claire, avec une invitation à passer en boutique.",
     minPlan: "free",
     fields: [
-      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
-      { name: "sujet", label: "Produit ou actualité", placeholder: "Ouverture exceptionnelle dimanche" },
+      { name: "commerce", label: "Nom du commerce", placeholder: "Bistrot Clarisse" },
+      { name: "sujet", label: "Produit ou actualité", placeholder: "Plat du jour, fournée, nouvelle coupe…" },
       {
         name: "style",
         label: "Ton",
@@ -164,12 +164,12 @@ export const tools: Tool[] = [
       {
         name: "commerce",
         label: "Nom du commerce",
-        placeholder: "Maison Albane",
+        placeholder: "Salon Camille",
       },
       {
         name: "sujet",
         label: "Produit ou actualité",
-        placeholder: "Nouvelle collection de manteaux en laine",
+        placeholder: "Arrivage de saison, fournée, plat du jour…"
       },
       {
         name: "reseau",
@@ -371,7 +371,7 @@ export const tools: Tool[] = [
       "Décrivez votre produit, choisissez le format et le style. L'image est générée par IA (sans texte approximatif), puis vous composez prix, slogan et dates exacts en overlay. Le quota image n'est débité qu'après une génération réussie.",
     minPlan: getToolAccess("visuels")?.minPlan ?? "premium",
     fields: [
-      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
+      { name: "commerce", label: "Nom du commerce", placeholder: "Épicerie du Marché" },
       { name: "produit", label: "Nom du produit", placeholder: "Sac cabas camel" },
       {
         name: "description",

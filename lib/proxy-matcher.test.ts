@@ -10,4 +10,5 @@ test("proxy matcher protects Business pages marketing and etablissements", async
   assert.match(src, /\/outils\/:path\*/);
   assert.match(src, /\/marketing\/:path\*/);
   assert.match(src, /\/etablissements\/:path\*/);
+  assert.match(src, /\/retours\/:path\*/);
 });

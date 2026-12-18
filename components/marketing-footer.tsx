@@ -37,8 +37,11 @@ export function MarketingFooter() {
               <Link href="/dashboard" className="hover:text-ink">
                 Tableau de bord
               </Link>
-              <Link href="/outils" className="hover:text-ink">
+              <Link href="/outils/instagram" className="hover:text-ink">
                 Mes outils
+              </Link>
+              <Link href="/retours" className="hover:text-ink">
+                Vos retours
               </Link>
               <Link href="/parametres" className="hover:text-ink">
                 Mon compte

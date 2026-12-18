@@ -229,6 +229,11 @@ function Workspace({ tool }: { tool: Tool }) {
   }
 
   async function generate() {
+    const missing = tool.fields.find((field) => !(values[field.name] ?? "").trim());
+    if (missing) {
+      setError(`Renseignez le champ « ${missing.label} » avant de créer.`);
+      return;
+    }
     setLoading(true);
     setError("");
     setResult("");
@@ -374,8 +379,8 @@ function Workspace({ tool }: { tool: Tool }) {
               : lockedByPlan
                 ? `Réservé ${minPlanLabel(tool.minPlan)}`
                 : isImageTool
-                  ? "Générer le visuel"
-                  : "Générer"}
+                  ? "Créer le visuel"
+                  : "Créer ma publication"}
         </button>
         <button type="button" onClick={restart} className="btn-secondary">
           Recommencer
@@ -399,7 +404,7 @@ function Workspace({ tool }: { tool: Tool }) {
           {account
             ? account.isAdmin
               ? `Mode test administrateur · texte ${account.used} / ${account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · mode réel`
-              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos ${account.quotas?.videos.used ?? 0} / ${account.quotas?.videos.limit ?? 0} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
+              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · ${account.mode === "demo" ? "mode démo (0 crédit)" : "mode réel (1 crédit si succès)"}`
             : accountUnavailable
               ? "Compte temporairement indisponible. Rechargez la page pour réessayer."
               : "Chargement de votre offre…"}

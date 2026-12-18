@@ -68,5 +68,6 @@ export const config = {
     "/outils/:path*",
     "/marketing/:path*",
     "/etablissements/:path*",
+    "/retours/:path*",
   ],
 };

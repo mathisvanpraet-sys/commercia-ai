@@ -2,7 +2,7 @@
 
 Parcours simple pour un commerçant qui découvre le SaaS. Durée indicative : **20–40 minutes**.
 
-**URL :** https://commercia-ai-one.vercel.app
+**URL :** Preview Vercel de la branche de finalisation (lien communiqué à l’invitation). Pas la Production.
 
 ---
 
@@ -92,8 +92,9 @@ Parcours simple pour un commerçant qui découvre le SaaS. Durée indicative : *
 
 ## 9. Retour d’expérience
 
-1. Noter ce qui a été fluide / confus / bloquant.
-2. Classer chaque point (voir [suivi-retours.md](./suivi-retours.md)).
-3. Envoyer le retour selon les consignes du [guide-test.md](./guide-test.md).
+1. Une fois connecté, ouvrir **Vos retours** (`/retours`).
+2. Choisir : problème, point apprécié, ou amélioration.
+3. Envoyer un message court (sans mot de passe ni données clients).
+4. Le retour est enregistré et lié au compte.
 
 **Merci** — votre retour priorise les corrections avant l’ouverture plus large.

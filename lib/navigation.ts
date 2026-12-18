@@ -67,6 +67,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     links: [
       { href: "/tarifs", label: "Mon abonnement" },
       { href: "/parametres", label: "Paramètres" },
+      { href: "/retours", label: "Vos retours" },
       { href: "/parametres/equipe", label: "Équipe", minPlan: "business" },
     ],
   },

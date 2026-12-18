@@ -117,8 +117,8 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       </h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         {registering
-          ? "Quelques secondes pour ouvrir votre espace commerçant. Offre Free : 5 textes / mois — activez le mode démo dans Paramètres pour essayer sans consommer vos crédits."
-          : "Retrouvez vos outils, votre offre et vos créations."}
+          ? "Créez votre espace en quelques secondes. Offre Free : 5 textes par mois. Après connexion, le tableau de bord vous guide vers votre première publication."
+          : "Retrouvez vos outils, vos quotas et vos créations."}
       </p>
 
       <div className="mt-8 space-y-4">

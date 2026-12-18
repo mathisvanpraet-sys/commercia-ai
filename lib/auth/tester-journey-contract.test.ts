@@ -34,3 +34,15 @@ test("testers pack documents parcours and email limits", async () => {
   assert.match(readme, /email-resend-status\.md/);
   assert.match(readme, /Shopify/);
 });
+
+test("first-tester onboarding and feedback surfaces exist", async () => {
+  const dashboard = await readFile(new URL("../../app/dashboard/page.tsx", import.meta.url), "utf8");
+  const outils = await readFile(new URL("../../app/outils/page.tsx", import.meta.url), "utf8");
+  const retours = await readFile(new URL("../../app/retours/page.tsx", import.meta.url), "utf8");
+  const nav = await readFile(new URL("../../lib/navigation.ts", import.meta.url), "utf8");
+  assert.match(dashboard, /Première création/);
+  assert.match(dashboard, /\/outils\/instagram/);
+  assert.match(outils, /redirect\("\/dashboard"\)/);
+  assert.match(retours, /\/api\/feedback/);
+  assert.match(nav, /\/retours/);
+});

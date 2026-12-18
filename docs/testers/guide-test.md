@@ -70,7 +70,7 @@ Voir le détail dans [limites-connues.md](./limites-connues.md).
 3. Classer : **Bug bloquant** · **Bug important** · **Amélioration UX** · **Nouvelle fonctionnalité** · **Suggestion commerciale**.
 4. Indiquer si le test était en **mode démo** ou **réel**.
 5. Ne pas envoyer de mots de passe ni de données clients réelles dans les retours.
-6. Canal : e-mail / message à l’équipe Commercia (compte testeur uniquement).
+6. Canal principal : page **Vos retours** (`/retours`) une fois connecté. N’envoyez pas de données clients.
 
 ## Checklist rapide avant envoi
 

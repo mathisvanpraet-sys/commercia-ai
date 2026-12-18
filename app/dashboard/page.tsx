@@ -159,7 +159,7 @@ export default function Dashboard() {
           </div>
           <div className="mobile-actions w-full lg:w-auto">
             <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
-              Nouvelle publication
+              Créer une publication
             </Link>
             {canImages ? (
               <>
@@ -208,6 +208,45 @@ export default function Dashboard() {
             {portalError}
           </p>
         )}
+
+        {account && creations.length === 0 ? (
+          <section className="mt-8 rounded-[1.5rem] border border-accent/30 bg-accent-soft/40 p-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">Première création</p>
+            <h2 className="mt-2 font-display text-3xl tracking-tight">Votre premier texte en 3 étapes</h2>
+            <ol className="mt-4 space-y-3 text-sm leading-6 text-ink">
+              <li>
+                <strong>1.</strong> Indiquez le nom de votre commerce dans{" "}
+                <Link href="/parametres" className="font-semibold text-electric">
+                  Paramètres
+                </Link>{" "}
+                (optionnel, mais plus clair).
+              </li>
+              <li>
+                <strong>2.</strong> Ouvrez Instagram, décrivez une actualité réelle (fournée, plat du jour,
+                coupe, arrivage) puis cliquez sur <strong>Créer ma publication</strong>.
+              </li>
+              <li>
+                <strong>3.</strong> Relisez le texte, copiez-le, puis retrouvez-le dans{" "}
+                <Link href="/creations" className="font-semibold text-electric">
+                  Mes créations
+                </Link>
+                .
+              </li>
+            </ol>
+            <p className="mt-4 text-sm leading-6 text-muted">
+              Offre Free : {textLimit || 5} textes ce mois-ci. Le mode démo (Paramètres) permet d&apos;essayer
+              sans consommer de crédit. Les vidéos IA et Shopify ne sont pas disponibles.
+            </p>
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
+                Créer ma première publication
+              </Link>
+              <Link href="/parametres" className="btn-secondary w-full sm:w-auto">
+                Vérifier le mode démo
+              </Link>
+            </div>
+          </section>
+        ) : null}
 
         <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {[
@@ -346,7 +385,7 @@ export default function Dashboard() {
             </div>
             {creations.length === 0 ? (
               <p className="mt-4 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-10 text-sm text-muted">
-                Aucune création pour le moment. Lancez une génération pour alimenter cet historique.
+                Aucune création pour le moment. Commencez par Instagram : décrivez votre commerce et une actualité, puis créez le texte.
               </p>
             ) : (
               <div className="mt-4 grid gap-4 md:grid-cols-2">
