@@ -53,10 +53,25 @@ test("image styles resolve legacy aliases", async () => {
 
 test("image provider config requires OPENAI_API_KEY", () => {
   const previous = process.env.OPENAI_API_KEY;
+  const prevEnv = process.env.VERCEL_ENV;
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevPublic = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.VERCEL_ENV = "production";
+  process.env.SUPABASE_URL = "https://syptbvgoahwbhxqotmdr.supabase.co";
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   delete process.env.OPENAI_API_KEY;
-  assert.equal(isImageProviderConfigured(), false);
-  process.env.OPENAI_API_KEY = "sk-test-not-a-real-key-0123456789";
-  assert.equal(isImageProviderConfigured(), true);
-  if (previous === undefined) delete process.env.OPENAI_API_KEY;
-  else process.env.OPENAI_API_KEY = previous;
+  try {
+    assert.equal(isImageProviderConfigured(), false);
+    process.env.OPENAI_API_KEY = "sk-test-not-a-real-key-0123456789";
+    assert.equal(isImageProviderConfigured(), true);
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+    if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevEnv;
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = prevUrl;
+    if (prevPublic === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = prevPublic;
+  }
 });

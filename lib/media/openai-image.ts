@@ -1,4 +1,7 @@
-import type { OpenAIImageSize } from "@/lib/media/image-formats";
+import { openaiFetch } from "../ai/openai-gateway.ts";
+import { isPreviewAiSpendLocked, mustSimulateAiProvider } from "../ai/runtime.ts";
+import { simulatedPngBytes } from "../ai/simulate.ts";
+import type { OpenAIImageSize } from "./image-formats.ts";
 
 const MODEL = "gpt-image-2.5-flare";
 /** Rendering quality — high improves realism vs medium; xhigh/max left opt-in (higher spend). */
@@ -11,6 +14,7 @@ const QUALITY = "high";
 const COMPLEXITY: "low" | "medium" | "high" | null = null;
 
 export function isImageProviderConfigured() {
+  if (isPreviewAiSpendLocked()) return true;
   const key = process.env.OPENAI_API_KEY?.trim() ?? "";
   return key.length >= 20;
 }
@@ -60,6 +64,10 @@ export async function generateOpenAIImage(input: {
   prompt: string;
   size: OpenAIImageSize;
 }): Promise<{ ok: true; bytes: Buffer; mime: "image/png" } | { ok: false; error: string; status: number }> {
+  if (mustSimulateAiProvider()) {
+    return { ok: true, bytes: simulatedPngBytes(), mime: "image/png" };
+  }
+
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
   if (apiKey.length < 20) {
     return {
@@ -71,7 +79,7 @@ export async function generateOpenAIImage(input: {
 
   let response: Response;
   try {
-    response = await fetch("https://api.openai.com/v1/images/generations", {
+    response = await openaiFetch("/v1/images/generations", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

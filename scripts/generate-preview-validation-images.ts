@@ -15,6 +15,7 @@ import {
   estimatePreviewBatchCostUsd,
   PREVIEW_IMAGE_BRIEFS,
 } from "../lib/media/preview-image-briefs.ts";
+import { isPreviewAiSpendLocked, mustSimulateAiProvider } from "../lib/ai/runtime.ts";
 import { generateOpenAIImage } from "../lib/media/openai-image.ts";
 
 function loadOpenAiKeyFromEnvLocal() {
@@ -31,6 +32,10 @@ function loadOpenAiKeyFromEnvLocal() {
 }
 
 async function main() {
+  if (mustSimulateAiProvider() || isPreviewAiSpendLocked()) {
+    console.error(JSON.stringify({ ok: false, error: "preview_or_test_mode_blocks_live_images" }));
+    process.exit(1);
+  }
   loadOpenAiKeyFromEnvLocal();
   if (!process.env.OPENAI_API_KEY?.trim()) {
     console.error(JSON.stringify({ ok: false, error: "OPENAI_API_KEY missing" }));

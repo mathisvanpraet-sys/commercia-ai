@@ -9,4 +9,6 @@ test("OpenAI image client defaults Flare high quality without forced complexity"
   assert.match(source, /QUALITY = "high"/);
   assert.match(source, /COMPLEXITY:.*"low".*"medium".*"high".*null = null/);
   assert.match(source, /\.\.\.\(COMPLEXITY \? \{ complexity: COMPLEXITY \} : \{\}\)/);
+  assert.match(source, /openaiFetch/);
+  assert.equal(source.includes("api.openai.com"), false);
 });

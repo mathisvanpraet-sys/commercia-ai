@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { isPreviewAiSpendLocked, mustSimulateAiProvider, previewAiSimulationPrefix } from "@/lib/ai/runtime";
 import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, getToolAccess } from "@/lib/billing/plan-access";
 import { getPlan, getTool, planName } from "@/lib/catalog";
@@ -181,7 +183,8 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
       demo: true as const,
     };
   }
-  if (!process.env.OPENAI_API_KEY) {
+  const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
+  if (!mustSimulateAiProvider() && !apiKey) {
     return {
       error: "Aucune clé OpenAI n'est configurée. Repassez en mode démo pour tester sans l'API.",
       status: 503,
@@ -190,11 +193,11 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
   const prompt = buildPrompt(tool, fields);
   if (!prompt) return { error: "Outil inconnu.", status: 400 };
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  const response = await openaiFetch("/v1/responses", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model: "gpt-4.1-mini",
@@ -214,6 +217,12 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
   // Ne jamais présenter un fallback local comme une génération OpenAI.
   if (result.startsWith("Démonstration —")) {
     return { error: "Réponse OpenAI invalide.", status: 502 };
+  }
+  if (isPreviewAiSpendLocked()) {
+    return {
+      result: `${previewAiSimulationPrefix()}${result}`,
+      demo: true as const,
+    };
   }
   return { result, demo: false as const };
 }
@@ -351,7 +360,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
 
-      // Admin test mode always calls OpenAI (never local demo placeholders).
+      // Admin test mode skips local demo placeholders; Preview still simulates server-side.
       const demoMode = !admin && account.mode === "demo";
       const consumeQuota = shouldConsumeGenerationQuota({ demo: demoMode, admin });
 

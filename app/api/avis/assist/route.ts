@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { assertToolCallable } from "@/lib/billing/plan-access";
 import { parseAssistImproved } from "@/lib/avis/parse";
 import { buildAvisAssistPrompt } from "@/lib/avis/prompt";
@@ -157,9 +159,9 @@ export async function POST(request: Request) {
 
   if (!demo) {
     const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-    if (apiKey.length >= 20) {
+    if (mustSimulateAiProvider() || apiKey.length >= 20) {
       try {
-        const response = await fetch("https://api.openai.com/v1/responses", {
+        const response = await openaiFetch("/v1/responses", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${apiKey}`,

@@ -5,10 +5,25 @@ import { shouldConsumeGenerationQuota } from "../billing/demo-quota.ts";
 import { assertToolCallable, IMAGE_QUOTAS, TEXT_QUOTAS } from "../billing/plan-access.ts";
 
 test("Free tester quotas: 5 texts, 0 images; demo skips text debit", () => {
-  assert.equal(TEXT_QUOTAS.free, 5);
-  assert.equal(IMAGE_QUOTAS.free, 0);
-  assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: false }), false);
-  assert.equal(shouldConsumeGenerationQuota({ demo: false, admin: false }), true);
+  const prevEnv = process.env.VERCEL_ENV;
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevPublic = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.VERCEL_ENV = "production";
+  process.env.SUPABASE_URL = "https://syptbvgoahwbhxqotmdr.supabase.co";
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  try {
+    assert.equal(TEXT_QUOTAS.free, 5);
+    assert.equal(IMAGE_QUOTAS.free, 0);
+    assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: false }), false);
+    assert.equal(shouldConsumeGenerationQuota({ demo: false, admin: false }), true);
+  } finally {
+    if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevEnv;
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = prevUrl;
+    if (prevPublic === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = prevPublic;
+  }
 });
 
 test("videos and shopify stay non-operational for testers", () => {

@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, TEXT_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
@@ -52,12 +54,12 @@ function extractOutputText(data: {
 
 async function callOpenAi(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-  if (apiKey.length < 20) {
+  if (!mustSimulateAiProvider() && apiKey.length < 20) {
     return { ok: false as const, error: "Aucune clé OpenAI configurée.", status: 503 };
   }
   let response: Response;
   try {
-    response = await fetch("https://api.openai.com/v1/responses", {
+    response = await openaiFetch("/v1/responses", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

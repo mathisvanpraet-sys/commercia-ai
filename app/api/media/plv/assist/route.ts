@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { assertToolCallable } from "@/lib/billing/plan-access";
 import {
   buildImprovePrompt,
@@ -18,7 +20,7 @@ import { NextResponse } from "next/server";
 
 async function callChat(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-  if (apiKey.length < 20) {
+  if (!mustSimulateAiProvider() && apiKey.length < 20) {
     return {
       ok: false as const,
       error: "Aucun fournisseur IA texte n'est configuré.",
@@ -28,7 +30,7 @@ async function callChat(prompt: string) {
 
   let response: Response;
   try {
-    response = await fetch("https://api.openai.com/v1/chat/completions", {
+    response = await openaiFetch("/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -89,6 +91,7 @@ export async function POST(request: Request) {
   let userId = "";
   let plan: "free" | "premium" | "pro" | "business" = "free";
   let isAdmin = false;
+  let demo = false;
 
   if (context.kind === "supabase") {
     const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
@@ -101,9 +104,11 @@ export async function POST(request: Request) {
     userId = context.authUser.id;
     plan = loaded.account.plan;
     isAdmin = loaded.account.isAdmin === true;
+    demo = !isAdmin && loaded.account.mode === "demo";
   } else {
     userId = context.localUser.id;
     plan = context.localUser.plan;
+    demo = context.localUser.mode === "demo";
   }
 
   if (!isAdmin) {
@@ -137,6 +142,16 @@ export async function POST(request: Request) {
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text || text.length > 800) {
       return NextResponse.json({ error: "Texte à améliorer invalide." }, { status: 400 });
+    }
+    if (demo) {
+      return NextResponse.json({
+        kind: "plv-improve",
+        improved: text,
+        slogans: [],
+        notes: "Démonstration locale, sans IA et sans crédit consommé.",
+        demo: true,
+        debitedImage: false,
+      });
     }
     const toneRaw = typeof body?.tone === "string" ? body.tone.trim() : "Commercial";
     const tone = (PLV_COPY_TONES as readonly string[]).includes(toneRaw)
@@ -185,6 +200,25 @@ export async function POST(request: Request) {
     string,
     string
   >;
+  if (demo) {
+    return NextResponse.json({
+      kind: "plv-propose",
+      suggestion: {
+        title: (partial.productName || brief).slice(0, 120),
+        slogan: (partial.slogan || "Votre commerce de proximité").slice(0, 160),
+        hook: (partial.hook || "Découvrez notre sélection").slice(0, 160),
+        adCopy: (partial.adCopy || brief).slice(0, 400),
+        description: (partial.description || "Proposition locale de démonstration.").slice(0, 400),
+        style: (partial.style || "Commercial").slice(0, 40),
+        primaryColor: (partial.primaryColor || "#0f172a").slice(0, 20),
+        secondaryColor: (partial.secondaryColor || "#38bdf8").slice(0, 20),
+        mood: "clair",
+        composition: "center",
+      },
+      demo: true,
+      debitedImage: false,
+    });
+  }
   const prompt = buildProposePrompt({ brief, fields: partial });
   const result = await callChat(prompt);
   if (!result.ok) {
