@@ -20,6 +20,7 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
+import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -306,8 +307,7 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
-      // Wave A = 4-arg record_image_creation. Only pass 5th arg when set (Wave C).
-      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      attachEstablishmentRpcArg(rpcArgs, establishmentId);
       const { data, error } = await context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);

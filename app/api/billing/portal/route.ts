@@ -3,6 +3,7 @@ import { assertOrgBillingOwner } from "@/lib/server/org-account-guards";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { appOrigin } from "@/lib/site";
+import { billingLog } from "@/lib/billing/webhook-log";
 import { createStripeClient } from "@/lib/billing/stripe-server";
 import { NextResponse } from "next/server";
 
@@ -14,7 +15,11 @@ export async function POST(request: Request) {
   const stripe = createStripeClient();
   if (!stripe) {
     return NextResponse.json(
-      { error: "Le portail de paiement n'est pas encore activé." },
+      {
+        error:
+          "Le portail Stripe test n'est pas configuré sur cet environnement. Aucun montant n'est encaissé.",
+        code: "stripe_client_unavailable",
+      },
       { status: 503 },
     );
   }
@@ -89,10 +94,40 @@ export async function POST(request: Request) {
       );
     }
     return NextResponse.json({ url: session.url });
-  } catch {
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error
+        ? String((error as { code?: string }).code ?? "")
+        : "";
+    const type =
+      error && typeof error === "object" && "type" in error
+        ? String((error as { type?: string }).type ?? "")
+        : "";
+    const message =
+      error && typeof error === "object" && "message" in error
+        ? String((error as { message?: string }).message ?? "")
+        : "";
+    const hay = `${code} ${type} ${message}`.toLowerCase();
+    const safeHint = hay.includes("no such customer")
+      ? "stripe_customer_missing"
+      : code === "resource_missing"
+        ? "stripe_resource_missing"
+        : code || type || "stripe_portal_create_failed";
+    billingLog("error", "portal_session_create_failed", {
+      code: code || null,
+      type: type || null,
+      hint: safeHint,
+      customerPrefix: customerId.slice(0, 8),
+    });
     return NextResponse.json(
-      { error: "Le portail de paiement n'a pas pu être ouvert." },
-      { status: 502 },
+      {
+        error:
+          safeHint === "stripe_customer_missing"
+            ? "Aucun client Stripe valide associé à ce compte. Choisissez une offre pour en créer un."
+            : "Le portail de paiement n'a pas pu être ouvert.",
+        code: safeHint,
+      },
+      { status: safeHint === "stripe_customer_missing" ? 400 : 502 },
     );
   }
 }

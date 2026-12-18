@@ -54,8 +54,8 @@ async function callChat(prompt: string) {
   if (!response.ok) {
     return {
       ok: false as const,
-      error: data.error?.message?.slice(0, 180) || "L'assistance texte a échoué.",
-      status: response.status >= 400 && response.status < 600 ? response.status : 502,
+      error: "L'assistance texte a échoué. Réessayez dans un instant.",
+      status: 502,
     };
   }
 

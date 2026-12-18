@@ -16,6 +16,7 @@ import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
 import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
+import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
 import { NextResponse } from "next/server";
 
 function cleanFields(tool: string, input: unknown) {
@@ -407,11 +408,9 @@ export async function POST(request: Request) {
         p_content: composed.result.slice(0, 20000),
         p_demo: false,
       };
-      // Wave A Production = 4-arg only. Omit p_establishment_id unless set
-      // (Wave C 5-arg / compat wrappers). Sending null still breaks PostgREST overload match.
-      if (!admin && establishmentId) {
-        rpcArgs.p_establishment_id = establishmentId;
-      }
+      // Production: omit unless set. Preview: always pass 5th arg (null ok) to
+      // disambiguate rg4/rg5 PostgREST overloads.
+      if (!admin) attachEstablishmentRpcArg(rpcArgs, establishmentId);
       const { data, error } = await context.supabase.rpc(
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,

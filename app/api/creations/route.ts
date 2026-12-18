@@ -33,12 +33,13 @@ async function enrichCreation(
     createdAt: string;
   },
   supabase?: SupabaseClient,
+  ownerUserId?: string,
 ) {
   const video = parseVideoContent(creation.content);
   if (video) {
     let videoUrl: string | null = null;
     if (video.videoPath && supabase) {
-      videoUrl = await signCreationVideoUrl(supabase, video.videoPath);
+      videoUrl = await signCreationVideoUrl(supabase, video.videoPath, { ownerUserId });
     }
     return {
       ...creation,
@@ -56,7 +57,7 @@ async function enrichCreation(
   }
   let imageUrl: string | null = image.dataUrl ?? null;
   if (!imageUrl && image.path && supabase) {
-    imageUrl = await signCreationImageUrl(supabase, image.path);
+    imageUrl = await signCreationImageUrl(supabase, image.path, { ownerUserId });
   }
   return {
     ...creation,
@@ -99,6 +100,7 @@ export async function GET(request: Request) {
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: "Lecture des créations impossible." }, { status: 500 });
 
+  const ownerUserId = context.authUser.id;
   const creations = await Promise.all(
     (data ?? []).map((creation) =>
       enrichCreation(
@@ -111,6 +113,7 @@ export async function GET(request: Request) {
           createdAt: creation.created_at,
         },
         context.supabase,
+        ownerUserId,
       ),
     ),
   );

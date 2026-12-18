@@ -183,12 +183,26 @@ export async function loadSupabaseAccount(
   // Shared org quotas: collaborators inherit the billing owner's plan + usage pool.
   const orgOverlay = await loadSharedOrgBilling(user.id, period);
   if (orgOverlay) {
+    const selfBilling = orgOverlay.organization.billingUserId === user.id;
+    // When the caller is the billing owner, prefer user-scoped usage reads
+    // (authenticated RLS). Admin/service_role may lack usage_months GRANTs
+    // and would otherwise overwrite a real count with 0.
     effective = {
       plan: orgOverlay.plan,
       billing: orgOverlay.billing,
-      used: orgOverlay.used,
-      imageUsed: orgOverlay.imageUsed,
-      videoUsed: orgOverlay.videoUsed,
+      used: selfBilling
+        ? (usageResult.data?.generation_count ?? orgOverlay.used)
+        : orgOverlay.used,
+      imageUsed: selfBilling
+        ? mediaMissing
+          ? 0
+          : (mediaResult.data?.image_count ?? orgOverlay.imageUsed)
+        : orgOverlay.imageUsed,
+      videoUsed: selfBilling
+        ? mediaMissing
+          ? 0
+          : (mediaResult.data?.video_count ?? orgOverlay.videoUsed)
+        : orgOverlay.videoUsed,
       organization: orgOverlay.organization,
     };
   }
@@ -233,7 +247,7 @@ async function loadSharedOrgBilling(userId: string, period: string) {
   if (!org?.billing_user_id) return null;
 
   const billingUserId = org.billing_user_id as string;
-  const [{ data: subscription }, { data: usage }, { data: media }] = await Promise.all([
+  const [subscriptionResult, usageResult, mediaResult] = await Promise.all([
     admin
       .from("subscriptions")
       .select("plan, stripe_status, stripe_grace_expires_at, stripe_customer_id")
@@ -253,7 +267,48 @@ async function loadSharedOrgBilling(userId: string, period: string) {
       .maybeSingle(),
   ]);
 
+  if (subscriptionResult.error) {
+    console.error(
+      JSON.stringify({
+        scope: "supabase.account",
+        event: "org_billing_subscription_read_failed",
+        code: subscriptionResult.error.code ?? null,
+      }),
+    );
+    return null;
+  }
+
+  const subscription = subscriptionResult.data;
   if (!subscription || !isPlan(subscription.plan)) return null;
+
+  // Do not coerce privilege failures to used=0 — that hides shared Business consumption.
+  if (usageResult.error) {
+    console.error(
+      JSON.stringify({
+        scope: "supabase.account",
+        event: "org_billing_usage_read_failed",
+        code: usageResult.error.code ?? null,
+      }),
+    );
+    return null;
+  }
+
+  const mediaMissing =
+    mediaResult.error &&
+    (mediaResult.error.code === "42P01" ||
+      mediaResult.error.code === "PGRST205" ||
+      mediaResult.error.message?.toLowerCase().includes("does not exist") ||
+      mediaResult.error.message?.toLowerCase().includes("could not find the table"));
+  if (mediaResult.error && !mediaMissing) {
+    console.error(
+      JSON.stringify({
+        scope: "supabase.account",
+        event: "org_billing_media_usage_read_failed",
+        code: mediaResult.error.code ?? null,
+      }),
+    );
+    return null;
+  }
 
   const billing = buildBilling(subscription);
   const plan = effectivePlan({
@@ -265,9 +320,9 @@ async function loadSharedOrgBilling(userId: string, period: string) {
   return {
     plan,
     billing,
-    used: usage?.generation_count ?? 0,
-    imageUsed: media?.image_count ?? 0,
-    videoUsed: media?.video_count ?? 0,
+    used: usageResult.data?.generation_count ?? 0,
+    imageUsed: mediaMissing ? 0 : (mediaResult.data?.image_count ?? 0),
+    videoUsed: mediaMissing ? 0 : (mediaResult.data?.video_count ?? 0),
     organization: {
       id: org.id as string,
       role: membership.role as OrgRole,

@@ -211,28 +211,44 @@ export default function Dashboard() {
 
         <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {[
-            { label: "Texte", used: textUsed, limit: textLimit, hint: "générations" },
-            { label: "Images", used: imageUsed, limit: imageLimit, hint: "visuels" },
-            { label: "Vidéos", used: videoUsed, limit: videoLimit, hint: "clips" },
+            { label: "Texte", used: textUsed, limit: textLimit, hint: "générations", operational: true },
+            { label: "Images", used: imageUsed, limit: imageLimit, hint: "visuels", operational: true },
+            {
+              label: "Vidéos",
+              used: videoUsed,
+              limit: videoLimit,
+              hint: "clips",
+              operational: isToolOperational("videos"),
+            },
           ].map((quota) => (
             <article key={quota.label} className="surface-card rise p-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">{quota.label}</h2>
                 <span className="badge-glow rounded-full px-3 py-1 text-xs font-semibold text-electric">
-                  {account ? `${quota.used} / ${quota.limit}` : "—"}
+                  {!quota.operational
+                    ? "Bientôt"
+                    : account
+                      ? `${quota.used} / ${quota.limit}`
+                      : "—"}
                 </span>
               </div>
               <div className="quota-bar mt-4">
-                <span style={{ width: `${quotaPercent(quota.used, quota.limit)}%` }} />
+                <span
+                  style={{
+                    width: `${quota.operational ? quotaPercent(quota.used, quota.limit) : 0}%`,
+                  }}
+                />
               </div>
               <p className="mt-3 text-xs text-muted">
                 {accountLoading
                   ? "Chargement des quotas…"
                   : !account
                     ? "Connectez-vous pour voir vos quotas."
-                    : quota.limit <= 0
-                      ? `Aucun quota ${quota.hint} sur cette offre.`
-                      : `${Math.max(0, quota.limit - quota.used)} restant${quota.limit - quota.used > 1 ? "s" : ""} ce mois-ci.`}
+                    : !quota.operational
+                      ? "Génération vidéo en préparation — aucun rendu disponible pour l'instant."
+                      : quota.limit <= 0
+                        ? `Aucun quota ${quota.hint} sur cette offre.`
+                        : `${Math.max(0, quota.limit - quota.used)} restant${quota.limit - quota.used > 1 ? "s" : ""} ce mois-ci.`}
               </p>
             </article>
           ))}

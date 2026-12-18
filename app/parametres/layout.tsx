@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { PrivateGate } from "@/components/private-gate";
+import { SessionLoading } from "@/components/session-loading";
 
 export const instant = false;
 
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
+export default function ParametresLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SessionLoading />}>
       <PrivateGate>{children}</PrivateGate>
     </Suspense>
   );

@@ -20,6 +20,7 @@ import {
 import { accountContext } from "@/lib/server/account-source";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -75,7 +76,9 @@ export async function GET(request: Request) {
   const hasStored = isPrivateVideoStoragePath(job.videoPath);
   let previewUrl: string | null = null;
   if (hasStored && context.kind === "supabase" && job.videoPath) {
-    previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath);
+    previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath, {
+      ownerUserId: pollUserId,
+    });
   }
   return NextResponse.json({
     job: {
@@ -332,13 +335,14 @@ export async function POST(request: Request) {
       videoPath: job.videoPath!,
     });
 
-    const { data, error } = await context.supabase.rpc("record_video_creation", {
+    const rpcArgs: Record<string, unknown> = {
       p_tool: "videos",
       p_title: title,
       p_content: content,
       p_demo: false,
-      p_establishment_id: null,
-    });
+    };
+    attachEstablishmentRpcArg(rpcArgs, null);
+    const { data, error } = await context.supabase.rpc("record_video_creation", rpcArgs);
     if (error) {
       return NextResponse.json(
         {
@@ -350,7 +354,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath!);
+    const previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath!, {
+      ownerUserId: userId,
+    });
     return NextResponse.json({
       ok: true,
       debited: true,

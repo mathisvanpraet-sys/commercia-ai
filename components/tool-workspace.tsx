@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
+import { fetchAccountDetailed, fetchCreations, type Account, type Creation } from "@/lib/account";
 import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
 import { parseImageContent } from "@/lib/media/image-content";
@@ -108,6 +108,7 @@ function Workspace({ tool }: { tool: Tool }) {
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountUnavailable, setAccountUnavailable] = useState(false);
   const [history, setHistory] = useState<Creation[]>([]);
   const [overlayLayout, setOverlayLayout] = useState<OverlayLayoutId>("bottom-bar");
   const [composedUrl, setComposedUrl] = useState("");
@@ -132,17 +133,20 @@ function Workspace({ tool }: { tool: Tool }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchAccount(), fetchCreations(tool.slug).catch(() => [])]).then(([nextAccount, creations]) => {
-      if (!active) return;
-      setAccount(nextAccount);
-      setHistory(creations);
-      if (nextAccount?.shopName) {
-        setValues((current) => ({
-          ...current,
-          commerce: current.commerce || nextAccount.shopName,
-        }));
-      }
-    });
+    Promise.all([fetchAccountDetailed(), fetchCreations(tool.slug).catch(() => [])]).then(
+      ([accountResult, creations]) => {
+        if (!active) return;
+        setAccount(accountResult.account);
+        setAccountUnavailable(Boolean(accountResult.unavailable));
+        setHistory(creations);
+        if (accountResult.account?.shopName) {
+          setValues((current) => ({
+            ...current,
+            commerce: current.commerce || accountResult.account!.shopName,
+          }));
+        }
+      },
+    );
     return () => {
       active = false;
     };
@@ -396,7 +400,9 @@ function Workspace({ tool }: { tool: Tool }) {
             ? account.isAdmin
               ? `Mode test administrateur · texte ${account.used} / ${account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · mode réel`
               : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos ${account.quotas?.videos.used ?? 0} / ${account.quotas?.videos.limit ?? 0} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
-            : "Connectez-vous pour générer un contenu."}
+            : accountUnavailable
+              ? "Compte temporairement indisponible. Rechargez la page pour réessayer."
+              : "Chargement de votre offre…"}
         </p>
 
         {formLocked ? (

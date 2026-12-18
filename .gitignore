@@ -27,6 +27,13 @@
 # local validation artifacts (paid image samples, etc.)
 /tmp/
 
+# local DB dumps / backup artifacts (never commit)
+.local-backups/
+*.dump
+*.dump.list.txt
+commercia-prod-*.sql
+commercia-prod-*.dump
+
 # debug
 npm-debug.log*
 yarn-debug.log*
@@ -37,6 +44,7 @@ yarn-error.log*
 .env*
 !.env.example
 .env.local
+preview-runtime.vars
 
 # local accounts, sessions and messages
 /data
@@ -57,3 +65,7 @@ next-env.d.ts
 .env.*.local
 .env.preview.pulled
 .env*.pulled
+
+# Agent/local backup dir name (artifacts live under %USERPROFILE%, never commit)
+commercia-local-backups/
+

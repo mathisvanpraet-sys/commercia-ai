@@ -1,7 +1,11 @@
 import { assertToolCallable, IMAGE_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
 import { generateOpenAIImage, isImageProviderConfigured } from "@/lib/media/openai-image";
-import { signCreationImageUrl, uploadCreationImage } from "@/lib/media/image-storage";
+import {
+  isSafeCreationImagePath,
+  signCreationImageUrl,
+  uploadCreationImage,
+} from "@/lib/media/image-storage";
 import { serializePlvContent } from "@/lib/plv/content";
 import { resolvePlvFormat } from "@/lib/plv/formats";
 import { buildDefaultPlvLayout, layoutWithoutLogo } from "@/lib/plv/layout";
@@ -30,6 +34,7 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
+import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -309,7 +314,9 @@ export async function POST(request: Request) {
           );
         }
         await guard.recordCostEvent(PLV_BACKGROUND_EVENT);
-        const backgroundUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path);
+        const backgroundUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path, {
+          ownerUserId: userId,
+        });
         const payload = {
           kind: "plv-background" as const,
           backgroundPath: uploaded.path,
@@ -396,9 +403,13 @@ export async function POST(request: Request) {
 
     const title = (layoutPatch.title || fields.productName || fields.adCopy || "Affiche PLV").slice(0, 400);
     const templateId = typeof body?.templateId === "string" ? body.templateId.slice(0, 80) : undefined;
+    const rawBackgroundPath =
+      typeof body?.backgroundPath === "string" ? body.backgroundPath.trim().slice(0, 220) : "";
     const backgroundPath =
-      typeof body?.backgroundPath === "string" && body.backgroundPath.startsWith(`${userId}/`)
-        ? body.backgroundPath.slice(0, 220)
+      rawBackgroundPath &&
+      rawBackgroundPath.startsWith(`${userId}/`) &&
+      isSafeCreationImagePath(rawBackgroundPath)
+        ? rawBackgroundPath
         : undefined;
 
     const metaLayout = layoutWithoutLogo({ ...layoutPatch, logoDataUrl: undefined });
@@ -466,7 +477,7 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
-      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      attachEstablishmentRpcArg(rpcArgs, establishmentId);
       const { data, error } = await gated.context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
@@ -482,7 +493,9 @@ export async function POST(request: Request) {
         limit?: number;
         remaining?: number;
       } | null;
-      const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path);
+      const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path, {
+        ownerUserId: userId,
+      });
 
       const payload = {
         kind: "image" as const,

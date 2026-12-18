@@ -30,6 +30,7 @@ import {
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
+import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { randomUUID } from "crypto";
@@ -321,8 +322,7 @@ export async function POST(request: Request) {
         p_content: summaryContent,
         p_demo: false,
       };
-      // Wave A = 4-arg record_generation. Only pass 5th arg when set (Wave C).
-      if (!admin && establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      if (!admin) attachEstablishmentRpcArg(rpcArgs, establishmentId);
       const { data: recorded, error: recordError } = await context.supabase.rpc(
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
