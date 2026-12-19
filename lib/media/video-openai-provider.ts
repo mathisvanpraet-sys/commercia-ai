@@ -1,4 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { openaiFetch } from "../ai/openai-gateway.ts";
+import {
+  isPreviewAiSpendLocked,
+  mustSimulateAiProvider,
+  videoPreviewBlockedMessage,
+} from "../ai/runtime.ts";
 import type { VideoCreateInput, VideoFormatId, VideoJob, VideoProvider } from "./video-provider.ts";
 import { isVideoLiveEnabled } from "./video-provider.ts";
 import { uploadCreationVideo } from "./video-storage.ts";
@@ -28,8 +34,11 @@ export async function ingestOpenAIVideoToStorage(input: {
   apiKey: string;
 }): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
   try {
-    const response = await fetch(
-      `https://api.openai.com/v1/videos/${encodeURIComponent(input.remoteJobId)}/content`,
+    if (mustSimulateAiProvider()) {
+      return { ok: false, error: videoPreviewBlockedMessage() };
+    }
+    const response = await openaiFetch(
+      `/v1/videos/${encodeURIComponent(input.remoteJobId)}/content`,
       { headers: { Authorization: `Bearer ${input.apiKey}` } },
     );
     if (!response.ok) {
@@ -62,7 +71,7 @@ export function createOpenAIVideoProvider(): VideoProvider {
     async createJob(input: VideoCreateInput): Promise<VideoJob> {
       const now = new Date().toISOString();
       const id = randomUUID();
-      if (!isVideoLiveEnabled()) {
+      if (!isVideoLiveEnabled() || mustSimulateAiProvider()) {
         return {
           id,
           status: "failed",
@@ -72,8 +81,11 @@ export function createOpenAIVideoProvider(): VideoProvider {
           createdAt: now,
           updatedAt: now,
           liveBilled: false,
-          error:
-            "Génération vidéo OpenAI désactivée (VIDEO_LIVE_ENABLED≠1). Aucun appel payant n'a été effectué.",
+          error: isPreviewAiSpendLocked()
+            ? videoPreviewBlockedMessage()
+            : mustSimulateAiProvider()
+              ? "Mode de test strict : génération vidéo réelle bloquée. Aucun appel payant n'a été effectué."
+              : "Génération vidéo OpenAI désactivée (VIDEO_LIVE_ENABLED≠1). Aucun appel payant n'a été effectué.",
         };
       }
 
@@ -95,7 +107,7 @@ export function createOpenAIVideoProvider(): VideoProvider {
       // Official Videos API surface evolves — keep a single guarded fetch point.
       // If the endpoint is unavailable for the org, fail closed without inventing a file.
       try {
-        const response = await fetch("https://api.openai.com/v1/videos", {
+        const response = await openaiFetch("/v1/videos", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${key}`,
@@ -182,17 +194,17 @@ export function createOpenAIVideoProvider(): VideoProvider {
           videoPath: null,
         };
       }
-      if (!isVideoLiveEnabled()) return null;
+      if (!isVideoLiveEnabled() || mustSimulateAiProvider()) return null;
       const key = process.env.VIDEO_OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
       if (!key) return null;
       try {
-        const response = await fetch(`https://api.openai.com/v1/videos/${encodeURIComponent(id)}`, {
+        const response = await openaiFetch(`/v1/videos/${encodeURIComponent(id)}`, {
           headers: { Authorization: `Bearer ${key}` },
         });
         if (!response.ok) return null;
         const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
         const statusRaw = typeof data.status === "string" ? data.status : "processing";
-        let status: VideoJob["status"] =
+        const status: VideoJob["status"] =
           statusRaw === "completed"
             ? "completed"
             : statusRaw === "failed"

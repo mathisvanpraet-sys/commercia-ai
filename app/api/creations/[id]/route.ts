@@ -41,7 +41,7 @@ export async function DELETE(
   if (!data?.length) return NextResponse.json({ error: "Création introuvable." }, { status: 404 });
 
   if (video?.videoPath) {
-    await deleteCreationVideo(video.videoPath);
+    await deleteCreationVideo(video.videoPath, context.authUser.id);
   }
   return NextResponse.json({ ok: true });
 }

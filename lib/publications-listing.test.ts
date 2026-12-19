@@ -17,12 +17,11 @@ test("publications is listed Free and callable", () => {
   assert.equal(assertToolCallable("free", "publications").ok, true);
 });
 
-test("publications appears in content nav (not introuvable)", () => {
+test("publications stays listed and reachable from Social Studio", () => {
   const nav = readFileSync(join(root, "lib/navigation.ts"), "utf8");
-  assert.match(
-    nav,
-    /toolSlugs:\s*\[[^\]]*["']publications["']/,
-  );
+  const social = readFileSync(join(root, "components/studio/studio-workspace.tsx"), "utf8");
+  assert.doesNotMatch(nav, /toolSlugs:\s*\[[^\]]*["']publications["']/);
+  assert.match(social, /\/outils\/publications/);
 });
 
 test("tool-workspace only hides unlisted tools as introuvable", () => {

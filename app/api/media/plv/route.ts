@@ -1,7 +1,12 @@
+import { shouldConsumeImageQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, IMAGE_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
 import { generateOpenAIImage, isImageProviderConfigured } from "@/lib/media/openai-image";
-import { signCreationImageUrl, uploadCreationImage } from "@/lib/media/image-storage";
+import {
+  isSafeCreationImagePath,
+  signCreationImageUrl,
+  uploadCreationImage,
+} from "@/lib/media/image-storage";
 import { serializePlvContent } from "@/lib/plv/content";
 import { resolvePlvFormat } from "@/lib/plv/formats";
 import { buildDefaultPlvLayout, layoutWithoutLogo } from "@/lib/plv/layout";
@@ -12,6 +17,10 @@ import {
   parsePlvLayoutPatch,
 } from "@/lib/plv/validate";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import {
   loadEstablishmentForUser,
   parseEstablishmentId,
@@ -30,6 +39,13 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -86,9 +102,13 @@ function recordImageErrorResponse(
       { status: 503 },
     );
   }
+  const classified = classifyRecordRpcError(
+    error,
+    "L'affiche n'a pas pu être enregistrée. Aucun crédit image n'a été validé.",
+  );
   return NextResponse.json(
-    { error: "L'affiche n'a pas pu être enregistrée. Aucun crédit image n'a été validé." },
-    { status: 400 },
+    { error: classified.error, code: classified.code },
+    { status: classified.status },
   );
 }
 
@@ -108,6 +128,11 @@ async function gateUser(action: "background" | "save") {
       return { error: NextResponse.json({ error: loaded.error }, { status: loaded.status }) };
     }
     const account = loaded.account;
+    if (!isEmailVerifiedForPaidAction(account)) {
+      return {
+        error: NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 }),
+      };
+    }
     const admin = account.isAdmin === true;
     if (!admin) {
       const gate = assertToolCallable(account.plan, TOOL);
@@ -122,7 +147,7 @@ async function gateUser(action: "background" | "save") {
     }
     const imageLimit = account.quotas?.images.limit ?? IMAGE_QUOTAS[account.plan];
     const imageUsed = account.quotas?.images.used ?? 0;
-    if (requiresImageCredit && imageUsed >= imageLimit) {
+    if (requiresImageCredit && shouldConsumeImageQuota() && imageUsed >= imageLimit) {
       return {
         error: NextResponse.json(
           { error: imageQuotaMessage(imageLimit, account.plan) },
@@ -149,7 +174,7 @@ async function gateUser(action: "background" | "save") {
       ),
     };
   }
-  if (requiresImageCredit) {
+  if (requiresImageCredit && shouldConsumeImageQuota()) {
     const quota = assertImageQuota(context.localUser.id);
     if ("error" in quota && quota.error) {
       return { error: NextResponse.json({ error: quota.error }, { status: 403 }) };
@@ -175,15 +200,14 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
     const action = typeof body?.action === "string" ? body.action.trim() : "";
+    const gated = await gateUser(action === "save" ? "save" : "background");
+    if ("error" in gated && gated.error) return gated.error;
     if (action !== "background" && action !== "save") {
       return NextResponse.json(
         { error: "Action invalide. Utilisez background ou save." },
         { status: 400 },
       );
     }
-
-    const gated = await gateUser(action);
-    if ("error" in gated && gated.error) return gated.error;
 
     const userId = gated.userId!;
     guard = createRequestGuard({
@@ -309,7 +333,9 @@ export async function POST(request: Request) {
           );
         }
         await guard.recordCostEvent(PLV_BACKGROUND_EVENT);
-        const backgroundUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path);
+        const backgroundUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path, {
+          ownerUserId: userId,
+        });
         const payload = {
           kind: "plv-background" as const,
           backgroundPath: uploaded.path,
@@ -347,6 +373,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Champs affiche invalides." }, { status: 400 });
     }
     let establishmentId: string | null = parseEstablishmentId(body);
+    let organizationId: string | null = null;
     if (gated.mode === "supabase" && gated.account) {
       const adminClient = createSupabaseAdminClient();
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
@@ -378,6 +405,7 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
     }
     const format = resolvePlvFormat(fields.format)!;
     const layoutPatch = parsePlvLayoutPatch(body?.layout);
@@ -396,9 +424,13 @@ export async function POST(request: Request) {
 
     const title = (layoutPatch.title || fields.productName || fields.adCopy || "Affiche PLV").slice(0, 400);
     const templateId = typeof body?.templateId === "string" ? body.templateId.slice(0, 80) : undefined;
+    const rawBackgroundPath =
+      typeof body?.backgroundPath === "string" ? body.backgroundPath.trim().slice(0, 220) : "";
     const backgroundPath =
-      typeof body?.backgroundPath === "string" && body.backgroundPath.startsWith(`${userId}/`)
-        ? body.backgroundPath.slice(0, 220)
+      rawBackgroundPath &&
+      rawBackgroundPath.startsWith(`${userId}/`) &&
+      isSafeCreationImagePath(rawBackgroundPath)
+        ? rawBackgroundPath
         : undefined;
 
     const metaLayout = layoutWithoutLogo({ ...layoutPatch, logoDataUrl: undefined });
@@ -460,13 +492,47 @@ export async function POST(request: Request) {
         );
       }
 
+      if (!shouldConsumeImageQuota()) {
+        const adminClient = createSupabaseAdminClient();
+        const saved = await saveDemoCreationSupabase(
+          { userId, tool: TOOL, title, content },
+          { admin: adminClient },
+        );
+        const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path, {
+          ownerUserId: userId,
+        });
+        const payload = {
+          kind: "image" as const,
+          id: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
+          title,
+          imageUrl,
+          format: format.label,
+          used: gated.imageUsed,
+          limit: gated.imageLimit,
+          remaining: Math.max(0, (gated.imageLimit ?? 0) - (gated.imageUsed ?? 0)),
+          quotas: {
+            images: {
+              used: gated.imageUsed,
+              limit: gated.imageLimit,
+              remaining: Math.max(0, (gated.imageLimit ?? 0) - (gated.imageUsed ?? 0)),
+            },
+          },
+          debited: false as const,
+          demo: true as const,
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+        return NextResponse.json(payload);
+      }
+
       const rpcArgs: Record<string, unknown> = {
         p_tool: TOOL,
         p_title: title,
         p_content: content,
         p_demo: false,
       };
-      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
       const { data, error } = await gated.context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
@@ -482,7 +548,9 @@ export async function POST(request: Request) {
         limit?: number;
         remaining?: number;
       } | null;
-      const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path);
+      const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path, {
+        ownerUserId: userId,
+      });
 
       const payload = {
         kind: "image" as const,
@@ -523,6 +591,28 @@ export async function POST(request: Request) {
         fields,
       },
     });
+
+    if (!shouldConsumeImageQuota()) {
+      const saved = await saveDemoCreationLocal({ userId, tool: TOOL, title, content });
+      const localUser = gated.mode === "local" ? gated.context.localUser : null;
+      const account = localUser ? publicUser(localUser) : null;
+      const payload = {
+        kind: "image" as const,
+        id: saved.id,
+        title,
+        imageUrl: dataUrl,
+        format: format.label,
+        used: account?.quotas.images.used ?? 0,
+        limit: account?.quotas.images.limit ?? 0,
+        remaining: account?.quotas.images.remaining ?? 0,
+        quotas: { images: account?.quotas.images },
+        localImageUsed: localUser ? localImageUsed(localUser) : 0,
+        debited: false as const,
+        demo: true as const,
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
+    }
 
     const updated = incrementImageUsage(userId);
     if (!updated) {

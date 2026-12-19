@@ -2,6 +2,7 @@ import type { User } from "@supabase/supabase-js";
 import { authErrorMessage } from "@/lib/auth/errors";
 import { getPlan } from "@/lib/catalog";
 import type { Account } from "@/lib/account";
+import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
 
 export { authErrorMessage };
 
@@ -23,6 +24,7 @@ export function accountFromAuthUser(user: User): Account {
     remaining: limit,
     emailVerified: Boolean(user.email_confirmed_at),
     isAdmin: false,
+    previewSimulation: isPreviewAiSpendLocked(),
   };
 }
 

@@ -93,6 +93,7 @@ test("browser recuperation page handles hash session and forwards query to API",
     new URL("../../app/auth/recuperation/page.tsx", import.meta.url),
     "utf8",
   );
+  assert.match(src, /search\.type \?\? hash\.type/);
   assert.match(src, /createSupabaseBrowserClient/);
   assert.match(src, /setSession/);
   assert.match(src, /recuperationApiCompletionPath/);

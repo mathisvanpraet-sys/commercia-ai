@@ -1,5 +1,7 @@
 import { io } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { safeNextPath } from "@/lib/auth/redirects";
 import { localAccountsAllowed } from "@/lib/server/local-accounts";
 import { currentUser } from "@/lib/server/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -21,6 +23,10 @@ export async function PrivateGate({ children }: { children: React.ReactNode }) {
   }
   const supabase = await createSupabaseServerClient();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-  if (!user) redirect("/connexion?next=/dashboard");
+  if (!user) {
+    const headerList = await headers();
+    const next = safeNextPath(headerList.get("x-commercia-pathname"));
+    redirect(`/connexion?next=${encodeURIComponent(next)}`);
+  }
   return children;
 }

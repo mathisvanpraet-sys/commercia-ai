@@ -9,6 +9,7 @@ import {
   type Account,
   type Creation,
 } from "@/lib/account";
+import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { AVIS_FUTURE_CONNECTORS } from "@/lib/avis/connectors";
 import { parseAvisContent } from "@/lib/avis/content";
 import {
@@ -26,6 +27,7 @@ import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
 import { PlanGate } from "@/components/plan-gate";
+import { PREVIEW_SIMULATION_NOTICE, textCreditConsumedNotice } from "@/lib/preview-copy";
 import { ToolIcon } from "@/components/tool-icon";
 import { readActiveEstablishment } from "@/lib/org/establishment-context";
 
@@ -210,10 +212,9 @@ export function AvisWorkspace() {
     setAssistProposal(null);
     setCopied(false);
     try {
-      const establishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch("/api/avis", {
+      const establishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch("/api/avis", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fields: input,
@@ -230,9 +231,13 @@ export function AvisWorkspace() {
       setEditedResponse(first?.text ?? "");
       setCreationId(typeof data.id === "string" ? data.id : null);
       setInfo(
-        data.humanReviewRequired
-          ? "Analyse terminée · attention : vérification humaine recommandée. 1 crédit texte consommé."
-          : "Analyse et 3 réponses générées · 1 crédit texte consommé.",
+        textCreditConsumedNotice(
+          account,
+          data.humanReviewRequired
+            ? "Analyse terminée · attention : vérification humaine recommandée. 1 crédit texte consommé."
+            : "Analyse et 3 réponses générées · 1 crédit texte consommé.",
+          data.persisted === true || (typeof data.id === "string" && data.id.length > 0),
+        ),
       );
       if (account && data.quotas?.text) {
         setAccount({
@@ -262,9 +267,8 @@ export function AvisWorkspace() {
     setAssisting(true);
     setError("");
     try {
-      const response = await fetch("/api/avis/assist", {
+      const response = await orgFetch("/api/avis/assist", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
@@ -434,7 +438,7 @@ export function AvisWorkspace() {
           {loading
             ? "Analyse en cours…"
             : lockedByOps
-              ? "Bientôt disponible"
+              ? "Indisponible pour le moment"
               : lockedByPlan
                 ? `Réservé ${minPlanLabel("premium")}`
                 : "Générer mes réponses"}
@@ -466,7 +470,9 @@ export function AvisWorkspace() {
           {account
             ? account.isAdmin
               ? `Mode test administrateur · texte ${account.used} / ${account.limit}`
-              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
+              : account.previewSimulation
+                ? `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · ${PREVIEW_SIMULATION_NOTICE}`
+                : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
             : "Connectez-vous pour analyser un avis."}
         </p>
 

@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib/account";
+import { fetchAccountDetailed, fetchCreations, type Account, type Creation } from "@/lib/account";
+import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
+import { LIBRARY_PERSIST_FAILED_NOTICE, toolQuotaStatusLine } from "@/lib/preview-copy";
 import { parseImageContent } from "@/lib/media/image-content";
 import { resolveImageFormat } from "@/lib/media/image-formats";
 import {
@@ -104,10 +106,12 @@ function Workspace({ tool }: { tool: Tool }) {
   const [imageUrl, setImageUrl] = useState("");
   const [imageTitle, setImageTitle] = useState("");
   const [demo, setDemo] = useState(false);
+  const [persistWarning, setPersistWarning] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountUnavailable, setAccountUnavailable] = useState(false);
   const [history, setHistory] = useState<Creation[]>([]);
   const [overlayLayout, setOverlayLayout] = useState<OverlayLayoutId>("bottom-bar");
   const [composedUrl, setComposedUrl] = useState("");
@@ -132,17 +136,20 @@ function Workspace({ tool }: { tool: Tool }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchAccount(), fetchCreations(tool.slug).catch(() => [])]).then(([nextAccount, creations]) => {
-      if (!active) return;
-      setAccount(nextAccount);
-      setHistory(creations);
-      if (nextAccount?.shopName) {
-        setValues((current) => ({
-          ...current,
-          commerce: current.commerce || nextAccount.shopName,
-        }));
-      }
-    });
+    Promise.all([fetchAccountDetailed(), fetchCreations(tool.slug).catch(() => [])]).then(
+      ([accountResult, creations]) => {
+        if (!active) return;
+        setAccount(accountResult.account);
+        setAccountUnavailable(Boolean(accountResult.unavailable));
+        setHistory(creations);
+        if (accountResult.account?.shopName) {
+          setValues((current) => ({
+            ...current,
+            commerce: current.commerce || accountResult.account!.shopName,
+          }));
+        }
+      },
+    );
     return () => {
       active = false;
     };
@@ -154,6 +161,7 @@ function Workspace({ tool }: { tool: Tool }) {
     setImageUrl("");
     setImageTitle("");
     setDemo(false);
+    setPersistWarning("");
     setError("");
     setCopied(false);
     setComposedUrl("");
@@ -225,22 +233,27 @@ function Workspace({ tool }: { tool: Tool }) {
   }
 
   async function generate() {
+    const missing = tool.fields.find((field) => !(values[field.name] ?? "").trim());
+    if (missing) {
+      setError(`Renseignez le champ « ${missing.label} » avant de créer.`);
+      return;
+    }
     setLoading(true);
     setError("");
     setResult("");
     setImageUrl("");
     setImageTitle("");
     setDemo(false);
+    setPersistWarning("");
     setCopied(false);
     setComposedUrl("");
     setComposeError("");
 
     try {
       const endpoint = isImageTool ? "/api/media/image" : "/api/generate";
-      const activeEstablishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch(endpoint, {
+      const activeEstablishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch(endpoint, {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tool: tool.slug,
@@ -251,6 +264,14 @@ function Workspace({ tool }: { tool: Tool }) {
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error || "La génération a échoué.");
+      }
+
+      const persisted =
+        data.persisted === true ||
+        (typeof data.creationId === "string" && data.creationId.length > 0) ||
+        (typeof data.id === "string" && data.id.length > 0);
+      if (data.persisted === false || (!persisted && (data.demo === true || account?.previewSimulation))) {
+        setPersistWarning(LIBRARY_PERSIST_FAILED_NOTICE);
       }
 
       if (isImageTool) {
@@ -366,12 +387,12 @@ function Workspace({ tool }: { tool: Tool }) {
               ? "Création du visuel…"
               : "Rédaction en cours…"
             : lockedByOps
-              ? "Bientôt disponible"
+              ? "Indisponible pour le moment"
               : lockedByPlan
                 ? `Réservé ${minPlanLabel(tool.minPlan)}`
                 : isImageTool
-                  ? "Générer le visuel"
-                  : "Générer"}
+                  ? "Créer le visuel"
+                  : "Créer ma publication"}
         </button>
         <button type="button" onClick={restart} className="btn-secondary">
           Recommencer
@@ -393,10 +414,10 @@ function Workspace({ tool }: { tool: Tool }) {
         <p className="mt-4 text-sm leading-6 text-muted">{tool.description}</p>
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
-            ? account.isAdmin
-              ? `Mode test administrateur · texte ${account.used} / ${account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · mode réel`
-              : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0} · vidéos ${account.quotas?.videos.used ?? 0} / ${account.quotas?.videos.limit ?? 0} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
-            : "Connectez-vous pour générer un contenu."}
+            ? toolQuotaStatusLine(account, planName(account.plan))
+            : accountUnavailable
+              ? "Compte temporairement indisponible. Rechargez la page pour réessayer."
+              : "Chargement de votre offre…"}
         </p>
 
         {formLocked ? (
@@ -429,6 +450,11 @@ function Workspace({ tool }: { tool: Tool }) {
           <p className="mt-4 rounded-2xl border border-warm/40 bg-warm-soft px-4 py-3 text-sm leading-6">
             Démonstration. Ce texte est un exemple préparé à l&apos;avance à partir de vos champs. Il n&apos;a
             pas été rédigé par l&apos;IA.
+          </p>
+        )}
+        {persistWarning && (result || imageUrl) && (
+          <p className="mt-4 rounded-2xl border border-warm/40 bg-warm-soft px-4 py-3 text-sm leading-6" role="status">
+            {persistWarning}
           </p>
         )}
         {error && (
@@ -539,7 +565,7 @@ function Workspace({ tool }: { tool: Tool }) {
             {history.slice(0, 4).map((creation) => {
               const previewUrl = creation.imageUrl || creationPreview(creation);
               return (
-                <article key={creation.id} className="rounded-2xl border border-line bg-white/70 px-4 py-3">
+                <article key={creation.id} className="rounded-2xl border border-line bg-white/5 px-4 py-3">
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warm">
                     {creation.demo ? "Démonstration" : isImageTool ? "Visuel" : "Génération"}
                   </p>

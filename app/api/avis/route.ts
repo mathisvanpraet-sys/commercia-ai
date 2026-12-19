@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, TEXT_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
@@ -13,6 +15,10 @@ import { parseAvisInput } from "@/lib/avis/validate";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { accountContext } from "@/lib/server/account-source";
 import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
+import {
   loadEstablishmentForUser,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
@@ -24,6 +30,13 @@ import {
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -47,12 +60,12 @@ function extractOutputText(data: {
 
 async function callOpenAi(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-  if (apiKey.length < 20) {
+  if (!mustSimulateAiProvider() && apiKey.length < 20) {
     return { ok: false as const, error: "Aucune clé OpenAI configurée.", status: 503 };
   }
   let response: Response;
   try {
-    response = await fetch("https://api.openai.com/v1/responses", {
+    response = await openaiFetch("/v1/responses", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -148,6 +161,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
+      if (!isEmailVerifiedForPaidAction(account)) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+      }
       const admin = account.isAdmin === true;
       if (!admin) {
         const gate = assertToolCallable(account.plan, TOOL);
@@ -169,6 +186,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let workingInput = { ...input };
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -191,6 +209,7 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       const used = account.used ?? 0;
       const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
@@ -277,9 +296,15 @@ export async function POST(request: Request) {
       }
 
       if (!consumeQuota) {
+        const saved = await saveDemoCreationSupabase(
+          { userId, tool: TOOL, title, content },
+          { admin: adminClient },
+        );
         const payload = {
           kind: "avis" as const,
-          id: null,
+          id: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           title,
           input: workingInput,
           analysis,
@@ -307,17 +332,22 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
-      // Wave A = 4-arg record_generation. Only pass 5th arg when set (Wave C).
-      if (!admin && establishmentId) rpcArgs.p_establishment_id = establishmentId;
+      if (!admin) {
+        attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
+      }
       const { data, error } = await context.supabase.rpc(
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
+        const classified = classifyRecordRpcError(
+          error,
+          "Enregistrement impossible. Aucun crédit n'a été validé.",
+        );
         return NextResponse.json(
-          { error: "Enregistrement impossible. Aucun crédit n'a été validé." },
-          { status: 400 },
+          { error: classified.error, code: classified.code },
+          { status: classified.status },
         );
       }
 
@@ -418,9 +448,16 @@ export async function POST(request: Request) {
 
     if (!localConsume) {
       const account = publicUser(context.localUser);
+      const saved = await saveDemoCreationLocal({
+        userId: context.localUser.id,
+        tool: TOOL,
+        title,
+        content,
+      });
       const payload = {
         kind: "avis" as const,
-        id: null,
+        id: saved.id,
+        persisted: true as const,
         title,
         input,
         analysis: result.analysis,

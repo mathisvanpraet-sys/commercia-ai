@@ -114,7 +114,10 @@ export function decideCheckoutSessionCompleted(input: {
   priceId: string | null | undefined;
   prices: StripePriceMap;
 }): WebhookDecision {
-  if (input.paymentStatus !== "paid") {
+  // Trials / 100% coupons use no_payment_required; unpaid/processing stay rejected.
+  const paymentOk =
+    input.paymentStatus === "paid" || input.paymentStatus === "no_payment_required";
+  if (!paymentOk) {
     return { action: "reject", reason: "payment_not_confirmed" };
   }
   if (input.status && input.status !== "complete") {

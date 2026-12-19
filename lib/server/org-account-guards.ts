@@ -1,14 +1,18 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getMembershipForUser } from "@/lib/server/org";
+import { resolveMembershipForUser } from "@/lib/server/org";
 
 /** Portal / billing: only the org billing owner may open Stripe portal when in an org. */
 export async function assertOrgBillingOwner(
   admin: SupabaseClient,
   userId: string,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const membership = await getMembershipForUser(admin, userId);
-  if (!membership) return { ok: true };
+  const resolved = await resolveMembershipForUser(admin, userId);
+  if (!resolved.ok) {
+    if ("none" in resolved && resolved.none) return { ok: true };
+    return { ok: false, status: resolved.status, error: resolved.error };
+  }
+  const membership = resolved.membership;
   if (membership.billingUserId !== userId) {
     return {
       ok: false,

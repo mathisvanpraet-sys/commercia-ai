@@ -34,7 +34,7 @@ export default function ContactPage() {
       <MarketingHeader />
       <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Assistance</p>
-        <h1 className="mt-3 font-display text-5xl tracking-tight">Contact</h1>
+        <h1 className="page-title mt-3 font-display tracking-tight">Contact</h1>
         <p className="mt-4 text-sm leading-6 text-muted">
           Support commercial et technique. Le message est enregistré dans la base du projet. Aucun
           e-mail n&apos;est envoyé tant qu&apos;une adresse d&apos;assistance n&apos;est pas renseignée

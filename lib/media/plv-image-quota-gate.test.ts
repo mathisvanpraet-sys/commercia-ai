@@ -20,8 +20,9 @@ test("Premium+ can call visuels/plv; image quotas match commercialization matrix
 test("PLV route only applies IMAGE_QUOTAS soft check on save, not background", async () => {
   const src = await readFile(new URL("../../app/api/media/plv/route.ts", import.meta.url), "utf8");
   assert.match(src, /requiresImageCredit = action === "save"/);
-  assert.match(src, /requiresImageCredit && imageUsed >= imageLimit/);
+  assert.match(src, /requiresImageCredit && shouldConsumeImageQuota\(\) && imageUsed >= imageLimit/);
   assert.match(src, /Backgrounds do not debit image credits/);
+  assert.match(src, /saveDemoCreationSupabase/);
 });
 
 test("image route: auth → plan gate → provider (Free sees Premium, not provider 503)", async () => {

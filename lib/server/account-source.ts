@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { Account } from "@/lib/account";
 import { localAccountsAllowed } from "@/lib/server/local-accounts";
+import { withPreviewSimulation } from "@/lib/server/preview-account";
 import { currentUser } from "@/lib/server/session";
 import { publicUser } from "@/lib/server/store";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -18,9 +19,9 @@ export async function accountContext() {
 
 export function accountResponse(result: { account: Account } | { error: string; status: number }) {
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json({ account: result.account });
+  return NextResponse.json({ account: withPreviewSimulation(result.account) });
 }
 
 export function localAccount(user: Parameters<typeof publicUser>[0]) {
-  return NextResponse.json({ account: publicUser(user) });
+  return NextResponse.json({ account: withPreviewSimulation(publicUser(user)) });
 }

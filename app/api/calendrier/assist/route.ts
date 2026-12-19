@@ -1,16 +1,22 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { assertToolCallable } from "@/lib/billing/plan-access";
 import { buildCalendarAssistPrompt } from "@/lib/calendar/prompt";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { createRequestGuard } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 async function callChat(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-  if (apiKey.length < 20) {
+  if (!mustSimulateAiProvider() && apiKey.length < 20) {
     return { ok: false as const, error: "Aucune clé OpenAI configurée.", status: 503 };
   }
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await openaiFetch("/v1/chat/completions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -55,17 +61,23 @@ export async function POST(request: Request) {
   let userId = "";
   let plan: "free" | "premium" | "pro" | "business" = "free";
   let isAdmin = false;
+  let demo = false;
   if (context.kind === "supabase") {
     const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
     if ("error" in loaded) {
       return NextResponse.json({ error: loaded.error }, { status: loaded.status });
     }
+    if (!isEmailVerifiedForPaidAction(loaded.account)) {
+      return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+    }
     userId = context.authUser.id;
     plan = loaded.account.plan;
     isAdmin = loaded.account.isAdmin === true;
+    demo = !isAdmin && loaded.account.mode === "demo";
   } else {
     userId = context.localUser.id;
     plan = context.localUser.plan;
+    demo = context.localUser.mode === "demo";
   }
 
   if (!isAdmin) {
@@ -84,6 +96,20 @@ export async function POST(request: Request) {
   const allowed = await guard.claimRateLimit("calendrier:assist", 12, 60);
   if (!allowed) {
     return NextResponse.json({ error: "Limite d'assistance (12/min)." }, { status: 429 });
+  }
+
+  if (demo) {
+    return NextResponse.json({
+      action,
+      result: {
+        notes: "Proposition locale de démonstration. Aucun appel IA, aucun crédit consommé.",
+        ideas: ["Mettre en avant un produit réel du commerce", "Inviter à passer en magasin"],
+        hashtags: ["#commerce", "#local"],
+      },
+      demo: true,
+      debitedImage: false,
+      debitedText: false,
+    });
   }
 
   const prompt = buildCalendarAssistPrompt({

@@ -18,8 +18,14 @@ import {
   signCreationVideoUrl,
 } from "@/lib/media/video-storage";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -75,7 +81,9 @@ export async function GET(request: Request) {
   const hasStored = isPrivateVideoStoragePath(job.videoPath);
   let previewUrl: string | null = null;
   if (hasStored && context.kind === "supabase" && job.videoPath) {
-    previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath);
+    previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath, {
+      ownerUserId: pollUserId,
+    });
   }
   return NextResponse.json({
     job: {
@@ -117,6 +125,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }
   const account = loaded.account;
+  if (!isEmailVerifiedForPaidAction(account)) {
+    return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+  }
   const userId = context.authUser.id;
   const guard = createRequestGuard({
     userId,
@@ -132,7 +143,7 @@ export async function POST(request: Request) {
         {
           error:
             gate.reason === "not_operational"
-              ? "La génération vidéo n'est pas opérationnelle (fournisseur non configuré)."
+              ? "La génération vidéo n'est pas disponible pour le moment."
               : "Votre offre ne permet pas cet outil vidéo.",
           readiness: VIDEO_INTEGRATION,
         },
@@ -332,25 +343,30 @@ export async function POST(request: Request) {
       videoPath: job.videoPath!,
     });
 
-    const { data, error } = await context.supabase.rpc("record_video_creation", {
+    const rpcArgs: Record<string, unknown> = {
       p_tool: "videos",
       p_title: title,
       p_content: content,
       p_demo: false,
-      p_establishment_id: null,
-    });
+    };
+    attachRecordRpcScope(rpcArgs, { establishmentId: null, organizationId: orgGate.organizationId });
+    const { data, error } = await context.supabase.rpc("record_video_creation", rpcArgs);
     if (error) {
+      const classified = classifyRecordRpcError(
+        error,
+        error.message.includes("quota")
+          ? "Quota vidéo insuffisant."
+          : "Enregistrement impossible. Aucun crédit débité si l'RPC a refusé.",
+      );
       return NextResponse.json(
-        {
-          error: error.message.includes("quota")
-            ? "Quota vidéo insuffisant."
-            : "Enregistrement impossible. Aucun crédit débité si l'RPC a refusé.",
-        },
-        { status: 403 },
+        { error: classified.kind === "quota" ? "Quota vidéo insuffisant." : classified.error, code: classified.code },
+        { status: classified.kind === "quota" ? 403 : classified.status },
       );
     }
 
-    const previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath!);
+    const previewUrl = await signCreationVideoUrl(context.supabase, job.videoPath!, {
+      ownerUserId: userId,
+    });
     return NextResponse.json({
       ok: true,
       debited: true,

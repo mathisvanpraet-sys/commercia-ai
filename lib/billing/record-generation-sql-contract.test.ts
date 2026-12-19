@@ -54,6 +54,9 @@ describe("A2 record_generation SQL fail-closed contract", () => {
     ]) {
       assert.match(src, /p_user_id is distinct from auth\.uid\(\)/);
       assert.match(src, /raise exception 'forbidden'/);
+      // Org shared quotas need billing_user_id lookups for non-owner members.
+      assert.match(src, /organization_members/);
+      assert.match(src, /billing_user_id = p_user_id/);
     }
   });
 

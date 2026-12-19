@@ -6,10 +6,13 @@ import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
 import {
   duplicateCreation,
+  fetchAccount,
   fetchCreations,
   removeCreation,
+  type Account,
   type Creation,
 } from "@/lib/account";
+import { planAllows } from "@/lib/catalog";
 import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
 import { getTool, listedTools } from "@/lib/catalog";
 
@@ -24,15 +27,19 @@ export default function CreationsPage() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  const [account, setAccount] = useState<Account | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   async function reload() {
     const next = await fetchCreations().catch(() => []);
     setCreations(next);
+    setLoaded(true);
   }
 
   useEffect(() => {
     reload();
     setFavorites(readFavoriteIds());
+    void fetchAccount().then(setAccount);
   }, []);
 
   const categories = useMemo(() => {
@@ -117,7 +124,7 @@ export default function CreationsPage() {
           Mes <span className="gradient-text">créations</span>
         </h1>
         <p className="mt-3 text-sm leading-6 text-muted">
-          Recherchez, filtrez et organisez vos textes et visuels. Les favoris sont enregistrés sur cet appareil.
+          Bibliothèque de vos visuels, affiches et textes d&apos;accompagnement. Les favoris sont enregistrés sur cet appareil.
         </p>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-[1.4fr_auto]">
@@ -187,23 +194,36 @@ export default function CreationsPage() {
           </p>
         )}
 
-        {filtered.length === 0 ? (
+        {!loaded ? (
+          <div className="mt-8 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-12 text-center">
+            <p className="font-display text-2xl text-ink">Chargement de l&apos;historique…</p>
+            <p className="mx-auto mt-3 max-w-md text-sm text-muted">
+              Vos créations enregistrées apparaissent ici dès que le compte est lu.
+            </p>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="mt-8 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-12 text-center">
             <p className="font-display text-2xl text-ink">
               {creations.length === 0 ? "Votre bibliothèque est vide" : "Aucun résultat"}
             </p>
             <p className="mx-auto mt-3 max-w-md text-sm text-muted">
               {creations.length === 0
-                ? "Générez une publication, un visuel ou une affiche : tout apparaîtra ici, du plus récent au plus ancien."
+                ? "Créez un visuel, une affiche ou un texte d'accompagnement : tout apparaîtra ici, du plus récent au plus ancien."
                 : "Élargissez la recherche ou réinitialisez les filtres pour retrouver vos créations."}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
-              <Link href="/outils/instagram" className="btn-primary inline-flex">
-                Publication Instagram
+              <Link href="/studio/social" className="btn-primary inline-flex">
+                Ouvrir Social Studio
               </Link>
-              <Link href="/outils/visuels" className="btn-secondary inline-flex">
-                Créer un visuel
-              </Link>
+              {account && (account.isAdmin || planAllows(account.plan, "premium")) ? (
+                <Link href="/studio/design" className="btn-secondary inline-flex">
+                  Design Studio
+                </Link>
+              ) : (
+                <Link href="/tarifs" className="btn-secondary inline-flex">
+                  Visuels dès Premium
+                </Link>
+              )}
               {creations.length > 0 && (
                 <button
                   type="button"

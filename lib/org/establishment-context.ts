@@ -9,15 +9,26 @@ export type ActiveEstablishmentSnapshot = {
   brandPrimary: string;
   brandSecondary: string;
   commercialInfo: string;
+  organizationId?: string;
 };
 
-export function readActiveEstablishment(): ActiveEstablishmentSnapshot | null {
+export function readActiveEstablishment(
+  activeOrganizationId?: string | null,
+): ActiveEstablishmentSnapshot | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(ACTIVE_ESTABLISHMENT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ActiveEstablishmentSnapshot;
     if (!parsed?.id || !parsed?.name) return null;
+    if (
+      activeOrganizationId &&
+      parsed.organizationId &&
+      parsed.organizationId.toLowerCase() !== activeOrganizationId.toLowerCase()
+    ) {
+      return null;
+    }
+    if (activeOrganizationId && !parsed.organizationId) return null;
     return parsed;
   } catch {
     return null;

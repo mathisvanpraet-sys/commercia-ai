@@ -53,6 +53,7 @@ export async function POST(
     .from("creations")
     .select("id, tool, title, content, demo")
     .eq("id", id)
+    .eq("user_id", context.authUser.id)
     .maybeSingle();
 
   if (readError || !source) {

@@ -7,9 +7,12 @@ import { fetchAccountDetailed, logoutAccount, type Account } from "@/lib/account
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
+import { STUDIOS } from "@/lib/studios";
 import { readActiveEstablishment } from "@/lib/org/establishment-context";
+import { readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { BillingGraceBanner } from "@/components/billing-grace-banner";
 import { Logo } from "@/components/logo";
+import { OrganizationSwitcher } from "@/components/org/organization-switcher";
 import { ToolIcon } from "@/components/tool-icon";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -46,7 +49,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     function syncEstablishment() {
-      setActiveEstablishmentName(readActiveEstablishment()?.name ?? null);
+      setActiveEstablishmentName(readActiveEstablishment(readConfirmedOrganizationId())?.name ?? null);
     }
     syncEstablishment();
     window.addEventListener("commercia-establishment-changed", syncEstablishment);
@@ -59,6 +62,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setOpen(false);
+    if (pathname && pathname !== "/retours") {
+      window.sessionStorage.setItem("commercia-last-path", pathname);
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -113,16 +119,29 @@ function Shell({ children }: { children: React.ReactNode }) {
               {category.label}
             </p>
             <nav className="mt-2 flex flex-col gap-1" aria-label={category.label}>
-              {links.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setOpen(false)}
-                  className={linkClass(link.href)}
-                >
-                  {link.label}
-                </Link>
-              ))}
+              {links.map((link) => {
+                const studio = STUDIOS.find((item) => item.href === link.href);
+                const locked =
+                  Boolean(studio) &&
+                  Boolean(account) &&
+                  !account?.isAdmin &&
+                  !planAllows(account!.plan, studio!.minPlan);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setOpen(false)}
+                    className={`${linkClass(link.href)} ${locked ? "opacity-70" : ""}`}
+                  >
+                    <span className="flex-1">{link.label}</span>
+                    {locked ? (
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
+                        {minPlanLabel(studio!.minPlan)}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
               {tools.map((tool) => {
                 const href = `/outils/${tool.slug}`;
                 const planOk =
@@ -140,11 +159,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                     <span className="flex-1">{tool.menu}</span>
                     {!unlocked && (
                       <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-warm">
-                        {!planOk
-                          ? minPlanLabel(tool.minPlan)
-                          : tool.slug === "videos" || tool.slug === "shopify"
-                            ? "Indispo"
-                            : "Bientôt"}
+                        {!planOk ? minPlanLabel(tool.minPlan) : "Indispo"}
                       </span>
                     )}
                   </Link>
@@ -191,16 +206,26 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain py-2">{nav}</div>
 
+        {account ? <OrganizationSwitcher /> : null}
+
         <div className="mt-6 rounded-[1.25rem] border border-line bg-gradient-to-br from-white/10 to-violet/10 p-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-turquoise">
             {account?.isAdmin
               ? "Mode test admin"
               : `Offre ${account ? planName(account.plan) : loadingAccount ? "…" : "—"}`}
           </p>
-          {account && !account.isAdmin && account.mode === "demo" && (
+          {account?.previewSimulation ? (
             <p className="mt-1.5 text-[11px] font-medium text-warm">
-              Mode démo · 0 crédit consommé
+              Preview · simulations, aucun crédit débité
             </p>
+          ) : (
+            account &&
+            !account.isAdmin &&
+            account.mode === "demo" && (
+              <p className="mt-1.5 text-[11px] font-medium text-warm">
+                Mode démo · textes sans crédit (images hors démo)
+              </p>
+            )
           )}
           <p className="mt-2 text-sm font-semibold">
             {account?.name ?? (loadingAccount ? "Chargement…" : "Compte")}
@@ -220,7 +245,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <p className="mt-1.5 text-[11px] text-muted">
                 Images {account.quotas?.images.used ?? 0}/{account.quotas?.images.limit ?? 0}
                 {" · "}
-                Vidéos {account.quotas?.videos.used ?? 0}/{account.quotas?.videos.limit ?? 0}
+                Vidéos indisponibles
               </p>
             </div>
           )}

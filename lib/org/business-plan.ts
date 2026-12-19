@@ -7,7 +7,7 @@ export function assertBusinessPlan(plan: PlanId) {
       status: 403,
       code: "business_plan_required" as const,
       error:
-        "Les fonctionnalités multi-établissements, équipe et marketing avancé sont réservées à Business.",
+        "L'espace Business est réservé à l'offre Business. Établissements, équipe et campagnes partagées restent en développement.",
     };
   }
   return { ok: true as const };

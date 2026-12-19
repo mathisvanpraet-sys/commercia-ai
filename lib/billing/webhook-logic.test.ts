@@ -199,6 +199,24 @@ test("checkout.session.completed active Premium si payé", () => {
   }
 });
 
+test("checkout.session.completed accepte no_payment_required (essai / coupon 100%)", () => {
+  const decision = decideCheckoutSessionCompleted({
+    paymentStatus: "no_payment_required",
+    status: "complete",
+    clientReferenceId: "user-1",
+    metadataUserId: "user-1",
+    customerId: "cus_1",
+    subscriptionId: "sub_1",
+    subscriptionStatus: "trialing",
+    priceId: prices.premium,
+    prices,
+  });
+  assert.equal(decision.action, "activate");
+  if (decision.action === "activate") {
+    assert.equal(decision.plan, "premium");
+  }
+});
+
 test("Renouvellement invoice.paid correctement traité", () => {
   const decision = decideInvoicePaid({
     billingReason: "subscription_cycle",

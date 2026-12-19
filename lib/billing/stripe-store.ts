@@ -42,6 +42,18 @@ export async function applyWebhookDecision(admin: SupabaseClient, decision: Webh
   }
 
   if (decision.action === "mark_past_due") {
+    const { data: current } = await admin
+      .from("subscriptions")
+      .select("stripe_subscription_id")
+      .eq("user_id", decision.userId)
+      .maybeSingle();
+    const storedId =
+      typeof current?.stripe_subscription_id === "string"
+        ? current.stripe_subscription_id.trim()
+        : "";
+    if (storedId && storedId !== decision.subscriptionId) {
+      return null;
+    }
     const { error } = await admin.rpc("mark_stripe_past_due", {
       p_user_id: decision.userId,
       p_stripe_subscription_id: decision.subscriptionId,

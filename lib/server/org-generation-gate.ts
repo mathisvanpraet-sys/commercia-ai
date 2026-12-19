@@ -3,7 +3,7 @@ import type { Account } from "@/lib/account";
 import type { OrgRole } from "@/lib/org/limits";
 import { assertCanGenerateWithOrgRole } from "@/lib/server/establishment-context";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getMembershipForUser } from "@/lib/server/org";
+import { resolveMembershipForUser } from "@/lib/server/org";
 
 /**
  * Fail-closed generation gate for org members.
@@ -14,9 +14,20 @@ import { getMembershipForUser } from "@/lib/server/org";
 export async function gateOrgGeneration(input: {
   adminClient: SupabaseClient | null;
   userId: string;
-  account: Pick<Account, "organization">;
+  account: Pick<Account, "organization" | "orgBillingBlock">;
   establishmentRole?: OrgRole | null;
-}): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+}): Promise<
+  | { ok: true; organizationId: string | null }
+  | { ok: false; status: number; error: string }
+> {
+  if (input.account.orgBillingBlock) {
+    return {
+      ok: false,
+      status: input.account.orgBillingBlock.status,
+      error: input.account.orgBillingBlock.error,
+    };
+  }
+
   const accountRole = input.account.organization?.role ?? null;
   const roleGateAccount = assertCanGenerateWithOrgRole(accountRole);
   if (!roleGateAccount.ok) return roleGateAccount;
@@ -29,17 +40,22 @@ export async function gateOrgGeneration(input: {
   if (!input.adminClient) {
     // Without admin we cannot verify membership. If account overlay already
     // knows an organization, refuse generation rather than bypassing role checks.
-    if (input.account.organization) {
+    if (input.account.organization || input.account.orgBillingBlock) {
       return {
         ok: false,
         status: 503,
         error: "Organisation indisponible : vérifiez la configuration serveur (client administratif).",
       };
     }
-    return { ok: true };
+    return { ok: true, organizationId: null };
   }
 
-  const membership = await getMembershipForUser(input.adminClient, input.userId);
-  if (!membership) return { ok: true };
-  return assertCanGenerateWithOrgRole(membership.role);
+  const resolved = await resolveMembershipForUser(input.adminClient, input.userId);
+  if (!resolved.ok) {
+    if ("none" in resolved && resolved.none) return { ok: true, organizationId: null };
+    return { ok: false, status: resolved.status, error: resolved.error };
+  }
+  const roleGate = assertCanGenerateWithOrgRole(resolved.membership.role);
+  if (!roleGate.ok) return roleGate;
+  return { ok: true, organizationId: resolved.membership.organizationId };
 }

@@ -31,8 +31,7 @@ function previewOnly(): NextResponse | null {
 }
 
 function authorizePreviewOps(request: Request): boolean {
-  if (authorizeCronRequest(request)) return true;
-  return (process.env.VERCEL_ENV || "").trim() === "preview";
+  return authorizeCronRequest(request);
 }
 
 function analyzeUrl(raw: string | null) {

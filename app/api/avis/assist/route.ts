@@ -1,9 +1,15 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { assertToolCallable } from "@/lib/billing/plan-access";
 import { parseAssistImproved } from "@/lib/avis/parse";
 import { buildAvisAssistPrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { AVIS_ASSIST_ACTIONS, type AvisAssistAction } from "@/lib/avis/types";
 import { accountContext } from "@/lib/server/account-source";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { createRequestGuard } from "@/lib/server/request-guard";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -105,6 +111,9 @@ export async function POST(request: Request) {
     if ("error" in loaded) {
       return NextResponse.json({ error: loaded.error }, { status: loaded.status });
     }
+    if (!isEmailVerifiedForPaidAction(loaded.account)) {
+      return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+    }
     plan = loaded.account.plan;
     userId = context.authUser.id;
     demo = forceDemo || loaded.account.mode === "demo";
@@ -150,9 +159,9 @@ export async function POST(request: Request) {
 
   if (!demo) {
     const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-    if (apiKey.length >= 20) {
+    if (mustSimulateAiProvider() || apiKey.length >= 20) {
       try {
-        const response = await fetch("https://api.openai.com/v1/responses", {
+        const response = await openaiFetch("/v1/responses", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${apiKey}`,

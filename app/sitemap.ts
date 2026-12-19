@@ -12,7 +12,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/mentions-legales",
     "/confidentialite",
     "/conditions",
+    "/cgv",
     "/cookies",
+    "/guide",
   ];
   return paths.map((path) => ({
     url: `${SITE}${path}`,

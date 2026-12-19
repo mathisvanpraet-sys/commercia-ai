@@ -47,13 +47,13 @@ export const plans: Plan[] = [
     name: "Free",
     price: "0 €",
     period: "/ mois",
-    description: "Pour essayer Commercia AI sur vos premières publications.",
+    description: "Découverte de la plateforme et présentation des studios.",
     generations: TEXT_QUOTAS.free,
     features: [
       `${TEXT_QUOTAS.free} générations texte par mois`,
-      "Publications Instagram et Facebook",
-      "Descriptions de produits",
-      "Historique de vos créations",
+      "Social Studio en découverte",
+      "Bibliothèque et Intelligence",
+      "Textes d'accompagnement Instagram et Facebook",
     ],
   },
   {
@@ -61,16 +61,16 @@ export const plans: Plan[] = [
     name: "Premium",
     price: "59,90 €",
     period: "/ mois",
-    description: "Pour publier régulièrement et préparer vos offres.",
+    description: "Création marketing visuelle pour commerçants indépendants.",
     generations: TEXT_QUOTAS.premium,
     highlighted: true,
     features: [
       `${TEXT_QUOTAS.premium} générations texte par mois`,
       `${IMAGE_QUOTAS.premium} générations image par mois`,
-      "Promotions commerciales et idées TikTok",
-      "Visuels publicitaires IA (formats réseaux + téléchargement)",
-      "Affiches / PLV et Assistant Avis Clients IA",
-      "Tous les outils Free",
+      "AI Design Studio et AI PLV Studio",
+      "Campaign Studio : campagnes personnelles enregistrables sur cet appareil",
+      "Avis clients et textes d'accompagnement",
+      "Tous les accès Free",
     ],
   },
   {
@@ -78,13 +78,14 @@ export const plans: Plan[] = [
     name: "Pro",
     price: "149,90 €",
     period: "/ mois",
-    description: "Pour piloter le contenu de votre commerce sur toute la semaine.",
+    description: "Studio marketing avancé, calendrier et campagnes commerciales.",
     generations: TEXT_QUOTAS.pro,
     features: [
       `${TEXT_QUOTAS.pro} générations texte par mois`,
       `${IMAGE_QUOTAS.pro} images par mois`,
-      "Calendrier marketing et Assistant",
-      "Tous les outils Premium",
+      "Smart Marketing Calendar et Assistant",
+      "AI Video Studio : storyboards, sans vidéo générée",
+      "Tous les accès Premium",
     ],
     upcoming: [`Vidéos IA (quota ${VIDEO_QUOTAS.pro}/mois réservé)`],
   },
@@ -94,17 +95,17 @@ export const plans: Plan[] = [
     price: "299,90 €",
     period: "/ mois",
     description:
-      "Pour un volume élevé chaque mois, multi-établissements et équipe — Shopify en préparation.",
+      "Quotas Business. Le pilotage multi-établissements et équipe reste en développement.",
     generations: TEXT_QUOTAS.business,
     features: [
       `${TEXT_QUOTAS.business} générations texte par mois`,
       `${IMAGE_QUOTAS.business} images par mois`,
-      "Plusieurs établissements (jusqu'à 5)",
-      "Équipe multi-utilisateurs (jusqu'à 10)",
-      "Marketing avancé multi-établissements",
-      "Tous les outils Pro",
+      "Tous les accès Pro",
     ],
     upcoming: [
+      "Business Center : établissements et équipe",
+      "Campagnes d'équipe enregistrées",
+      "Bibliothèque et calendrier centralisés",
       `Vidéos IA (quota ${VIDEO_QUOTAS.business}/mois réservé)`,
       "Connexion boutique Shopify (app officielle)",
     ],
@@ -118,11 +119,11 @@ export const tools: Tool[] = [
     menu: "Instagram",
     summary: "Un post court, visuel, prêt à coller sur Instagram.",
     description:
-      "Indiquez votre commerce et le sujet. Commercia prépare une publication Instagram avec une accroche, un appel à l'action et des hashtags.",
+      "Indiquez votre commerce et le sujet (fournée, plat du jour, coupe, arrivage…). Commercia prépare une publication Instagram avec une accroche, un appel à l'action et des hashtags.",
     minPlan: "free",
     fields: [
-      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
-      { name: "sujet", label: "Produit ou actualité", placeholder: "Nouvelle collection de manteaux en laine" },
+      { name: "commerce", label: "Nom du commerce", placeholder: "Boulangerie du Parc" },
+      { name: "sujet", label: "Produit ou actualité", placeholder: "Fournée du matin, plat du jour, nouvelle coupe…" },
       {
         name: "style",
         label: "Ton",
@@ -141,8 +142,8 @@ export const tools: Tool[] = [
       "Décrivez ce que vous voulez annoncer. Commercia rédige une publication Facebook claire, avec une invitation à passer en boutique.",
     minPlan: "free",
     fields: [
-      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
-      { name: "sujet", label: "Produit ou actualité", placeholder: "Ouverture exceptionnelle dimanche" },
+      { name: "commerce", label: "Nom du commerce", placeholder: "Bistrot Clarisse" },
+      { name: "sujet", label: "Produit ou actualité", placeholder: "Plat du jour, fournée, nouvelle coupe…" },
       {
         name: "style",
         label: "Ton",
@@ -164,12 +165,12 @@ export const tools: Tool[] = [
       {
         name: "commerce",
         label: "Nom du commerce",
-        placeholder: "Maison Albane",
+        placeholder: "Salon Camille",
       },
       {
         name: "sujet",
         label: "Produit ou actualité",
-        placeholder: "Nouvelle collection de manteaux en laine",
+        placeholder: "Arrivage de saison, fournée, plat du jour…"
       },
       {
         name: "reseau",
@@ -371,7 +372,7 @@ export const tools: Tool[] = [
       "Décrivez votre produit, choisissez le format et le style. L'image est générée par IA (sans texte approximatif), puis vous composez prix, slogan et dates exacts en overlay. Le quota image n'est débité qu'après une génération réussie.",
     minPlan: getToolAccess("visuels")?.minPlan ?? "premium",
     fields: [
-      { name: "commerce", label: "Nom du commerce", placeholder: "Maison Albane" },
+      { name: "commerce", label: "Nom du commerce", placeholder: "Épicerie du Marché" },
       { name: "produit", label: "Nom du produit", placeholder: "Sac cabas camel" },
       {
         name: "description",
@@ -498,9 +499,9 @@ export const tools: Tool[] = [
     slug: "videos",
     title: "Vidéos publicitaires IA",
     menu: "Vidéos IA",
-    summary: "Vidéos promotionnelles pour votre commerce (fournisseur configuré requis).",
+    summary: "Vidéos promotionnelles — indisponibles pour le moment.",
     description:
-      "Configurez VIDEO_PROVIDER sur le serveur. Aucun appel payant sans VIDEO_LIVE_ENABLED=1. Quota débité uniquement après sauvegarde d'une vidéo terminée.",
+      "La génération vidéo n'est pas encore ouverte. Aucun rendu fictif n'est proposé et aucun crédit vidéo n'est débité.",
     minPlan: getToolAccess("videos")?.minPlan ?? "pro",
     fields: [
       {
@@ -528,9 +529,9 @@ export const tools: Tool[] = [
     slug: "shopify",
     title: "Connexion Shopify",
     menu: "Shopify",
-    summary: "Connectez votre boutique pour lire les produits et préparer des textes (validation humaine).",
+    summary: "Connexion boutique indisponible pour le moment. Aucune lecture ni publication Shopify.",
     description:
-      "OAuth officiel. Jetons chiffrés côté serveur uniquement. Publication Shopify uniquement après prévisualisation et confirmation.",
+      "La connexion Shopify n'est pas encore ouverte. Aucune boutique n'est lue ni modifiée tant que l'application officielle n'est pas activée.",
     minPlan: getToolAccess("shopify")?.minPlan ?? "business",
     fields: [
       {

@@ -18,7 +18,7 @@ Date:
 Testeur: (prénom / alias)
 Appareil: mobile | desktop | les deux
 Navigateur:
-Mode: démo | réel
+Mode: Preview simulations | démo | réel
 Page / URL:
 Catégorie: B1 | B2 | U | F | C
 Titre (1 ligne):

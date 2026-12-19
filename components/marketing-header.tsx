@@ -10,7 +10,10 @@ const nav = [
   { href: "/#fonctionnalites", label: "Fonctionnalités" },
   { href: "/#avantages", label: "Avantages" },
   { href: "/#demo", label: "Démo" },
-  { href: "/#abonnements", label: "Abonnements" },
+  { href: "/tarifs", label: "Tarifs" },
+  { href: "/aide", label: "Aide" },
+  { href: "/guide", label: "Guide" },
+  { href: "/contact", label: "Contact" },
 ];
 
 type AuthState = "loading" | "guest" | "signed_in";
@@ -137,11 +140,11 @@ export function MarketingHeader() {
                   Tableau de bord
                 </Link>
                 <Link
-                  href="/outils"
+                  href="/studio/social"
                   className="min-h-11 rounded-xl px-3 py-3 font-medium text-ink hover:bg-white/5"
                   onClick={() => setOpen(false)}
                 >
-                  Mes outils
+                  Studios
                 </Link>
                 <Link
                   href="/parametres"

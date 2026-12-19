@@ -24,8 +24,8 @@ export function MarketingHeroCtas() {
           <Link href="/dashboard" className="btn-primary">
             Ouvrir mon tableau de bord
           </Link>
-          <Link href="/outils" className="btn-secondary">
-            Mes outils
+          <Link href="/studio/social" className="btn-secondary">
+            Ouvrir Social Studio
           </Link>
         </div>
         <p className="mt-5 text-sm text-muted">Vous êtes connecté — continuez là où vous vous êtes arrêté.</p>

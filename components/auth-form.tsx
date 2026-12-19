@@ -19,7 +19,17 @@ function isUnconfirmedLoginError(message: string) {
 export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   const searchParams = useSearchParams();
   const registering = mode === "inscription";
-  const nextPath = useMemo(() => safeNextPath(searchParams.get("next")), [searchParams]);
+  const nextPath = useMemo(() => {
+    const requested = safeNextPath(searchParams.get("next"));
+    const plan = searchParams.get("plan");
+    if (
+      requested === "/dashboard" &&
+      (plan === "premium" || plan === "pro" || plan === "business")
+    ) {
+      return `/tarifs?plan=${encodeURIComponent(plan)}`;
+    }
+    return requested;
+  }, [searchParams]);
   const confirmed = searchParams.get("confirme") === "1";
   const linkError = searchParams.get("erreur") === "lien";
 
@@ -117,8 +127,8 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       </h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         {registering
-          ? "Quelques secondes pour ouvrir votre espace commerçant. Offre Free : 5 textes / mois — activez le mode démo dans Paramètres pour essayer sans consommer vos crédits."
-          : "Retrouvez vos outils, votre offre et vos créations."}
+          ? "Créez votre espace en quelques secondes. Offre Free : découverte de la plateforme, 5 textes par mois. Après connexion, le tableau de bord vous guide vers votre première création."
+          : "Retrouvez vos studios, vos quotas et votre bibliothèque."}
       </p>
 
       <div className="mt-8 space-y-4">
