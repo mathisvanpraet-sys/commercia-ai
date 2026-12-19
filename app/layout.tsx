@@ -17,23 +17,23 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") || "https://commercia-ai.com",
   ),
   title: {
-    default: "Commercia AI — Contenu marketing pour commerces",
+    default: "Commercia AI — Marketing intelligent pour commerces",
     template: "%s · Commercia AI",
   },
   description:
-    "Rédigez publications, descriptions, promotions et visuels pour votre commerce indépendant. Abonnements Free à Business, paiement Stripe.",
+    "Toute la puissance du marketing de votre commerce dans une seule plateforme intelligente. Studios visuels, campagnes et calendrier.",
   openGraph: {
     type: "website",
     locale: "fr_FR",
     siteName: "Commercia AI",
-    title: "Commercia AI — Contenu marketing pour commerces",
+    title: "Commercia AI — Marketing intelligent pour commerces",
     description:
-      "Outils IA pour commerces de proximité : réseaux sociaux, visuels, PLV, avis clients et calendrier marketing.",
+      "Toute la puissance du marketing de votre commerce dans une seule plateforme intelligente. Studios visuels, campagnes et calendrier.",
   },
   twitter: {
     card: "summary_large_image",
     title: "Commercia AI",
-    description: "Contenu marketing IA pour commerces indépendants.",
+    description: "Marketing intelligent pour commerces indépendants.",
   },
 };
 

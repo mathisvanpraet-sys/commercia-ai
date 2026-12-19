@@ -24,16 +24,39 @@ export function toolQuotaStatusLine(account: Account, planLabel: string): string
   return `Offre ${planLabel} · texte ${textUsed} / ${textLimit} · images ${imageUsed} / ${imageLimit} · mode réel (1 crédit si succès)`;
 }
 
-export function textCreditConsumedNotice(account: Account | null | undefined, liveNotice: string): string {
+export function textCreditConsumedNotice(
+  account: Account | null | undefined,
+  liveNotice: string,
+  persisted?: boolean,
+): string {
   if (account?.previewSimulation) {
-    return "Simulation Preview enregistrée. Aucun crédit texte n'a été débité.";
+    if (persisted === true) {
+      return "Simulation Preview enregistrée. Aucun crédit texte n'a été débité.";
+    }
+    if (persisted === false) {
+      return "Simulation Preview affichée. Elle n'a pas été enregistrée dans la bibliothèque. Aucun crédit texte n'a été débité.";
+    }
+    return "Simulation Preview prête. Aucun crédit texte n'a été débité.";
   }
   return liveNotice;
 }
 
-export function imageCreditConsumedNotice(account: Account | null | undefined, liveNotice: string): string {
+export function imageCreditConsumedNotice(
+  account: Account | null | undefined,
+  liveNotice: string,
+  persisted?: boolean,
+): string {
   if (account?.previewSimulation) {
-    return "Simulation Preview enregistrée. Aucun crédit image n'a été débité.";
+    if (persisted === true) {
+      return "Simulation Preview enregistrée. Aucun crédit image n'a été débité.";
+    }
+    if (persisted === false) {
+      return "Simulation Preview affichée. Elle n'a pas été enregistrée dans la bibliothèque. Aucun crédit image n'a été débité.";
+    }
+    return "Simulation Preview prête. Aucun crédit image n'a été débité.";
   }
   return liveNotice;
 }
+
+export const LIBRARY_PERSIST_FAILED_NOTICE =
+  "Le résultat s'affiche ici, mais il n'a pas été enregistré dans la bibliothèque.";

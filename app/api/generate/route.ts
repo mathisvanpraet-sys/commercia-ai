@@ -17,8 +17,13 @@ import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
-import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
-import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
 import {
   EMAIL_UNVERIFIED_ERROR,
   isEmailVerifiedForPaidAction,
@@ -100,43 +105,13 @@ function recordErrorResponse(
   if (text.includes("admin required")) {
     return NextResponse.json({ error: "Accès administrateur refusé." }, { status: 403 });
   }
-  if (text.includes("org role cannot generate")) {
-    return NextResponse.json(
-      { error: "Votre rôle dans l'organisation ne permet pas de générer du contenu." },
-      { status: 403 },
-    );
-  }
-  if (text.includes("establishment not in organization") || text.includes("establishment requires")) {
-    return NextResponse.json(
-      { error: "Établissement invalide pour cette organisation." },
-      { status: 400 },
-    );
-  }
-  if (text.includes("unknown tool")) {
-    return NextResponse.json(
-      { error: "Cet outil n'est pas encore disponible sur la base. Vérifiez la configuration Supabase." },
-      { status: 400 }
-    );
-  }
-  if (
-    text.includes("creations_tool_check") ||
-    text.includes("check constraint") ||
-    text.includes("violates check")
-  ) {
-    return NextResponse.json(
-      { error: "Cet outil n'est pas accepté par la base de données. Vérifiez la contrainte des créations." },
-      { status: 400 }
-    );
-  }
-  if (code === "pgrst202" || text.includes("could not find the function")) {
-    return NextResponse.json(
-      { error: "La fonction d'enregistrement est introuvable sur la base. Vérifiez les migrations Supabase." },
-      { status: 503 }
-    );
-  }
+  const classified = classifyRecordRpcError(
+    error,
+    "La génération n'a pas pu être enregistrée. Aucun crédit n'a été validé côté historique.",
+  );
   return NextResponse.json(
-    { error: "La génération n'a pas pu être enregistrée. Aucun crédit n'a été validé côté historique." },
-    { status: 400 }
+    { error: classified.error, code: classified.code },
+    { status: classified.status },
   );
 }
 
@@ -339,6 +314,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let generationFields = cleaned.fields;
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -359,6 +335,7 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       // Admin test mode skips local demo placeholders; Preview still simulates server-side.
       const demoMode = !admin && account.mode === "demo";
@@ -409,6 +386,7 @@ export async function POST(request: Request) {
           demo: true as const,
           creationId: saved?.id ?? null,
           persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           used: account.used,
           limit: account.limit,
           remaining: account.remaining,
@@ -427,7 +405,9 @@ export async function POST(request: Request) {
       };
       // Production: omit unless set. Preview: always pass 5th arg (null ok) to
       // disambiguate rg4/rg5 PostgREST overloads.
-      if (!admin) attachEstablishmentRpcArg(rpcArgs, establishmentId);
+      if (!admin) {
+        attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
+      }
       const { data, error } = await context.supabase.rpc(
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,

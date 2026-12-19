@@ -9,7 +9,7 @@ import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
 export const metadata: Metadata = {
   title: "Aide et guide d'utilisation",
   description:
-    "Guide Commercia AI pour commerçants : première publication, mode démo, quotas, abonnement, retours.",
+    "Guide Commercia AI pour commerçants : première création, studios, quotas, abonnement, retours.",
 };
 
 export default function AidePage() {
@@ -40,7 +40,7 @@ async function AideBody() {
     },
     {
       title: "2. Indiquez votre commerce",
-      text: "Dans Paramètres, renseignez le nom de la boutique. Les outils le reprennent pour des textes plus concrets.",
+      text: "Dans Paramètres, renseignez le nom de la boutique. Les studios le reprennent pour des créations plus concrètes.",
     },
     {
       title: previewBeta ? "3. Essayez les simulations Preview" : "3. Essayez en démo, puis passez en réel",
@@ -64,8 +64,8 @@ async function AideBody() {
     {
       q: "Pourquoi un visuel demande Premium ?",
       a: previewBeta
-        ? "L'offre Free couvre les textes. Les visuels, affiches PLV et avis clients commencent à Premium. Sur Preview, ces outils restent des simulations."
-        : "L'offre Free couvre les textes. Les visuels, affiches PLV et avis clients commencent à Premium. Aucune génération image n'est facturée si le fournisseur échoue.",
+        ? "L'offre Free permet de découvrir Social Studio et les textes d'accompagnement. Design Studio, PLV Studio et les avis clients commencent à Premium. Sur Preview, ces outils restent des simulations."
+        : "L'offre Free permet de découvrir Social Studio et les textes d'accompagnement. Design Studio, PLV Studio et les avis clients commencent à Premium. Aucune génération image n'est facturée si le fournisseur échoue.",
     },
     {
       q: "Le mode démo fonctionne-t-il pour les images ?",
@@ -76,6 +76,10 @@ async function AideBody() {
     {
       q: "Les vidéos IA et Shopify sont-ils disponibles ?",
       a: "Pas encore. Ils restent marqués Indisponible. Aucun rendu fictif n'est proposé, et aucune génération vidéo n'est facturée.",
+    },
+    {
+      q: "Le Business Center est-il opérationnel ?",
+      a: "Pas encore. Les quotas Business sont affichés, mais établissements, équipe, campagnes partagées, bibliothèque et calendrier centralisés restent en développement.",
     },
     {
       q: "Comment changer d'offre ou annuler ?",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
+import { ORGANIZATION_CHANGED_EVENT, orgFetch, parseOrgApiError } from "@/lib/org/org-api";
 
 type Member = {
   userId: string;
@@ -50,19 +51,25 @@ export function TeamWorkspace() {
     setError("");
     try {
       const [orgRes, invRes] = await Promise.all([
-        fetch("/api/org", { credentials: "same-origin" }),
-        fetch("/api/org/invitations", { credentials: "same-origin" }),
+        orgFetch("/api/org"),
+        orgFetch("/api/org/invitations"),
       ]);
       const orgData = await orgRes.json();
       const invData = await invRes.json();
       if (!orgRes.ok) {
+        const parsed = parseOrgApiError(orgRes.status, orgData);
         const fix =
           typeof orgData.diag?.fixSql === "string"
             ? ` → appliquer ${orgData.diag.fixSql} sur Preview`
             : orgData.code === "org_service_role_grant_missing"
               ? " → appliquer supabase/fix-org-service-role-grants-v1.sql sur Preview"
               : "";
-        setError((orgData.error || "Accès équipe indisponible.") + fix);
+        setOrgName("");
+        setRole("");
+        setBillingUserId("");
+        setMembers([]);
+        setInvitations([]);
+        setError((parsed.error || "Accès équipe indisponible.") + fix);
         setLoading(false);
         return;
       }
@@ -72,6 +79,11 @@ export function TeamWorkspace() {
       setMembers(orgData.members ?? []);
       if (invRes.ok) setInvitations(invData.invitations ?? []);
     } catch {
+      setOrgName("");
+      setRole("");
+      setBillingUserId("");
+      setMembers([]);
+      setInvitations([]);
       setError("Chargement impossible.");
     } finally {
       setLoading(false);
@@ -80,6 +92,16 @@ export function TeamWorkspace() {
 
   useEffect(() => {
     void load();
+    function onOrganizationChanged() {
+      setMembers([]);
+      setInvitations([]);
+      setRole("");
+      setOrgName("");
+      setBillingUserId("");
+      void load();
+    }
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
   }, [load]);
 
   const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(null);
@@ -95,7 +117,7 @@ export function TeamWorkspace() {
     if (!pendingInviteToken) return;
     setBusy(true);
     setError("");
-    const response = await fetch(
+    const response = await orgFetch(
       action === "accept" ? "/api/org/invitations/accept" : "/api/org/invitations/refuse",
       {
         method: "POST",
@@ -132,9 +154,8 @@ export function TeamWorkspace() {
     setAcceptUrl("");
     setAcceptExpiresAt("");
     setCopied(false);
-    const response = await fetch("/api/org/invitations", {
+    const response = await orgFetch("/api/org/invitations", {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, role: inviteRole }),
     });
@@ -165,9 +186,8 @@ export function TeamWorkspace() {
   async function changeRole(userId: string, next: OrgRole) {
     if (!confirm(`Changer le rôle de ce membre en « ${ROLE_LABEL[next]} » ?`)) return;
     setBusy(true);
-    const response = await fetch("/api/org/members", {
+    const response = await orgFetch("/api/org/members", {
       method: "PATCH",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId, role: next }),
     });
@@ -183,9 +203,8 @@ export function TeamWorkspace() {
   async function removeMember(userId: string) {
     if (!confirm("Retirer ce collaborateur de l'organisation ?")) return;
     setBusy(true);
-    const response = await fetch("/api/org/members", {
+    const response = await orgFetch("/api/org/members", {
       method: "DELETE",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId }),
     });
@@ -200,9 +219,8 @@ export function TeamWorkspace() {
 
   async function invitationAction(id: string, action: "revoke" | "resend") {
     setBusy(true);
-    const response = await fetch("/api/org/invitations", {
+    const response = await orgFetch("/api/org/invitations", {
       method: "PATCH",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, action }),
     });

@@ -24,6 +24,7 @@ test("merchant tester guide covers the ten required sections", () => {
     assert.match(src, /avis/i);
     assert.match(src, /Shopify/);
     assert.match(src, /Vidéos IA/);
+    assert.match(src, /développement/i);
   }
   assert.match(page, /\/retours/);
 });

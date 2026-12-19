@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { plans } from "./catalog.ts";
 import { TEXT_QUOTAS, IMAGE_QUOTAS, VIDEO_QUOTAS } from "./billing/plan-access.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("quotas and prices stay frozen for commercialization", () => {
   assert.equal(TEXT_QUOTAS.free, 5);
@@ -31,4 +36,23 @@ test("video and Shopify are upcoming not fake feature checkmarks", () => {
   assert.ok(pro?.upcoming?.length);
   assert.ok(!pro?.features.some((line) => /dès activation du fournisseur/i.test(line)));
   assert.ok(!business?.features.some((line) => /dès activation de l'app/i.test(line)));
+});
+
+test("Business org features stay upcoming until they are operational", () => {
+  const business = plans.find((p) => p.id === "business");
+  assert.ok(business);
+  assert.ok(!business.features.some((line) => /établissements|équipe|centralis/i.test(line)));
+  assert.ok(business.upcoming?.some((line) => /établissements et équipe/i.test(line)));
+  assert.ok(business.upcoming?.some((line) => /Campagnes d'équipe/i.test(line)));
+  assert.ok(business.upcoming?.some((line) => /Bibliothèque et calendrier centralisés/i.test(line)));
+});
+
+test("tarifs comparison does not mark unfinished Business features as Oui", () => {
+  const tarifs = readFileSync(join(root, "app/tarifs/page.tsx"), "utf8");
+  assert.match(tarifs, /\["Business Center \/ établissements", "Non", "Non", "Non", "En développement"\]/);
+  assert.match(tarifs, /\["Multi-utilisateurs \(équipe\)", "Non", "Non", "Non", "En développement"\]/);
+  assert.match(tarifs, /\["Campagnes d'équipe enregistrées", "Non", "Non", "Non", "En développement"\]/);
+  assert.match(tarifs, /\["Vidéos IA générées", "Non", "Non", "Indisponible", "Indisponible"\]/);
+  assert.match(tarifs, /\["Shopify \(connexion\)", "Non", "Non", "Non", "Indisponible"\]/);
+  assert.doesNotMatch(tarifs, /\["Business Center \/ établissements", "Non", "Non", "Non", "Oui"\]/);
 });

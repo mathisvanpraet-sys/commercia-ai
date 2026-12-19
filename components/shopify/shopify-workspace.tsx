@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchAccount, type Account } from "@/lib/account";
+import { orgFetch } from "@/lib/org/org-api";
 
 export function ShopifyWorkspace() {
   const [account, setAccount] = useState<Account | null>(null);
@@ -13,7 +14,7 @@ export function ShopifyWorkspace() {
     void fetchAccount().then((next) => {
       setAccount(next);
       if (!next?.isAdmin) return;
-      void fetch("/api/shopify/status", { credentials: "same-origin" })
+      void orgFetch("/api/shopify/status")
         .then((r) => r.json())
         .then((data) => {
           setAppConfigured(Boolean(data.appConfigured));

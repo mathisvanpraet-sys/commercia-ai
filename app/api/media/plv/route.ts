@@ -39,8 +39,13 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
-import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
-import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -97,9 +102,13 @@ function recordImageErrorResponse(
       { status: 503 },
     );
   }
+  const classified = classifyRecordRpcError(
+    error,
+    "L'affiche n'a pas pu être enregistrée. Aucun crédit image n'a été validé.",
+  );
   return NextResponse.json(
-    { error: "L'affiche n'a pas pu être enregistrée. Aucun crédit image n'a été validé." },
-    { status: 400 },
+    { error: classified.error, code: classified.code },
+    { status: classified.status },
   );
 }
 
@@ -191,15 +200,14 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
     const action = typeof body?.action === "string" ? body.action.trim() : "";
+    const gated = await gateUser(action === "save" ? "save" : "background");
+    if ("error" in gated && gated.error) return gated.error;
     if (action !== "background" && action !== "save") {
       return NextResponse.json(
         { error: "Action invalide. Utilisez background ou save." },
         { status: 400 },
       );
     }
-
-    const gated = await gateUser(action);
-    if ("error" in gated && gated.error) return gated.error;
 
     const userId = gated.userId!;
     guard = createRequestGuard({
@@ -365,6 +373,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Champs affiche invalides." }, { status: 400 });
     }
     let establishmentId: string | null = parseEstablishmentId(body);
+    let organizationId: string | null = null;
     if (gated.mode === "supabase" && gated.account) {
       const adminClient = createSupabaseAdminClient();
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
@@ -396,6 +405,7 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
     }
     const format = resolvePlvFormat(fields.format)!;
     const layoutPatch = parsePlvLayoutPatch(body?.layout);
@@ -483,9 +493,10 @@ export async function POST(request: Request) {
       }
 
       if (!shouldConsumeImageQuota()) {
+        const adminClient = createSupabaseAdminClient();
         const saved = await saveDemoCreationSupabase(
           { userId, tool: TOOL, title, content },
-          { admin: createSupabaseAdminClient() },
+          { admin: adminClient },
         );
         const imageUrl = await signCreationImageUrl(gated.context.supabase, uploaded.path, {
           ownerUserId: userId,
@@ -493,6 +504,8 @@ export async function POST(request: Request) {
         const payload = {
           kind: "image" as const,
           id: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           title,
           imageUrl,
           format: format.label,
@@ -519,7 +532,7 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
-      attachEstablishmentRpcArg(rpcArgs, establishmentId);
+      attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
       const { data, error } = await gated.context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);

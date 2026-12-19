@@ -6,8 +6,8 @@ import { SessionLoading } from "@/components/session-loading";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Créations",
-  description: "Historique des contenus enregistrés dans Commercia AI.",
+  title: "Bibliothèque",
+  description: "Historique des créations enregistrées dans Commercia AI.",
 };
 
 export default function CreationsLayout({ children }: { children: React.ReactNode }) {

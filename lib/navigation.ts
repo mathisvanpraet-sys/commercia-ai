@@ -1,7 +1,9 @@
 import { listedTools, type Tool } from "@/lib/catalog";
+import { STUDIOS } from "@/lib/studios";
 
 export type NavCategoryId =
   | "primary"
+  | "studios"
   | "content"
   | "visual"
   | "marketing"
@@ -24,32 +26,28 @@ export type NavCategory = {
   links?: NavLink[];
 };
 
-/** Sidebar information architecture — only real destinations. */
+/**
+ * Sidebar information architecture.
+ * Standalone text generators stay reachable from Social Studio, not as primary nav.
+ * videos / shopify remain listed as unavailable destinations.
+ */
 export const NAV_CATEGORIES: NavCategory[] = [
   {
     id: "primary",
     label: "Espace",
     links: [
       { href: "/dashboard", label: "Tableau de bord" },
-      { href: "/creations", label: "Mes créations" },
-      { href: "/etablissements", label: "Établissements", minPlan: "business" },
+      { href: "/creations", label: "Bibliothèque" },
+      { href: "/intelligence", label: "Intelligence" },
     ],
   },
   {
-    id: "content",
-    label: "Création de contenu",
-    toolSlugs: ["instagram", "facebook", "publications", "descriptions", "promotions", "tiktok"],
-  },
-  {
-    id: "visual",
-    label: "Création visuelle",
-    toolSlugs: ["visuels", "plv"],
-  },
-  {
-    id: "marketing",
-    label: "Gestion marketing",
-    toolSlugs: ["calendrier", "assistant"],
-    links: [{ href: "/marketing", label: "Campagnes & stratégie", minPlan: "business" }],
+    id: "studios",
+    label: "Studios",
+    links: STUDIOS.filter((studio) => studio.id !== "intelligence").map((studio) => ({
+      href: studio.href,
+      label: studio.menu,
+    })),
   },
   {
     id: "clients",
@@ -58,18 +56,20 @@ export const NAV_CATEGORIES: NavCategory[] = [
   },
   {
     id: "commerce",
-    label: "Gestion du commerce",
+    label: "Indisponible",
     toolSlugs: ["videos", "shopify"],
   },
   {
     id: "account",
-    label: "Gestion personnelle",
+    label: "Compte",
     links: [
       { href: "/tarifs", label: "Mon abonnement" },
       { href: "/parametres", label: "Paramètres" },
       { href: "/aide", label: "Aide" },
       { href: "/retours", label: "Vos retours" },
       { href: "/parametres/equipe", label: "Équipe", minPlan: "business" },
+      { href: "/etablissements", label: "Établissements", minPlan: "business" },
+      { href: "/marketing", label: "Campagnes équipe (en développement)", minPlan: "business" },
     ],
   },
 ];

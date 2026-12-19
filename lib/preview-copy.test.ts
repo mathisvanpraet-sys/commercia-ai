@@ -45,6 +45,19 @@ test("Preview success notices do not claim a credit was consumed", () => {
   );
 });
 
+test("Preview success notices do not claim a library save unless persisted", () => {
+  assert.doesNotMatch(textCreditConsumedNotice(previewAccount, "1 crédit texte consommé."), /enregistrée/);
+  assert.match(
+    textCreditConsumedNotice(previewAccount, "1 crédit texte consommé.", false),
+    /n'a pas été enregistrée/,
+  );
+  assert.match(textCreditConsumedNotice(previewAccount, "1 crédit texte consommé.", true), /enregistrée/);
+  assert.match(
+    imageCreditConsumedNotice(previewAccount, "1 crédit image consommé.", false),
+    /n'a pas été enregistrée/,
+  );
+});
+
 test("account responses attach a server Preview simulation flag", async () => {
   const source = await readFile(new URL("./server/preview-account.ts", import.meta.url), "utf8");
   const accountSource = await readFile(new URL("./server/account-source.ts", import.meta.url), "utf8");

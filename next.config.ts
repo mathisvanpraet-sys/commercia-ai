@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
+const isolatedDistDir = process.env.NEXT_DIST_DIR?.trim();
+
 const nextConfig: NextConfig = {
   /* config options here */
+  ...(isolatedDistDir ? { distDir: isolatedDistDir } : {}),
   experimental: {
     agentFeedback: true,
   },

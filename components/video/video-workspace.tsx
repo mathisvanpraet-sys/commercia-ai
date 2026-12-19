@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchAccount, type Account } from "@/lib/account";
+import { orgFetch } from "@/lib/org/org-api";
 
 export function VideoWorkspace() {
   const [account, setAccount] = useState<Account | null>(null);
@@ -14,7 +15,7 @@ export function VideoWorkspace() {
     void fetchAccount().then((next) => {
       setAccount(next);
       if (!next?.isAdmin) return;
-      void fetch("/api/media/video", { credentials: "same-origin" })
+      void orgFetch("/api/media/video")
         .then((r) => r.json())
         .then((data) => {
           setReady(Boolean(data.ready));
@@ -35,8 +36,8 @@ export function VideoWorkspace() {
           aucun rendu fictif n&apos;est affiché, et aucun crédit vidéo n&apos;est débité.
         </p>
         <p className="mt-3 text-sm leading-6 text-muted">
-          En attendant, préparez vos publications, visuels et affiches depuis les outils déjà
-          disponibles.
+          En attendant, préparez un storyboard dans Video Studio, puis vos visuels et affiches
+          depuis les studios déjà disponibles.
         </p>
         {account?.isAdmin ? (
           <p className="mt-4 text-xs text-muted">
@@ -45,8 +46,8 @@ export function VideoWorkspace() {
           </p>
         ) : null}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
-            Créer une publication
+          <Link href="/studio/video" className="btn-primary w-full sm:w-auto">
+            Ouvrir Video Studio
           </Link>
           <Link href="/aide" className="btn-secondary w-full sm:w-auto">
             Voir l&apos;aide

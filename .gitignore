@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-preview-final/
 /out/
 
 # production
@@ -68,4 +69,16 @@ next-env.d.ts
 
 # Agent/local backup dir name (artifacts live under %USERPROFILE%, never commit)
 commercia-local-backups/
+
+# Temporary probes and Production-only operational files (keep local, never commit)
+scripts/tmp-*
+tmp-pr-*.md
+scripts/backup-prod-*
+scripts/prod-*
+scripts/restore-prod-*
+scripts/transfer-prod-*
+scripts/post-config-prod-smoke.mjs
+scripts/*.snippet.txt
+supabase/export-prod-*
+supabase/verify-prod-*
 

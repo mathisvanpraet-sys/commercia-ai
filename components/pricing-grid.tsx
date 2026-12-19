@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { plans, type PlanId } from "@/lib/catalog";
 import { fetchAccount } from "@/lib/account";
+import { orgFetch } from "@/lib/org/org-api";
 
 const paidPlans = new Set<PlanId>(["premium", "pro", "business"]);
 
@@ -34,9 +35,8 @@ export function PricingGrid({ previewBeta = false }: { previewBeta?: boolean }) 
 
     setLoadingPlan(plan);
     try {
-      const response = await fetch("/api/billing/checkout", {
+      const response = await orgFetch("/api/billing/checkout", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan }),
       });
@@ -152,8 +152,8 @@ export function PricingGrid({ previewBeta = false }: { previewBeta?: boolean }) 
       )}
       <p className="mt-5 text-center text-sm text-muted">
         {previewBeta
-          ? "Bêta Preview : aucun paiement n'est demandé. Les formules restent lisibles pour comprendre les quotas. Vidéo et Shopify restent indisponibles."
-          : "Les offres payantes ouvrent une page de paiement Stripe (mode test tant que le live n'est pas activé). Votre abonnement n'est mis à jour qu'après confirmation du paiement, pas au simple retour sur le site. Vidéo et Shopify restent « en préparation » jusqu'à activation réelle du fournisseur."}
+          ? "Bêta Preview : aucun paiement n'est demandé. Les formules restent lisibles pour comprendre les quotas. Vidéo, Shopify et le Business Center restent indisponibles ou en développement."
+          : "Les offres payantes ouvrent une page de paiement Stripe (mode test tant que le live n'est pas activé). Votre abonnement n'est mis à jour qu'après confirmation du paiement, pas au simple retour sur le site. Vidéo, Shopify et le pilotage Business restent « en préparation » jusqu'à activation réelle."}
       </p>
     </div>
   );

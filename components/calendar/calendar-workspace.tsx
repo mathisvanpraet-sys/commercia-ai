@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchAccount, type Account } from "@/lib/account";
+import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { calendarToCsv, calendarToPrintableHtml } from "@/lib/calendar/export";
@@ -49,6 +51,7 @@ function emptyBrief(shopName = "", startDate = ""): CalendarBrief {
 }
 
 export function CalendarWorkspace() {
+  const searchParams = useSearchParams();
   const [account, setAccount] = useState<Account | null>(null);
   const [brief, setBrief] = useState<CalendarBrief>(() => emptyBrief());
   const [calendar, setCalendar] = useState<MarketingCalendar | null>(null);
@@ -82,6 +85,16 @@ export function CalendarWorkspace() {
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get("prefill") !== "1") return;
+    const commerce = searchParams.get("commerce")?.trim();
+    if (!commerce) return;
+    setBrief((current) => ({
+      ...current,
+      companyName: current.companyName || commerce.slice(0, 80),
+    }));
+  }, [searchParams]);
 
   const selected = useMemo(
     () => calendar?.posts.find((post) => post.id === selectedId) ?? null,
@@ -146,10 +159,9 @@ export function CalendarWorkspace() {
     setError("");
     setInfo("");
     try {
-      const establishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch("/api/calendrier", {
+      const establishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch("/api/calendrier", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           brief,
@@ -167,6 +179,7 @@ export function CalendarWorkspace() {
           data.tablesReady
             ? "Calendrier 30 jours généré · 1 crédit texte consommé."
             : "Calendrier généré (stockage de secours). 1 crédit texte consommé.",
+          data.persisted === true || Boolean(data.calendar?.creationId),
         ),
       );
       if (account && data.quotas?.text) {
@@ -193,9 +206,8 @@ export function CalendarWorkspace() {
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(`/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`, {
+      const response = await orgFetch(`/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`, {
         method: "PATCH",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
@@ -221,11 +233,10 @@ export function CalendarWorkspace() {
 
   async function duplicatePost() {
     if (!calendar || !selected) return;
-    const response = await fetch(
+    const response = await orgFetch(
       `/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`,
       {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "duplicate" }),
       },
@@ -242,9 +253,9 @@ export function CalendarWorkspace() {
   async function deletePost() {
     if (!calendar || !selected) return;
     if (!window.confirm("Supprimer cette publication ?")) return;
-    const response = await fetch(
+    const response = await orgFetch(
       `/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`,
-      { method: "DELETE", credentials: "same-origin" },
+      { method: "DELETE" },
     );
     const data = await response.json();
     if (!response.ok) {
@@ -257,9 +268,8 @@ export function CalendarWorkspace() {
 
   async function createCampaign() {
     if (!calendar || !campaignName.trim()) return;
-    const response = await fetch(`/api/calendrier/${calendar.creationId || calendar.id}/campaigns`, {
+    const response = await orgFetch(`/api/calendrier/${calendar.creationId || calendar.id}/campaigns`, {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: campaignName,
@@ -287,9 +297,8 @@ export function CalendarWorkspace() {
     const summary = calendar.posts
       .map((post) => `${post.date}|${post.network}|${post.contentType}|${post.subject}`)
       .join("\n");
-    const response = await fetch("/api/calendrier/assist", {
+    const response = await orgFetch("/api/calendrier/assist", {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "audit",
@@ -308,9 +317,8 @@ export function CalendarWorkspace() {
 
   async function improveSelected() {
     if (!selected) return;
-    const response = await fetch("/api/calendrier/assist", {
+    const response = await orgFetch("/api/calendrier/assist", {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "improve",

@@ -13,7 +13,7 @@ import { buildCalendarPrompt } from "../calendar/prompt.ts";
 import { createOpenAIVideoProvider } from "../media/video-openai-provider.ts";
 import type { CalendarBrief } from "../calendar/types.ts";
 
-const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "coverage"]);
+const SKIP_DIRS = new Set(["node_modules", ".next", ".next-preview-final", ".git", "coverage"]);
 
 async function walk(dir: string, files: string[] = []): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });

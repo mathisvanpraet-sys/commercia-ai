@@ -9,15 +9,15 @@ Ce guide reprend la page publique `/guide`. Il ne décrit que les fonctions rée
 
 ## 1. Présentation de Commercia AI
 
-Commercia AI aide un commerce indépendant à préparer des publications, descriptions, promotions et plannings. Le commerçant relit le résultat puis publie lui-même.
+Commercia AI aide un commerce indépendant à créer visuels, affiches, publications et plannings depuis un seul espace. Le commerçant relit le résultat puis publie lui-même.
 
 ## 2. Fonctionnement de la plateforme
 
 1. Créer un compte et confirmer l’e-mail.
 2. Renseigner le nom du commerce dans Paramètres.
-3. Ouvrir un outil selon l’offre.
+3. Ouvrir un studio selon l’offre.
 4. Relire, copier ou télécharger le résultat.
-5. Retrouver l’essai dans Créations.
+5. Retrouver l’essai dans la bibliothèque.
 
 ## 3. Création et connexion au compte
 
@@ -31,21 +31,23 @@ Commercia AI aide un commerce indépendant à préparer des publications, descri
 
 | Offre | Textes / mois | Images / mois | Accès principal |
 | --- | --- | --- | --- |
-| Free | 5 | 0 | Instagram, Facebook, descriptions |
-| Premium | 80 | 20 | Promotions, TikTok idées, visuels, PLV, avis |
-| Pro | 300 | 50 | Calendrier et Assistant, plus Premium |
-| Business | 1 000 | 150 | Établissements, équipe, marketing avancé |
+| Free | 5 | 0 | Social Studio, bibliothèque, textes d’accompagnement |
+| Premium | 80 | 20 | Design Studio, PLV Studio, Campaign Studio, avis |
+| Pro | 300 | 50 | Calendrier, Assistant, storyboard (pas de vidéo générée) |
+| Business | 1 000 | 150 | Quotas Business. Business Center, établissements, équipe et campagnes partagées : en développement |
 
 Vidéos : quota théorique Pro 5 / Business 20, génération **non ouverte**.
 
 ## 5. Fonctionnalités accessibles
 
-Outils texte et image selon l’offre, historique, paramètres, aide, contact, retours. Sur Preview, tout essai reste une simulation.
+Studios et textes d’accompagnement selon l’offre, bibliothèque, paramètres, aide, contact, retours. Sur Preview, tout essai reste une simulation.
 
 ## 6. Fonctionnalités encore indisponibles
 
 - Vidéos IA
 - Shopify
+- Business Center opérationnel (établissements, équipe, campagnes partagées)
+- Bibliothèque et calendrier centralisés d'organisation
 - Paiement, y compris mode test, pendant cette bêta
 - Pages légales validées (brouillons **À COMPLÉTER**)
 

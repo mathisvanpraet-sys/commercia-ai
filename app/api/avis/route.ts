@@ -30,7 +30,13 @@ import {
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
-import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -180,6 +186,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let workingInput = { ...input };
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -202,6 +209,7 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       const used = account.used ?? 0;
       const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
@@ -288,9 +296,15 @@ export async function POST(request: Request) {
       }
 
       if (!consumeQuota) {
+        const saved = await saveDemoCreationSupabase(
+          { userId, tool: TOOL, title, content },
+          { admin: adminClient },
+        );
         const payload = {
           kind: "avis" as const,
-          id: null,
+          id: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           title,
           input: workingInput,
           analysis,
@@ -318,16 +332,22 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
-      if (!admin) attachEstablishmentRpcArg(rpcArgs, establishmentId);
+      if (!admin) {
+        attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
+      }
       const { data, error } = await context.supabase.rpc(
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
+        const classified = classifyRecordRpcError(
+          error,
+          "Enregistrement impossible. Aucun crédit n'a été validé.",
+        );
         return NextResponse.json(
-          { error: "Enregistrement impossible. Aucun crédit n'a été validé." },
-          { status: 400 },
+          { error: classified.error, code: classified.code },
+          { status: classified.status },
         );
       }
 
@@ -428,9 +448,16 @@ export async function POST(request: Request) {
 
     if (!localConsume) {
       const account = publicUser(context.localUser);
+      const saved = await saveDemoCreationLocal({
+        userId: context.localUser.id,
+        tool: TOOL,
+        title,
+        content,
+      });
       const payload = {
         kind: "avis" as const,
-        id: null,
+        id: saved.id,
+        persisted: true as const,
         title,
         input,
         analysis: result.analysis,

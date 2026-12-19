@@ -19,18 +19,20 @@ const comparisonRows: string[][] = [
   ["Textes / mois", String(TEXT_QUOTAS.free), String(TEXT_QUOTAS.premium), String(TEXT_QUOTAS.pro), String(TEXT_QUOTAS.business)],
   ["Images / mois", String(IMAGE_QUOTAS.free), String(IMAGE_QUOTAS.premium), String(IMAGE_QUOTAS.pro), String(IMAGE_QUOTAS.business)],
   ["Vidéos / mois", String(VIDEO_QUOTAS.free), String(VIDEO_QUOTAS.premium), String(VIDEO_QUOTAS.pro), String(VIDEO_QUOTAS.business)],
-  ["Instagram & Facebook", "Oui", "Oui", "Oui", "Oui"],
-  ["Descriptions produits", "Oui", "Oui", "Oui", "Oui"],
-  ["Promotions & TikTok", "Non", "Oui", "Oui", "Oui"],
-  ["Visuels IA & PLV", "Non", "Oui", "Oui", "Oui"],
+  ["Découverte / Social Studio", "Oui", "Oui", "Oui", "Oui"],
+  ["Textes d'accompagnement", "Oui", "Oui", "Oui", "Oui"],
+  ["AI Design Studio & PLV Studio", "Non", "Oui", "Oui", "Oui"],
+  ["Campaign Studio (campagnes perso. sur cet appareil)", "Non", "Oui", "Oui", "Oui"],
   ["Assistant Avis Clients", "Non", "Oui", "Oui", "Oui"],
-  ["Calendrier marketing", "Non", "Non", "Oui", "Oui"],
-  ["Assistant marketing", "Non", "Non", "Oui", "Oui"],
-  ["Vidéos IA (fournisseur)", "Non", "Non", "Prévu", "Prévu"],
-  ["Shopify (connexion)", "Non", "Non", "Non", "Prévu"],
-  ["Multi-établissements", "Non", "Non", "Non", "Oui"],
-  ["Multi-utilisateurs (équipe)", "Non", "Non", "Non", "Oui"],
-  ["Marketing avancé (campagnes)", "Non", "Non", "Non", "Oui"],
+  ["Smart Marketing Calendar (compte connecté)", "Non", "Non", "Oui", "Oui"],
+  ["AI Video Studio (storyboard)", "Non", "Non", "Oui", "Oui"],
+  ["Vidéos IA générées", "Non", "Non", "Indisponible", "Indisponible"],
+  ["Shopify (connexion)", "Non", "Non", "Non", "Indisponible"],
+  ["Business Center / établissements", "Non", "Non", "Non", "En développement"],
+  ["Multi-utilisateurs (équipe)", "Non", "Non", "Non", "En développement"],
+  ["Campagnes d'équipe enregistrées", "Non", "Non", "Non", "En développement"],
+  ["Bibliothèque centralisée d'organisation", "Non", "Non", "Non", "En développement"],
+  ["Calendrier centralisé d'organisation", "Non", "Non", "Non", "En développement"],
 ];
 
 const faq = [
@@ -97,12 +99,13 @@ async function TarifsBody() {
       <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Abonnements</p>
         <h1 className="page-title mt-3 max-w-3xl font-display tracking-tight">
-          Des offres claires pour publier avec méthode.
+          Des offres claires pour piloter votre marketing.
         </h1>
         <p className="mt-4 max-w-2xl text-muted">
-          Free pour essayer. Premium pour promotions, visuels et avis clients. Pro pour le calendrier et
-          l&apos;Assistant. Business pour un volume élevé. Prix et quotas alignés sur le serveur — sans
-          surprise.
+          Free pour découvrir. Premium pour Design Studio, PLV Studio et Campaign Studio. Pro pour le
+          calendrier et les storyboards. Business affiche les quotas les plus élevés. Le pilotage
+          multi-établissements, l&apos;équipe et les campagnes partagées restent en développement.
+          Prix et quotas inchangés, alignés sur le serveur.
         </p>
         <Suspense fallback={null}>
           <BillingReturnNotice kind="cancel" />
@@ -114,8 +117,9 @@ async function TarifsBody() {
         <section className="mt-14">
           <h2 className="font-display text-3xl tracking-tight">Comparatif détaillé</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Quotas identiques à ceux appliqués par l&apos;API et Supabase. « Prévu » = réservé dans l&apos;offre,
-            activation fournisseur encore requise.
+            Quotas identiques à ceux appliqués par l&apos;API et Supabase. « En développement » =
+            prévu dans l&apos;offre, pas encore opérationnel. « Indisponible » = aucun rendu ni
+            connexion réelle aujourd&apos;hui.
           </p>
           <div className="mt-6 overflow-x-auto rounded-3xl border border-line bg-card">
             <table className="w-full min-w-[860px] text-left text-sm">

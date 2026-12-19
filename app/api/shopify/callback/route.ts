@@ -6,6 +6,7 @@ import {
   verifyShopifyHmac,
 } from "@/lib/integrations/shopify-oauth";
 import { accountContext } from "@/lib/server/account-source";
+import { listMembershipsForUser } from "@/lib/server/org";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { NextResponse } from "next/server";
 
@@ -46,6 +47,17 @@ export async function GET(request: Request) {
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return NextResponse.redirect(new URL("/outils/shopify?shopify=admin_unavailable", url.origin));
+  }
+
+  const listed = await listMembershipsForUser(admin, context.authUser.id);
+  if (!listed.ok) {
+    return NextResponse.redirect(new URL("/outils/shopify?shopify=membership_unavailable", url.origin));
+  }
+  const membership = listed.memberships.find(
+    (row) => row.organizationId === verified.organizationId && row.accessible && !row.suspended,
+  );
+  if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
+    return NextResponse.redirect(new URL("/outils/shopify?shopify=org_forbidden", url.origin));
   }
 
   let ciphertext: string;

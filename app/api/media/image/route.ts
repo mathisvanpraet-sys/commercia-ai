@@ -21,8 +21,13 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
-import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
-import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import {
   EMAIL_UNVERIFIED_ERROR,
@@ -102,24 +107,6 @@ function recordImageErrorResponse(
   if (text.includes("plan does not include")) {
     return NextResponse.json({ error: toolGateMessage("plan", options.minPlan) }, { status: 403 });
   }
-  if (text.includes("org role cannot generate")) {
-    return NextResponse.json(
-      { error: "Votre rôle dans l'organisation ne permet pas de générer des images." },
-      { status: 403 },
-    );
-  }
-  if (text.includes("establishment not in organization") || text.includes("establishment requires")) {
-    return NextResponse.json(
-      { error: "Établissement invalide pour cette organisation." },
-      { status: 400 },
-    );
-  }
-  if (text.includes("unknown tool")) {
-    return NextResponse.json(
-      { error: "Cet outil n'est pas encore disponible sur la base. Vérifiez la configuration Supabase." },
-      { status: 400 },
-    );
-  }
   if (code === "pgrst202" || text.includes("could not find the function")) {
     return NextResponse.json(
       {
@@ -129,9 +116,13 @@ function recordImageErrorResponse(
       { status: 503 },
     );
   }
+  const classified = classifyRecordRpcError(
+    error,
+    "La génération n'a pas pu être enregistrée. Aucun crédit image n'a été validé.",
+  );
   return NextResponse.json(
-    { error: "La génération n'a pas pu être enregistrée. Aucun crédit image n'a été validé." },
-    { status: 400 },
+    { error: classified.error, code: classified.code },
+    { status: classified.status },
   );
 }
 
@@ -240,6 +231,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let imageFields = cleaned.fields;
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -260,6 +252,7 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       const imageLimit = account.quotas?.images.limit ?? IMAGE_QUOTAS[account.plan];
       const imageUsed = account.quotas?.images.used ?? 0;
@@ -323,6 +316,8 @@ export async function POST(request: Request) {
         const payload = {
           kind: "image" as const,
           id: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           title,
           imageUrl,
           format: format.label,
@@ -348,7 +343,7 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
-      attachEstablishmentRpcArg(rpcArgs, establishmentId);
+      attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
       const { data, error } = await context.supabase.rpc("record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);

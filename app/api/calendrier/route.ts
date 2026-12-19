@@ -36,7 +36,13 @@ import {
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
-import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { randomUUID } from "crypto";
@@ -230,6 +236,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let workingBrief = { ...brief };
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -257,6 +264,7 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       const used = account.used ?? 0;
       const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
@@ -309,10 +317,25 @@ export async function POST(request: Request) {
       };
 
       if (!consumeQuota) {
+        const saved = await saveDemoCreationSupabase(
+          {
+            userId,
+            tool: TOOL,
+            title,
+            content: serializeCalendarSummary(tempCalendar),
+          },
+          { admin: adminClient },
+        );
         const demoPayload = {
-          calendar: tempCalendar,
+          calendar: {
+            ...tempCalendar,
+            id: saved?.id || tempCalendar.id,
+            creationId: saved?.id ?? null,
+          },
           usedFallback,
           tablesReady: false,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           quotas: {
             text: {
               used,
@@ -332,16 +355,22 @@ export async function POST(request: Request) {
         p_content: summaryContent,
         p_demo: false,
       };
-      if (!admin) attachEstablishmentRpcArg(rpcArgs, establishmentId);
+      if (!admin) {
+        attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
+      }
       const { data: recorded, error: recordError } = await context.supabase.rpc(
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
       if (recordError) {
         if (idemKey) await guard.failIdempotent(idemKey);
+        const classified = classifyRecordRpcError(
+          recordError,
+          "Enregistrement impossible. Aucun crédit n'a été validé.",
+        );
         return NextResponse.json(
-          { error: "Enregistrement impossible. Aucun crédit n'a été validé." },
-          { status: 400 },
+          { error: classified.error, code: classified.code },
+          { status: classified.status },
         );
       }
       const creationId =
@@ -460,9 +489,17 @@ export async function POST(request: Request) {
 
     if (!localConsume) {
       const account = publicUser(context.localUser);
+      const saved = await saveDemoCreationLocal({
+        userId: context.localUser.id,
+        tool: TOOL,
+        title,
+        content: serializeCalendarSummary(calendar),
+      });
+      calendar.creationId = saved.id;
       const demoLocalPayload = {
         calendar,
         tablesReady: false,
+        persisted: true as const,
         quotas: { text: account.quotas.text },
       };
       if (idemKey) await guard.completeIdempotent(idemKey, 200, demoLocalPayload);

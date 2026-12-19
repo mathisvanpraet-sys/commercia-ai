@@ -126,11 +126,11 @@ export default function SettingsPage() {
         <form onSubmit={save} className="mt-8 space-y-5 rounded-3xl border border-line bg-card p-6 md:p-8">
           <label className="block text-sm font-medium">
             Nom
-            <input value={name} onChange={(event) => setName(event.target.value)} className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none focus:border-pine" />
+            <input value={name} onChange={(event) => setName(event.target.value)} className="field mt-2" />
           </label>
           <label className="block text-sm font-medium">
             Nom du commerce
-            <input value={shopName} onChange={(event) => setShopName(event.target.value)} placeholder="Repris dans les outils" className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none focus:border-pine" />
+            <input value={shopName} onChange={(event) => setShopName(event.target.value)} placeholder="Repris dans les studios" className="field mt-2" />
           </label>
           <fieldset>
             <legend className="text-sm font-medium">Mode de génération</legend>

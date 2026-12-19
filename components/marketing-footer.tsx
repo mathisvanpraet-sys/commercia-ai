@@ -19,13 +19,12 @@ export function MarketingFooter() {
   }, []);
 
   return (
-    <footer className="border-t border-line bg-white/50">
+    <footer className="border-t border-line bg-white/5">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-12 md:flex-row md:items-start md:justify-between">
         <div className="max-w-sm">
           <Logo />
           <p className="mt-4 text-sm leading-6 text-muted">
-            L&apos;assistant de contenu pensé pour les commerces indépendants qui veulent publier
-            régulièrement, sans y passer leurs soirées.
+            Toute la puissance du marketing de votre commerce dans une seule plateforme intelligente.
           </p>
         </div>
         <nav className="grid grid-cols-2 gap-x-10 gap-y-3 text-sm text-muted sm:grid-cols-3">
@@ -43,8 +42,8 @@ export function MarketingFooter() {
               <Link href="/dashboard" className="hover:text-ink">
                 Tableau de bord
               </Link>
-              <Link href="/outils/instagram" className="hover:text-ink">
-                Mes outils
+              <Link href="/studio/social" className="hover:text-ink">
+                Studios
               </Link>
               <Link href="/retours" className="hover:text-ink">
                 Vos retours

@@ -7,7 +7,7 @@ export const instant = false;
 
 export const metadata: Metadata = {
   title: "Tableau de bord",
-  description: "Quotas, outils et historique de votre espace Commercia AI.",
+  description: "Studios, quotas et bibliothèque de votre espace Commercia AI.",
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {

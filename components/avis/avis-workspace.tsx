@@ -9,6 +9,7 @@ import {
   type Account,
   type Creation,
 } from "@/lib/account";
+import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { AVIS_FUTURE_CONNECTORS } from "@/lib/avis/connectors";
 import { parseAvisContent } from "@/lib/avis/content";
 import {
@@ -211,10 +212,9 @@ export function AvisWorkspace() {
     setAssistProposal(null);
     setCopied(false);
     try {
-      const establishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch("/api/avis", {
+      const establishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch("/api/avis", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fields: input,
@@ -236,6 +236,7 @@ export function AvisWorkspace() {
           data.humanReviewRequired
             ? "Analyse terminée · attention : vérification humaine recommandée. 1 crédit texte consommé."
             : "Analyse et 3 réponses générées · 1 crédit texte consommé.",
+          data.persisted === true || (typeof data.id === "string" && data.id.length > 0),
         ),
       );
       if (account && data.quotas?.text) {
@@ -266,9 +267,8 @@ export function AvisWorkspace() {
     setAssisting(true);
     setError("");
     try {
-      const response = await fetch("/api/avis/assist", {
+      const response = await orgFetch("/api/avis/assist", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,

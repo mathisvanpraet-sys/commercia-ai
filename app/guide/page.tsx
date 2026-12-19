@@ -13,19 +13,19 @@ export const metadata: Metadata = {
 const plans = [
   {
     name: "Free",
-    text: "5 textes par mois. Instagram, Facebook, publications et descriptions. Pas d’images.",
+    text: "Découverte : Social Studio, bibliothèque et 5 textes d'accompagnement. Pas d’images.",
   },
   {
     name: "Premium",
-    text: "80 textes et 20 images par mois. Promotions, idées TikTok, visuels, affiches PLV et avis clients.",
+    text: "80 textes et 20 images par mois. Design Studio, PLV Studio, Campaign Studio, avis clients et textes d'accompagnement.",
   },
   {
     name: "Pro",
-    text: "300 textes et 50 images par mois. Calendrier marketing et Assistant, en plus de Premium.",
+    text: "300 textes et 50 images par mois. Calendrier marketing, Assistant et Video Studio (storyboard, sans vidéo générée), en plus de Premium.",
   },
   {
     name: "Business",
-    text: "1 000 textes et 150 images par mois. Multi-établissements, équipe et marketing avancé.",
+    text: "1 000 textes et 150 images par mois. Business Center, établissements, équipe, campagnes partagées, bibliothèque et calendrier centralisés : en développement, pas encore opérationnels.",
   },
 ];
 
@@ -49,9 +49,9 @@ export default function TesterGuidePage() {
         <section className="mt-10 space-y-3">
           <h2 className="font-display text-3xl tracking-tight">1. Présentation</h2>
           <p className="text-sm leading-7 text-muted">
-            Commercia AI aide un commerce indépendant à préparer ses publications, descriptions,
-            promotions et plannings. Vous rédigez une consigne, vous relisez le résultat, puis vous
-            publiez vous-même. L&apos;application ne publie pas à votre place sur les réseaux.
+            Commercia AI aide un commerce indépendant à créer visuels, affiches, publications et
+            plannings depuis un seul espace. Vous rédigez une consigne, vous relisez le résultat, puis
+            vous publiez vous-même. L&apos;application ne publie pas à votre place sur les réseaux.
           </p>
         </section>
 
@@ -60,9 +60,9 @@ export default function TesterGuidePage() {
           <ol className="list-decimal space-y-2 pl-5 text-sm leading-7 text-muted">
             <li>Vous créez un compte et confirmez votre e-mail.</li>
             <li>Vous indiquez le nom de votre commerce dans Paramètres.</li>
-            <li>Vous choisissez un outil dans le menu, selon votre offre.</li>
-            <li>Vous obtenez un texte ou un visuel, puis vous le copiez ou le téléchargez.</li>
-            <li>Vous retrouvez vos essais dans Créations.</li>
+            <li>Vous choisissez un studio dans le menu, selon votre offre.</li>
+            <li>Vous obtenez un visuel, une affiche ou un texte d&apos;accompagnement, puis vous le copiez ou le téléchargez.</li>
+            <li>Vous retrouvez vos essais dans la bibliothèque lorsque l&apos;enregistrement serveur réussit. Sur cette bêta, un échec d&apos;enregistrement est affiché clairement.</li>
           </ol>
         </section>
 
@@ -99,19 +99,21 @@ export default function TesterGuidePage() {
         <section className="mt-10 space-y-3">
           <h2 className="font-display text-3xl tracking-tight">5. Fonctionnalités accessibles</h2>
           <ul className="list-disc space-y-2 pl-5 text-sm leading-7 text-muted">
-            <li>Free : Instagram, Facebook, publications, descriptions, historique.</li>
-            <li>Premium : promotions, idées TikTok, visuels, affiches PLV, avis clients.</li>
-            <li>Pro : calendrier marketing et Assistant.</li>
-            <li>Business : établissements, équipe et marketing avancé, si un compte Business vous a été préparé.</li>
-            <li>Compte : tableau de bord, créations, paramètres, aide, contact et retours.</li>
+            <li>Free : Social Studio, Intelligence, bibliothèque et textes d&apos;accompagnement.</li>
+            <li>Premium : Design Studio, PLV Studio, Campaign Studio, avis clients.</li>
+            <li>Pro : calendrier marketing, Assistant et Video Studio (storyboard uniquement).</li>
+            <li>Business : quotas 1 000 textes et 150 images. Les écrans Business Center restent visibles selon l&apos;offre, mais établissements, équipe et campagnes partagées sont en développement.</li>
+            <li>Compte : tableau de bord, bibliothèque, paramètres, aide, contact et retours.</li>
           </ul>
         </section>
 
         <section className="mt-10 space-y-3">
           <h2 className="font-display text-3xl tracking-tight">6. Fonctionnalités encore indisponibles</h2>
           <ul className="list-disc space-y-2 pl-5 text-sm leading-7 text-muted">
-            <li>Vidéos IA : écran marqué Indisponible, aucune génération.</li>
+            <li>Vidéos IA : écran marqué Indisponible, aucune génération. Un storyboard n&apos;est pas une vidéo.</li>
             <li>Shopify : connexion boutique non ouverte.</li>
+            <li>Business Center : établissements, équipe, campagnes d&apos;équipe, bibliothèque et calendrier centralisés — en développement.</li>
+            <li>Bibliothèque Preview : l&apos;enregistrement des simulations exige le client administratif serveur. Sans lui, le résultat s&apos;affiche mais n&apos;entre pas dans Mes créations.</li>
             <li>Paiement et changement d&apos;offre en self-service : fermés sur cette bêta.</li>
             <li>Pages légales : brouillons à compléter, non validés.</li>
           </ul>

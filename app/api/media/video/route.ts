@@ -24,7 +24,8 @@ import {
 } from "@/lib/server/email-verified";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
-import { attachEstablishmentRpcArg } from "@/lib/server/record-generation-args";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -348,16 +349,18 @@ export async function POST(request: Request) {
       p_content: content,
       p_demo: false,
     };
-    attachEstablishmentRpcArg(rpcArgs, null);
+    attachRecordRpcScope(rpcArgs, { establishmentId: null, organizationId: orgGate.organizationId });
     const { data, error } = await context.supabase.rpc("record_video_creation", rpcArgs);
     if (error) {
+      const classified = classifyRecordRpcError(
+        error,
+        error.message.includes("quota")
+          ? "Quota vidéo insuffisant."
+          : "Enregistrement impossible. Aucun crédit débité si l'RPC a refusé.",
+      );
       return NextResponse.json(
-        {
-          error: error.message.includes("quota")
-            ? "Quota vidéo insuffisant."
-            : "Enregistrement impossible. Aucun crédit débité si l'RPC a refusé.",
-        },
-        { status: 403 },
+        { error: classified.kind === "quota" ? "Quota vidéo insuffisant." : classified.error, code: classified.code },
+        { status: classified.kind === "quota" ? 403 : classified.status },
       );
     }
 

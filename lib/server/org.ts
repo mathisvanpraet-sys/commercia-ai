@@ -6,9 +6,32 @@ import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
 import { assertOrgAction, type OrgAction } from "@/lib/org/permissions";
 import { createInvitationToken, hashInvitationToken, normalizeInviteEmail } from "@/lib/org/invite-token";
 import { sanitizeOrgDisplayName } from "@/lib/org/org-name";
+import {
+  isOrgRole,
+  resolveActiveMembership,
+  type ActiveMembershipResolution,
+  type MembershipRecord,
+} from "@/lib/org/active-membership";
+import { readRequestedOrganizationId } from "@/lib/server/active-organization";
 import type { Establishment, OrgCampaign, Organization, OrganizationInvitation, OrganizationMember } from "@/lib/org/types";
 
 type Membership = { organizationId: string; role: OrgRole; billingUserId: string; orgName: string };
+
+export type MembershipLookupFailure = {
+  ok: false;
+  status: 503;
+  code: "organization_membership_unreadable";
+  error: string;
+};
+
+export type ResolvedMembershipForUser = ActiveMembershipResolution | MembershipLookupFailure;
+
+const MEMBERSHIP_UNREADABLE: MembershipLookupFailure = {
+  ok: false,
+  status: 503,
+  code: "organization_membership_unreadable",
+  error: "Lecture des appartenances organisation impossible.",
+};
 
 function mapOrg(row: Record<string, unknown>): Organization {
   return {
@@ -58,30 +81,104 @@ function mapCampaign(row: Record<string, unknown>): OrgCampaign {
   };
 }
 
+function toMembership(record: MembershipRecord): Membership {
+  return {
+    organizationId: record.organizationId,
+    role: record.role,
+    billingUserId: record.billingUserId,
+    orgName: record.orgName,
+  };
+}
+
+/** Load every membership for a user. Never collapse to an arbitrary first row. */
+export async function listMembershipsForUser(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<{ ok: true; memberships: MembershipRecord[] } | MembershipLookupFailure> {
+  const { data: memberships, error } = await admin
+    .from("organization_members")
+    .select("organization_id, role")
+    .eq("user_id", userId);
+  if (error) return MEMBERSHIP_UNREADABLE;
+  if (!memberships?.length) return { ok: true, memberships: [] };
+
+  const organizationIds = [
+    ...new Set(
+      memberships
+        .map((row) => (typeof row.organization_id === "string" ? row.organization_id : ""))
+        .filter(Boolean),
+    ),
+  ];
+  type OrgRow = {
+    id: string;
+    name: string;
+    billing_user_id: string;
+    suspended_at?: string | null;
+  };
+  let orgQuery = organizationIds.length
+    ? await admin
+        .from("organizations")
+        .select("id, name, billing_user_id, suspended_at")
+        .in("id", organizationIds)
+    : { data: [] as OrgRow[], error: null };
+  if (orgQuery.error) {
+    const missingSuspension =
+      orgQuery.error.code === "42703" ||
+      orgQuery.error.message?.toLowerCase().includes("suspended_at");
+    if (!missingSuspension) return MEMBERSHIP_UNREADABLE;
+    orgQuery = await admin
+      .from("organizations")
+      .select("id, name, billing_user_id")
+      .in("id", organizationIds);
+    if (orgQuery.error) return MEMBERSHIP_UNREADABLE;
+  }
+  const orgById = new Map((orgQuery.data ?? []).map((org) => [String(org.id), org as OrgRow]));
+
+  return { ok: true, memberships: memberships.flatMap((row) => {
+    const organizationId = typeof row.organization_id === "string" ? row.organization_id : "";
+    if (!organizationId) return [];
+    const org = orgById.get(organizationId);
+    const role = isOrgRole(row.role) ? row.role : "viewer";
+    return [
+      {
+        organizationId,
+        role,
+        billingUserId: org?.billing_user_id ? String(org.billing_user_id) : "",
+        orgName: org?.name ? String(org.name) : "",
+        accessible: Boolean(org) && isOrgRole(row.role),
+        // Missing org rows stay inaccessible. suspended_at is read when the Preview column exists.
+        suspended: Boolean(org?.suspended_at),
+      } satisfies MembershipRecord,
+    ];
+  }) };
+}
+
+/**
+ * Resolve the active organization from verified memberships.
+ * A browser-supplied organization id is used only after membership is confirmed.
+ */
+export async function resolveMembershipForUser(
+  admin: SupabaseClient,
+  userId: string,
+  requested?: { present: boolean; id: string | null },
+): Promise<ResolvedMembershipForUser> {
+  const listed = await listMembershipsForUser(admin, userId);
+  if (!listed.ok) return listed;
+  const requestedState = requested ?? (await readRequestedOrganizationId());
+  return resolveActiveMembership({
+    memberships: listed.memberships,
+    requestedOrganizationId: requestedState.id,
+    requestedOrganizationIdPresent: requestedState.present,
+  });
+}
+
 /** Resolve membership for authenticated user — never trust client org id alone. */
 export async function getMembershipForUser(
   admin: SupabaseClient,
   userId: string,
 ): Promise<Membership | null> {
-  const { data: membership } = await admin
-    .from("organization_members")
-    .select("organization_id, role")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (!membership) return null;
-  const { data: org } = await admin
-    .from("organizations")
-    .select("id, name, billing_user_id")
-    .eq("id", membership.organization_id)
-    .maybeSingle();
-  if (!org) return null;
-  return {
-    organizationId: membership.organization_id as string,
-    role: membership.role as OrgRole,
-    billingUserId: org.billing_user_id as string,
-    orgName: org.name as string,
-  };
+  const resolved = await resolveMembershipForUser(admin, userId);
+  return resolved.ok ? toMembership(resolved.membership) : null;
 }
 
 export async function requireOrgAction(
@@ -90,12 +187,21 @@ export async function requireOrgAction(
   action: OrgAction,
 ): Promise<
   | { ok: true; membership: Membership }
-  | { ok: false; status: number; error: string }
+  | { ok: false; status: number; error: string; code?: string }
 > {
-  const membership = await getMembershipForUser(admin, userId);
-  if (!membership) {
-    return { ok: false, status: 404, error: "Aucune organisation associée à ce compte." };
+  const resolved = await resolveMembershipForUser(admin, userId);
+  if (!resolved.ok) {
+    if ("none" in resolved && resolved.none) {
+      return { ok: false, status: 404, error: "Aucune organisation associée à ce compte." };
+    }
+    return {
+      ok: false,
+      status: resolved.status,
+      error: resolved.error,
+      code: "code" in resolved ? resolved.code : undefined,
+    };
   }
+  const membership = toMembership(resolved.membership);
   const gate = assertOrgAction(membership.role, action);
   if (!gate.ok) return { ok: false, status: 403, error: gate.error };
   return { ok: true, membership };
@@ -103,6 +209,111 @@ export async function requireOrgAction(
 
 export async function requireBusinessPlan(plan: PlanId) {
   return assertBusinessPlan(plan);
+}
+
+async function readOrganizationAccess(
+  admin: SupabaseClient,
+  organizationId: string,
+): Promise<{ ok: true } | { ok: false; status: 404 | 410 | 503; error: string }> {
+  let query = await admin
+    .from("organizations")
+    .select("id, suspended_at")
+    .eq("id", organizationId)
+    .maybeSingle();
+  if (query.error) {
+    const missingSuspension =
+      query.error.code === "42703" ||
+      query.error.message?.toLowerCase().includes("suspended_at");
+    if (!missingSuspension) {
+      return {
+        ok: false,
+        status: 503,
+        error: "Lecture de l'organisation impossible.",
+      };
+    }
+    query = await admin.from("organizations").select("id").eq("id", organizationId).maybeSingle();
+    if (query.error) {
+      return {
+        ok: false,
+        status: 503,
+        error: "Lecture de l'organisation impossible.",
+      };
+    }
+  }
+  if (!query.data) {
+    return { ok: false, status: 404, error: "Cette organisation est inaccessible." };
+  }
+  if ("suspended_at" in query.data && query.data.suspended_at) {
+    return { ok: false, status: 410, error: "Cette organisation est suspendue." };
+  }
+  return { ok: true };
+}
+
+/**
+ * Owner-only suspension write. Prepared for Preview after add-org-suspension-v1.sql.
+ * Does not run unless a caller invokes it; this mission must not mutate remote data.
+ */
+export async function setOrganizationSuspended(
+  admin: SupabaseClient,
+  input: { organizationId: string; userId: string; suspended: boolean },
+): Promise<
+  | { ok: true; suspended: boolean }
+  | { ok: false; status: number; error: string; code?: string }
+> {
+  const listed = await listMembershipsForUser(admin, input.userId);
+  if (!listed.ok) return listed;
+  const membership = listed.memberships.find(
+    (row) => row.organizationId.toLowerCase() === input.organizationId.toLowerCase(),
+  );
+  if (!membership) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Cette organisation n'est pas accessible avec ce compte.",
+      code: "organization_forbidden",
+    };
+  }
+  if (membership.role !== "owner") {
+    return { ok: false, status: 403, error: "Seul le propriétaire peut suspendre l'organisation." };
+  }
+
+  const rpc = await admin.rpc("org_set_suspended", {
+    p_organization_id: membership.organizationId,
+    p_suspended: input.suspended,
+  });
+  if (!rpc.error) return { ok: true, suspended: input.suspended };
+
+  const missingFn =
+    rpc.error.code === "PGRST202" ||
+    rpc.error.message?.toLowerCase().includes("could not find the function");
+  if (!missingFn) {
+    const missingSuspension =
+      rpc.error.code === "42703" || rpc.error.message?.toLowerCase().includes("suspended_at");
+    return {
+      ok: false,
+      status: missingSuspension ? 503 : 500,
+      error: missingSuspension
+        ? "La suspension d'organisation n'est pas encore disponible sur la base."
+        : "Impossible de modifier la suspension de l'organisation.",
+    };
+  }
+
+  const { error } = await admin
+    .from("organizations")
+    .update({ suspended_at: input.suspended ? new Date().toISOString() : null })
+    .eq("id", membership.organizationId);
+  if (error) {
+    const missingSuspension =
+      error.code === "42703" || error.message?.toLowerCase().includes("suspended_at");
+    return {
+      ok: false,
+      status: missingSuspension ? 503 : 500,
+      error: missingSuspension
+        ? "La suspension d'organisation n'est pas encore disponible sur la base."
+        : "Impossible de modifier la suspension de l'organisation.",
+    };
+  }
+  return { ok: true, suspended: input.suspended };
 }
 
 async function findOrgByBillingUser(admin: SupabaseClient, userId: string) {
@@ -246,8 +457,15 @@ export async function ensureBusinessOrganization(
   const planGate = await requireBusinessPlan(input.plan);
   if (!planGate.ok) return planGate;
 
-  const existing = await getMembershipForUser(admin, input.userId);
-  if (existing) return { ok: true, membership: existing };
+  const listed = await listMembershipsForUser(admin, input.userId);
+  if (!listed.ok) return { ok: false, status: listed.status, error: listed.error };
+  if (listed.memberships.length > 0) {
+    const resolved = await resolveMembershipForUser(admin, input.userId);
+    if (resolved.ok) return { ok: true, membership: toMembership(resolved.membership) };
+    if (!("none" in resolved && resolved.none)) {
+      return { ok: false, status: resolved.status, error: resolved.error };
+    }
+  }
 
   const orgName = sanitizeOrgDisplayName(input.shopName, input.displayName, "Mon organisation");
   const primaryName = sanitizeOrgDisplayName(input.shopName, orgName, "Établissement principal");
@@ -260,8 +478,8 @@ export async function ensureBusinessOrganization(
     const est = await ensurePrimaryEstablishment(admin, preexisting.id, primaryName);
     if (!est.ok) return { ok: false, status: 500, error: est.error };
     await attachLegacyCreations(admin, input.userId, preexisting.id, est.establishmentId);
-    const healed = await getMembershipForUser(admin, input.userId);
-    if (healed) return { ok: true, membership: healed };
+    const healed = await resolveMembershipForUser(admin, input.userId);
+    if (healed.ok) return { ok: true, membership: toMembership(healed.membership) };
     return {
       ok: true,
       membership: {
@@ -288,8 +506,8 @@ export async function ensureBusinessOrganization(
       const est = await ensurePrimaryEstablishment(admin, raced.id, primaryName);
       if (!est.ok) return { ok: false, status: 500, error: est.error };
       await attachLegacyCreations(admin, input.userId, raced.id, est.establishmentId);
-      const again = await getMembershipForUser(admin, input.userId);
-      if (again) return { ok: true, membership: again };
+      const again = await resolveMembershipForUser(admin, input.userId);
+      if (again.ok) return { ok: true, membership: toMembership(again.membership) };
       return {
         ok: true,
         membership: {
@@ -503,15 +721,22 @@ export async function acceptInvitation(
     };
   }
 
-  const existing = await getMembershipForUser(admin, input.userId);
-  if (existing && existing.organizationId !== invite.organization_id) {
+  const targetOrg = await readOrganizationAccess(admin, String(invite.organization_id));
+  if (!targetOrg.ok) return targetOrg;
+
+  const listed = await listMembershipsForUser(admin, input.userId);
+  if (!listed.ok) {
+    return { ok: false as const, status: listed.status, error: listed.error };
+  }
+  const existingMemberships = listed.memberships;
+  if (existingMemberships.some((membership) => membership.organizationId !== invite.organization_id)) {
     return {
       ok: false as const,
       status: 409,
       error: "Ce compte appartient déjà à une autre organisation.",
     };
   }
-  if (existing?.organizationId === invite.organization_id) {
+  if (existingMemberships.some((membership) => membership.organizationId === invite.organization_id)) {
     await admin
       .from("organization_invitations")
       .update({ accepted_at: new Date().toISOString() })

@@ -46,11 +46,11 @@ describe("Wave 7 SQL ↔ API RPC contract", () => {
       assert.match(src, /p_title:/);
       assert.match(src, /p_content:/);
       assert.match(src, /p_demo:/);
-      assert.match(src, /attachEstablishmentRpcArg/);
+      assert.match(src, /attachRecordRpcScope|attachEstablishmentRpcArg/);
     }
     for (const src of [image, plv]) {
       assert.match(src, /rpc\("record_image_creation"/);
-      assert.match(src, /attachEstablishmentRpcArg/);
+      assert.match(src, /attachRecordRpcScope|attachEstablishmentRpcArg/);
     }
   });
 
@@ -63,7 +63,8 @@ describe("Wave 7 SQL ↔ API RPC contract", () => {
 
   it("account loader overlays billing owner quotas for org members", () => {
     assert.match(account, /loadSharedOrgBilling/);
-    assert.match(account, /billing_user_id/);
+    assert.match(account, /resolveMembershipForUser/);
+    assert.match(account, /billingUserId/);
     assert.match(account, /sharedQuotas:\s*true/);
     assert.match(account, /selfBilling/);
     assert.match(account, /usageResult\.data\?\.generation_count/);
@@ -84,12 +85,12 @@ describe("Wave 7 SQL ↔ API RPC contract", () => {
   });
 
   it("API uses attachEstablishmentRpcArg (Preview null disambiguation, Prod omit)", () => {
-    assert.match(generate, /attachEstablishmentRpcArg\(rpcArgs,\s*establishmentId\)/);
-    assert.match(image, /attachEstablishmentRpcArg\(rpcArgs,\s*establishmentId\)/);
-    assert.match(plv, /attachEstablishmentRpcArg\(rpcArgs,\s*establishmentId\)/);
-    assert.match(avis, /attachEstablishmentRpcArg\(rpcArgs,\s*establishmentId\)/);
-    assert.match(calendrier, /attachEstablishmentRpcArg\(rpcArgs,\s*establishmentId\)/);
-    assert.match(video, /attachEstablishmentRpcArg\(rpcArgs,\s*null\)/);
+    assert.match(generate, /attachRecordRpcScope\(rpcArgs,\s*\{\s*establishmentId,\s*organizationId\s*\}\)/);
+    assert.match(image, /attachRecordRpcScope\(rpcArgs,\s*\{\s*establishmentId,\s*organizationId\s*\}\)/);
+    assert.match(plv, /attachRecordRpcScope\(rpcArgs,\s*\{\s*establishmentId,\s*organizationId\s*\}\)/);
+    assert.match(avis, /attachRecordRpcScope\(rpcArgs,\s*\{\s*establishmentId,\s*organizationId\s*\}\)/);
+    assert.match(calendrier, /attachRecordRpcScope\(rpcArgs,\s*\{\s*establishmentId,\s*organizationId\s*\}\)/);
+    assert.match(video, /attachRecordRpcScope\(rpcArgs,\s*\{\s*establishmentId:\s*null,\s*organizationId:\s*orgGate\.organizationId\s*\}\)/);
     assert.match(avis, /record_admin_generation/);
     assert.match(calendrier, /record_admin_generation/);
   });

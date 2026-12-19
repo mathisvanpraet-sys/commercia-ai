@@ -46,7 +46,8 @@ export default function TermsPage() {
         Les limites mensuelles affichées sur la page Tarifs font foi pour le volume inclus. Les
         outils disponibles dépendent de l&apos;offre : Instagram, Facebook et descriptions dès Free ;
         promotions, TikTok, visuels, affiches et avis à partir de Premium ; calendrier et Assistant
-        marketing à partir de Pro ; multi-établissements et équipe en Business. Les vidéos IA et
+        marketing à partir de Pro. L&apos;espace Business affiche des quotas plus élevés ;
+        multi-établissements, équipe et campagnes partagées restent en développement. Les vidéos IA et
         Shopify restent indisponibles tant qu&apos;ils ne sont pas activés explicitement.
       </p>
       <p>

@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchAccountDetailed, fetchCreations, type Account, type Creation } from "@/lib/account";
+import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { getToolAccess, isToolOperational } from "@/lib/billing/plan-access";
 import { getTool, minPlanLabel, planAllows, planName, type Tool } from "@/lib/catalog";
-import { toolQuotaStatusLine } from "@/lib/preview-copy";
+import { LIBRARY_PERSIST_FAILED_NOTICE, toolQuotaStatusLine } from "@/lib/preview-copy";
 import { parseImageContent } from "@/lib/media/image-content";
 import { resolveImageFormat } from "@/lib/media/image-formats";
 import {
@@ -105,6 +106,7 @@ function Workspace({ tool }: { tool: Tool }) {
   const [imageUrl, setImageUrl] = useState("");
   const [imageTitle, setImageTitle] = useState("");
   const [demo, setDemo] = useState(false);
+  const [persistWarning, setPersistWarning] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -159,6 +161,7 @@ function Workspace({ tool }: { tool: Tool }) {
     setImageUrl("");
     setImageTitle("");
     setDemo(false);
+    setPersistWarning("");
     setError("");
     setCopied(false);
     setComposedUrl("");
@@ -241,16 +244,16 @@ function Workspace({ tool }: { tool: Tool }) {
     setImageUrl("");
     setImageTitle("");
     setDemo(false);
+    setPersistWarning("");
     setCopied(false);
     setComposedUrl("");
     setComposeError("");
 
     try {
       const endpoint = isImageTool ? "/api/media/image" : "/api/generate";
-      const activeEstablishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch(endpoint, {
+      const activeEstablishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch(endpoint, {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tool: tool.slug,
@@ -261,6 +264,14 @@ function Workspace({ tool }: { tool: Tool }) {
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error || "La génération a échoué.");
+      }
+
+      const persisted =
+        data.persisted === true ||
+        (typeof data.creationId === "string" && data.creationId.length > 0) ||
+        (typeof data.id === "string" && data.id.length > 0);
+      if (data.persisted === false || (!persisted && (data.demo === true || account?.previewSimulation))) {
+        setPersistWarning(LIBRARY_PERSIST_FAILED_NOTICE);
       }
 
       if (isImageTool) {
@@ -441,6 +452,11 @@ function Workspace({ tool }: { tool: Tool }) {
             pas été rédigé par l&apos;IA.
           </p>
         )}
+        {persistWarning && (result || imageUrl) && (
+          <p className="mt-4 rounded-2xl border border-warm/40 bg-warm-soft px-4 py-3 text-sm leading-6" role="status">
+            {persistWarning}
+          </p>
+        )}
         {error && (
           <div className="mt-4 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-4 text-sm leading-6 text-rose-100">
             <p>{error}</p>
@@ -549,7 +565,7 @@ function Workspace({ tool }: { tool: Tool }) {
             {history.slice(0, 4).map((creation) => {
               const previewUrl = creation.imageUrl || creationPreview(creation);
               return (
-                <article key={creation.id} className="rounded-2xl border border-line bg-white/70 px-4 py-3">
+                <article key={creation.id} className="rounded-2xl border border-line bg-white/5 px-4 py-3">
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-warm">
                     {creation.demo ? "Démonstration" : isImageTool ? "Visuel" : "Génération"}
                   </p>

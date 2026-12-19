@@ -140,11 +140,11 @@ export function MarketingHeader() {
                   Tableau de bord
                 </Link>
                 <Link
-                  href="/outils/instagram"
+                  href="/studio/social"
                   className="min-h-11 rounded-xl px-3 py-3 font-medium text-ink hover:bg-white/5"
                   onClick={() => setOpen(false)}
                 >
-                  Mes outils
+                  Studios
                 </Link>
                 <Link
                   href="/parametres"

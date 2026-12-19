@@ -82,7 +82,7 @@ describe("Wave 7 record_generation(5) security contract", () => {
     const calendrier = read("app/api/calendrier/route.ts");
     for (const src of [generate, avis, calendrier]) {
       assert.match(src, /p_demo:\s*false/);
-      assert.match(src, /attachEstablishmentRpcArg/);
+      assert.match(src, /attachRecordRpcScope|attachEstablishmentRpcArg/);
     }
     assert.match(generate, /if \(!consumeQuota\)/);
     assert.match(generate, /saveDemoCreationSupabase/);

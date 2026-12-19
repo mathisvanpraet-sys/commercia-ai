@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isStripeWebhookPath, shouldRejectQueryBypass } from "@/lib/ops/webhook-bypass-lock";
 import { localAccountsAllowed } from "@/lib/server/local-accounts";
 import { verifySession } from "@/lib/server/store";
 import { publicSupabaseConfig } from "@/lib/supabase/config";
@@ -16,6 +17,17 @@ function withPathnameHeader(request: NextRequest) {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+
+  // Query bypass x-vercel-protection-bypass is reserved for the Stripe webhook path.
+  if (shouldRejectQueryBypass(pathname, request.nextUrl.searchParams)) {
+    return new NextResponse("Forbidden", { status: 403 });
+  }
+
+  if (isStripeWebhookPath(pathname)) {
+    return NextResponse.next({
+      request: { headers: withPathnameHeader(request) },
+    });
+  }
 
   if (localAccountsAllowed()) {
     const localToken = request.cookies.get("commercia_session")?.value;
@@ -72,5 +84,12 @@ export const config = {
     "/marketing/:path*",
     "/etablissements/:path*",
     "/retours/:path*",
+    "/studio",
+    "/studio/:path*",
+    "/intelligence",
+    "/intelligence/:path*",
+    "/business",
+    "/business/:path*",
+    "/api/billing/webhook",
   ],
 };

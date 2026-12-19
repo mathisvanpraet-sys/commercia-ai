@@ -15,7 +15,7 @@ test("text generate skips quota debit on Preview via shouldConsumeGenerationQuot
 test("avis skips quota debit on Preview via shouldConsumeGenerationQuota", async () => {
   const src = await read("app/api/avis/route.ts");
   assert.match(src, /shouldConsumeGenerationQuota/);
-  assert.match(src, /if \(!consumeQuota\)/);
+  assert.match(src, /if \(!consumeQuota\) \{[\s\S]*saveDemoCreationSupabase/);
   const consumeIdx = src.indexOf("const consumeQuota = shouldConsumeGenerationQuota");
   const rpcIdx = src.indexOf('admin ? "record_admin_generation" : "record_generation"');
   assert.ok(consumeIdx > 0 && rpcIdx > consumeIdx);
@@ -24,7 +24,7 @@ test("avis skips quota debit on Preview via shouldConsumeGenerationQuota", async
 test("calendar skips quota debit on Preview via shouldConsumeGenerationQuota", async () => {
   const src = await read("app/api/calendrier/route.ts");
   assert.match(src, /shouldConsumeGenerationQuota/);
-  assert.match(src, /if \(!consumeQuota\)/);
+  assert.match(src, /if \(!consumeQuota\) \{[\s\S]*saveDemoCreationSupabase/);
   const consumeIdx = src.indexOf("const consumeQuota = shouldConsumeGenerationQuota");
   const rpcIdx = src.indexOf('admin ? "record_admin_generation" : "record_generation"');
   assert.ok(consumeIdx > 0 && rpcIdx > consumeIdx);
