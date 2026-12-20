@@ -10,6 +10,8 @@ test("auth form offers confirmation resend on register and unconfirmed login", a
   assert.match(src, /fetchAccountDetailed/);
   assert.match(src, /confirme/);
   assert.match(src, /5 textes/);
+  assert.match(src, /ageConfirmed/);
+  assert.match(src, /18 ans ou plus/);
 });
 
 test("forgot-password page explains soft-launch SMTP suspension", async () => {

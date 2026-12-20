@@ -211,7 +211,7 @@ if (mode === "register") {
 
   const r = vercelCurl("/api/auth/register", {
     method: "POST",
-    data: { name: "E2E Preview", email, password },
+    data: { name: "E2E Preview", email, password, ageConfirmed: true },
   });
 
   const ok = r.status === 200 && r.json?.confirmationRequired === true;

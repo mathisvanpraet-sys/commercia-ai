@@ -114,7 +114,12 @@ export async function fetchAccount() {
   return result.account;
 }
 
-export async function registerAccount(input: { name: string; email: string; password: string }) {
+export async function registerAccount(input: {
+  name: string;
+  email: string;
+  password: string;
+  ageConfirmed: boolean;
+}) {
   const data = await send("/api/auth/register", { method: "POST", body: JSON.stringify(input) });
   return data as { account: Account; confirmationRequired?: boolean };
 }

@@ -1,6 +1,11 @@
 import { accountContext } from "@/lib/server/account-source";
 import { addCreation, findUser, listCreations } from "@/lib/server/store";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 /**
@@ -47,6 +52,14 @@ export async function POST(
 
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     return NextResponse.json({ error: "Création introuvable." }, { status: 404 });
+  }
+
+  const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
+  if (!isEmailVerifiedForPaidAction(loaded.account)) {
+    return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
   }
 
   const { data: source, error: readError } = await context.supabase

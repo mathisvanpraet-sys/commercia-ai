@@ -42,7 +42,8 @@ Les quotas restent affichés pour que le testeur comprenne les formules.
 
 - Outil hors offre → message d’upgrade, pas de génération.
 - Créations Preview enregistrées et marquées Démo.
-- Compte non confirmé → connexion refusée.
+- Compte non confirmé → connexion refusée. L’espace privé redirige aussi vers `/verifier-email` si la session n’a pas d’e-mail confirmé.
+- Inscription : case 18 ans ou plus obligatoire. Les CGU restent un brouillon non opposable.
 
 ## Hors périmètre premiers testeurs
 

@@ -1,7 +1,15 @@
+import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const ip = clientIpFromRequest(request);
+  if (!claimIpRateLimit(`auth:reset:${ip}`, 10, 3600)) {
+    return NextResponse.json(
+      { error: "Trop de tentatives. Réessayez plus tard." },
+      { status: 429 },
+    );
+  }
   const body = await request.json().catch(() => null);
   const password = typeof body?.password === "string" ? body.password : "";
   if (password.length < 8 || password.length > 100) {

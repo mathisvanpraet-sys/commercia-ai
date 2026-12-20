@@ -11,6 +11,8 @@ import {
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
 import { createRequestGuard } from "@/lib/server/request-guard";
+import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -100,7 +102,6 @@ export async function POST(request: Request) {
   }
 
   const sensitive = detectSensitiveSituations([draft, review].filter(Boolean).join("\n"));
-  const forceDemo = body?.demo === true;
 
   let plan: string;
   let userId: string;
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
     }
     plan = loaded.account.plan;
     userId = context.authUser.id;
-    demo = forceDemo || loaded.account.mode === "demo";
+    demo = loaded.account.mode === "demo";
     if (loaded.account.isAdmin !== true) {
       const gate = assertToolCallable(loaded.account.plan, TOOL);
       if (!gate.ok) {
@@ -131,10 +132,18 @@ export async function POST(request: Request) {
         );
       }
     }
+    const orgGate = await gateOrgGeneration({
+      adminClient: createSupabaseAdminClient(),
+      userId,
+      account: loaded.account,
+    });
+    if (!orgGate.ok) {
+      return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
+    }
   } else {
     plan = context.localUser.plan;
     userId = context.localUser.id;
-    demo = forceDemo || context.localUser.mode === "demo";
+    demo = context.localUser.mode === "demo";
     const gate = assertToolCallable(context.localUser.plan, TOOL);
     if (!gate.ok) {
       return NextResponse.json(

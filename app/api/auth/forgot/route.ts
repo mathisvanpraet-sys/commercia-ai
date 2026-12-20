@@ -6,7 +6,7 @@ import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { NextResponse } from "next/server";
 
 const accepted =
-  "Si un compte correspond à cet e-mail, un lien de réinitialisation a été demandé. Vérifiez votre boîte mail et ouvrez-le dans ce même navigateur.";
+  "Si un compte correspond à cet e-mail, un lien de réinitialisation a été demandé. Vérifiez votre boîte mail et ouvrez le lien reçu.";
 
 function resetError(code: string | undefined, message: string) {
   const text = message.toLowerCase();

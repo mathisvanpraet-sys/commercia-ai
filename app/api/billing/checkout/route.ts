@@ -5,12 +5,13 @@ import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { appOrigin } from "@/lib/site";
 import { billingLog } from "@/lib/billing/webhook-log";
 import { createStripeClient } from "@/lib/billing/stripe-server";
-import { priceIdForPlan, readStripePriceMap, type PaidPlanId } from "@/lib/billing/prices";
+import { priceIdForPlan, readStripeMode, readStripePriceMap, type PaidPlanId } from "@/lib/billing/prices";
 import {
   EMAIL_UNVERIFIED_ERROR,
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
 import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
+import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 import { NextResponse } from "next/server";
 
 const OPEN_STRIPE_STATUSES = new Set([
@@ -23,6 +24,10 @@ const OPEN_STRIPE_STATUSES = new Set([
 ]);
 
 export async function POST(request: Request) {
+  const ip = clientIpFromRequest(request);
+  if (!claimIpRateLimit(`billing:checkout:${ip}`, 10, 3600)) {
+    return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
+  }
   if (isPreviewAiSpendLocked()) {
     return NextResponse.json(
       {
@@ -232,6 +237,12 @@ export async function POST(request: Request) {
       }
     }
 
+    if (readStripeMode() === "test" && session.livemode) {
+      return NextResponse.json(
+        { error: "La page de paiement n'a pas pu être ouverte." },
+        { status: 502 },
+      );
+    }
     if (!session.url || !session.url.startsWith("https://")) {
       return NextResponse.json(
         { error: "La page de paiement n'a pas pu être ouverte." },

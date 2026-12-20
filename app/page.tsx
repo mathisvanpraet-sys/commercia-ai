@@ -344,8 +344,8 @@ async function HomeBody() {
               [
                 "Vidéos et Shopify sont-ils disponibles ?",
                 previewBeta
-                  ? "Pas encore. Video Studio prépare un storyboard, pas une vidéo générée. Sur Preview, les autres générations restent des simulations. Activation dès que le fournisseur ou l'application officielle est configuré."
-                  : "Pas encore. Video Studio prépare un storyboard, pas une vidéo générée. Activation dès que le fournisseur ou l'application officielle est configuré.",
+                  ? "Pas encore. Video Studio prépare un storyboard, pas une vidéo générée. Shopify n'est pas connectable. Sur Preview, les autres générations restent des simulations."
+                  : "Pas encore. Video Studio prépare un storyboard, pas une vidéo générée. Shopify n'est pas connectable.",
               ],
             ].map(([question, answer]) => (
               <details key={question} className="group px-6 py-4">

@@ -9,7 +9,7 @@ export type SubscriptionEntitlementInput = {
 const PAID: ReadonlySet<PlanId> = new Set(["premium", "pro", "business"]);
 const FAILURE_STATUSES = new Set(["past_due", "unpaid"]);
 /** Stripe statuses that must never retain paid entitlements (even if plan column lags). */
-const DENY_PAID_STATUSES = new Set(["paused", "canceled", "incomplete_expired"]);
+const DENY_PAID_STATUSES = new Set(["paused", "canceled", "incomplete", "incomplete_expired"]);
 
 function asTime(value: string | Date | null | undefined): number | null {
   if (value == null) return null;

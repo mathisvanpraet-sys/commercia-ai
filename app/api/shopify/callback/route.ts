@@ -7,7 +7,9 @@ import {
 } from "@/lib/integrations/shopify-oauth";
 import { accountContext } from "@/lib/server/account-source";
 import { listMembershipsForUser } from "@/lib/server/org";
+import { gateShopifyToolCall } from "@/lib/server/shopify-tool-gate";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
 /**
@@ -37,6 +39,18 @@ export async function GET(request: Request) {
   const verified = verifyOAuthState(state, context.authUser.id);
   if (!verified) {
     return NextResponse.redirect(new URL("/outils/shopify?shopify=state_invalid", url.origin));
+  }
+
+  const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+  if ("error" in loaded) {
+    return NextResponse.redirect(new URL("/outils/shopify?shopify=account_unavailable", url.origin));
+  }
+  const toolGate = gateShopifyToolCall({
+    plan: loaded.account.plan,
+    isAdmin: loaded.account.isAdmin,
+  });
+  if (toolGate) {
+    return NextResponse.redirect(new URL("/outils/shopify?shopify=unavailable", url.origin));
   }
 
   const exchanged = await exchangeShopifyCode({ shop, code });

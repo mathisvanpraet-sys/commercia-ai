@@ -9,6 +9,7 @@ import { getPlan } from "@/lib/catalog";
 import { ADMIN_TEST_LIMIT, isVerifiedAdmin } from "@/lib/server/admin";
 import { listMembershipsForUser, resolveMembershipForUser } from "@/lib/server/org";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import { isMissingNamedRelation } from "@/lib/sql/missing-relation";
 
 function currentPeriod() {
   return new Date().toISOString().slice(0, 7);
@@ -100,12 +101,7 @@ export async function loadSupabaseAccount(
       .eq("period", period)
       .maybeSingle(),
   ]);
-  const mediaMissing =
-    mediaResult.error &&
-    (mediaResult.error.code === "42P01" ||
-      mediaResult.error.code === "PGRST205" ||
-      mediaResult.error.message?.toLowerCase().includes("does not exist") ||
-      mediaResult.error.message?.toLowerCase().includes("could not find the table"));
+  const mediaMissing = isMissingNamedRelation(mediaResult.error, "usage_media_months");
   const queryError =
     profileResult.error ??
     subscriptionResult.error ??
@@ -138,9 +134,7 @@ export async function loadSupabaseAccount(
       .maybeSingle();
     if (adminUsage.error) {
       // Table not migrated yet: still expose isAdmin, with empty test quota.
-      const missing =
-        adminUsage.error.code === "42P01" ||
-        adminUsage.error.message?.toLowerCase().includes("does not exist");
+      const missing = isMissingNamedRelation(adminUsage.error, "admin_test_usage");
       if (!missing) {
         return { error: failure(adminUsage.error, "Lecture du quota admin impossible."), status: 500 };
       }
@@ -239,7 +233,9 @@ export async function loadSupabaseAccount(
 
 async function loadSharedOrgBilling(userId: string, period: string) {
   const admin = createSupabaseAdminClient();
-  if (!admin) return { kind: "personal" as const };
+  if (!admin) {
+    return { kind: "unreadable" as const, error: "Lecture des appartenances organisation impossible." };
+  }
 
   const listed = await listMembershipsForUser(admin, userId);
   if (!listed.ok) {
@@ -321,12 +317,7 @@ async function loadSharedOrgBilling(userId: string, period: string) {
     return { kind: "unreadable" as const, error: "Lecture du quota organisation impossible." };
   }
 
-  const mediaMissing =
-    mediaResult.error &&
-    (mediaResult.error.code === "42P01" ||
-      mediaResult.error.code === "PGRST205" ||
-      mediaResult.error.message?.toLowerCase().includes("does not exist") ||
-      mediaResult.error.message?.toLowerCase().includes("could not find the table"));
+  const mediaMissing = isMissingNamedRelation(mediaResult.error, "usage_media_months");
   if (mediaResult.error && !mediaMissing) {
     console.error(
       JSON.stringify({

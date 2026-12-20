@@ -8,6 +8,8 @@ import {
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
 import { createRequestGuard } from "@/lib/server/request-guard";
+import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -74,6 +76,14 @@ export async function POST(request: Request) {
     plan = loaded.account.plan;
     isAdmin = loaded.account.isAdmin === true;
     demo = !isAdmin && loaded.account.mode === "demo";
+    const orgGate = await gateOrgGeneration({
+      adminClient: createSupabaseAdminClient(),
+      userId,
+      account: loaded.account,
+    });
+    if (!orgGate.ok) {
+      return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
+    }
   } else {
     userId = context.localUser.id;
     plan = context.localUser.plan;

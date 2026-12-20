@@ -560,17 +560,20 @@ export async function createInvitation(
     return { ok: false as const, status: 400, error: "Adresse e-mail invalide." };
   }
 
-  const { count: memberCount } = await admin
+  const { count: memberCount, error: memberCountError } = await admin
     .from("organization_members")
     .select("*", { count: "exact", head: true })
     .eq("organization_id", input.organizationId);
-  const { count: openInvites } = await admin
+  const { count: openInvites, error: inviteCountError } = await admin
     .from("organization_invitations")
     .select("*", { count: "exact", head: true })
     .eq("organization_id", input.organizationId)
     .is("accepted_at", null)
     .is("revoked_at", null);
-  const occupied = (memberCount ?? 0) + (openInvites ?? 0);
+  if (memberCountError || inviteCountError || memberCount == null || openInvites == null) {
+    return { ok: false as const, status: 503, error: "Lecture des places organisation impossible." };
+  }
+  const occupied = memberCount + openInvites;
   if (occupied >= BUSINESS_ORG_LIMITS.maxMembers) {
     return {
       ok: false as const,
@@ -673,11 +676,14 @@ export async function acceptInvitation(
     return { ok: true as const, organizationId: invite.organization_id as string };
   }
 
-  const { count: memberCount } = await admin
+  const { count: memberCount, error: memberCountError } = await admin
     .from("organization_members")
     .select("*", { count: "exact", head: true })
     .eq("organization_id", invite.organization_id);
-  if ((memberCount ?? 0) >= BUSINESS_ORG_LIMITS.maxMembers) {
+  if (memberCountError || memberCount == null) {
+    return { ok: false as const, status: 503, error: "Lecture des places organisation impossible." };
+  }
+  if (memberCount >= BUSINESS_ORG_LIMITS.maxMembers) {
     return { ok: false as const, status: 403, error: "L'organisation a atteint sa limite de membres." };
   }
 
@@ -715,12 +721,15 @@ export async function createEstablishment(
   organizationId: string,
   fields: Partial<Establishment> & { name: string },
 ) {
-  const { count } = await admin
+  const { count, error: countError } = await admin
     .from("establishments")
     .select("*", { count: "exact", head: true })
     .eq("organization_id", organizationId)
     .is("archived_at", null);
-  if ((count ?? 0) >= BUSINESS_ORG_LIMITS.maxEstablishments) {
+  if (countError || count == null) {
+    return { ok: false as const, status: 503, error: "Lecture des établissements impossible." };
+  }
+  if (count >= BUSINESS_ORG_LIMITS.maxEstablishments) {
     return {
       ok: false as const,
       status: 403,
@@ -785,6 +794,10 @@ export async function createCampaign(
   if (name.length < 2) {
     return { ok: false as const, status: 400, error: "Indiquez un nom de campagne." };
   }
+  const allowedStatuses = new Set(["draft", "to_prepare", "scheduled", "in_progress", "completed"]);
+  if (input.status != null && !allowedStatuses.has(input.status)) {
+    return { ok: false as const, status: 400, error: "Statut de campagne invalide." };
+  }
   if (input.establishmentId) {
     const { data: est } = await admin
       .from("establishments")
@@ -797,12 +810,15 @@ export async function createCampaign(
       return { ok: false as const, status: 400, error: "Établissement invalide pour cette organisation." };
     }
   }
-  const { count } = await admin
+  const { count, error: countError } = await admin
     .from("org_campaigns")
     .select("*", { count: "exact", head: true })
     .eq("organization_id", input.organizationId)
     .neq("status", "archived");
-  if ((count ?? 0) >= BUSINESS_ORG_LIMITS.maxCampaignsActive) {
+  if (countError || count == null) {
+    return { ok: false as const, status: 503, error: "Lecture des campagnes impossible." };
+  }
+  if (count >= BUSINESS_ORG_LIMITS.maxCampaignsActive) {
     return {
       ok: false as const,
       status: 403,

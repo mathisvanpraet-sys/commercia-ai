@@ -65,8 +65,10 @@ export async function deleteSupabaseAccountData(input: {
       mode: "demo",
     })
     .eq("id", input.userId);
-  if (profileError) notes.push("profile_anonymize_failed");
-  else notes.push("profile_anonymized");
+  if (profileError) {
+    return { ok: false as const, error: "Impossible d'anonymiser le profil avant suppression.", notes };
+  }
+  notes.push("profile_anonymized");
 
   const { data: billingRow } = await input.admin
     .from("subscriptions")
@@ -114,8 +116,10 @@ export async function deleteSupabaseAccountData(input: {
       stripe_grace_expires_at: null,
     })
     .eq("user_id", input.userId);
-  if (subError) notes.push("subscription_reset_failed");
-  else notes.push("subscription_reset");
+  if (subError) {
+    return { ok: false as const, error: "Impossible de réinitialiser l'abonnement avant suppression.", notes };
+  }
+  notes.push("subscription_reset");
 
   const { error: authError } = await input.admin.auth.admin.deleteUser(input.userId);
   if (authError) {

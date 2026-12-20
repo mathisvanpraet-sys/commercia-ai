@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
-import { fetchAccount } from "@/lib/account";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { fetchAccount, logoutAccount } from "@/lib/account";
 
 const nav = [
   { href: "/#fonctionnalites", label: "Fonctionnalités" },
@@ -52,8 +51,7 @@ export function MarketingHeader() {
   }, []);
 
   async function signOut() {
-    const supabase = createSupabaseBrowserClient();
-    if (supabase) await supabase.auth.signOut();
+    await logoutAccount();
     window.location.assign("/");
   }
 

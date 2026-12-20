@@ -21,7 +21,14 @@ export async function POST(request: Request) {
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";
+  const ageConfirmed = body?.ageConfirmed === true;
 
+  if (!ageConfirmed) {
+    return NextResponse.json(
+      { error: "L'inscription est réservée aux personnes de 18 ans ou plus." },
+      { status: 400 },
+    );
+  }
   if (name.length < 2 || name.length > 80) {
     return NextResponse.json({ error: "Indiquez votre nom." }, { status: 400 });
   }

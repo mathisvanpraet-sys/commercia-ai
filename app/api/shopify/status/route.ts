@@ -1,6 +1,7 @@
 import { isShopifyAppConfigured } from "@/lib/integrations/shopify-config";
 import { SHOPIFY_INTEGRATION } from "@/lib/integrations/upcoming";
 import { withBusinessOrg } from "@/lib/server/org-route";
+import { isMissingNamedRelation } from "@/lib/sql/missing-relation";
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -16,10 +17,10 @@ export async function GET() {
     .order("created_at", { ascending: false })
     .limit(5);
 
-  const tableMissing =
-    Boolean(error?.message?.toLowerCase().includes("does not exist")) ||
-    Boolean(error?.code === "42P01") ||
-    Boolean(error?.message?.toLowerCase().includes("schema cache"));
+  const tableMissing = isMissingNamedRelation(error, "shopify_connections");
+  if (error && !tableMissing) {
+    return NextResponse.json({ error: "Lecture des connexions Shopify impossible." }, { status: 503 });
+  }
 
   return NextResponse.json({
     appConfigured: configured,

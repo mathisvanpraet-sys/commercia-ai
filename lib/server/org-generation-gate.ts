@@ -8,7 +8,7 @@ import { resolveMembershipForUser } from "@/lib/server/org";
 /**
  * Fail-closed generation gate for org members.
  * - Viewer (or any role below editor) → 403
- * - Membership exists but admin client missing → 503 (do not fall back to personal quotas)
+ * - Admin client missing → 503 (cannot verify membership or viewer role)
  * - No membership → allow (solo account path)
  */
 export async function gateOrgGeneration(input: {
@@ -38,16 +38,12 @@ export async function gateOrgGeneration(input: {
   }
 
   if (!input.adminClient) {
-    // Without admin we cannot verify membership. If account overlay already
-    // knows an organization, refuse generation rather than bypassing role checks.
-    if (input.account.organization || input.account.orgBillingBlock) {
-      return {
-        ok: false,
-        status: 503,
-        error: "Organisation indisponible : vérifiez la configuration serveur (client administratif).",
-      };
-    }
-    return { ok: true, organizationId: null };
+    // Without admin we cannot verify membership or viewer role. Fail closed.
+    return {
+      ok: false,
+      status: 503,
+      error: "Organisation indisponible : vérifiez la configuration serveur (client administratif).",
+    };
   }
 
   const resolved = await resolveMembershipForUser(input.adminClient, input.userId);

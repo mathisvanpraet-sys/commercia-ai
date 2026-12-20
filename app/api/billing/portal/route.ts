@@ -4,6 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { appOrigin } from "@/lib/site";
 import { billingLog } from "@/lib/billing/webhook-log";
+import { readStripeMode } from "@/lib/billing/prices";
 import { createStripeClient } from "@/lib/billing/stripe-server";
 import {
   EMAIL_UNVERIFIED_ERROR,
@@ -11,12 +12,17 @@ import {
 } from "@/lib/server/email-verified";
 import { NextResponse } from "next/server";
 import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
+import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
 
 /**
  * Stripe Customer Portal for payment method update (régularisation).
  * Requires STRIPE_SECRET_KEY + an existing stripe_customer_id on the subscription.
  */
 export async function POST(request: Request) {
+  const ip = clientIpFromRequest(request);
+  if (!claimIpRateLimit(`billing:portal:${ip}`, 10, 3600)) {
+    return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
+  }
   if (isPreviewAiSpendLocked()) {
     return NextResponse.json(
       {
@@ -105,6 +111,12 @@ export async function POST(request: Request) {
       customer: customerId,
       return_url: `${origin}/parametres`,
     });
+    if (readStripeMode() === "test" && session.livemode) {
+      return NextResponse.json(
+        { error: "Le portail de paiement n'a pas pu être ouvert." },
+        { status: 502 },
+      );
+    }
     if (!session.url || !session.url.startsWith("https://")) {
       return NextResponse.json(
         { error: "Le portail de paiement n'a pas pu être ouvert." },

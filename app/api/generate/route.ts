@@ -211,7 +211,10 @@ export async function POST(request: Request) {
   let guard: ReturnType<typeof createRequestGuard> | null = null;
   let idemKey: string | null = null;
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+    }
     const tool = typeof body.tool === "string" ? body.tool : "";
 
     const context = await accountContext();

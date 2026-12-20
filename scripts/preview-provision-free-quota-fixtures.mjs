@@ -86,7 +86,7 @@ function makeUser(label, stamp) {
   const password = `FxFree9!${stamp.toString(36)}${label}${randomBytes(3).toString("hex")}`;
   const r = vercelCurl("/api/auth/register", {
     method: "POST",
-    data: { name: `Quota Free ${label.toUpperCase()}`, email, password },
+    data: { name: `Quota Free ${label.toUpperCase()}`, email, password, ageConfirmed: true },
   });
   const confirmationRequired = r.json?.confirmationRequired === true;
   const ok = (r.status === 200 || r.status === 201) && (confirmationRequired || Boolean(r.json?.account));

@@ -28,5 +28,8 @@ export async function PrivateGate({ children }: { children: React.ReactNode }) {
     const next = safeNextPath(headerList.get("x-commercia-pathname"));
     redirect(`/connexion?next=${encodeURIComponent(next)}`);
   }
+  if (!user.email_confirmed_at) {
+    redirect("/verifier-email");
+  }
   return children;
 }

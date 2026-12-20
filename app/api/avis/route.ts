@@ -123,7 +123,6 @@ export async function POST(request: Request) {
       [input.review, input.context, input.customerName].filter(Boolean).join("\n"),
     );
 
-    const forceDemo = body?.demo === true;
     const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
     guard = createRequestGuard({
       userId,
@@ -213,7 +212,7 @@ export async function POST(request: Request) {
 
       const used = account.used ?? 0;
       const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
-      const demo = !admin && (forceDemo || account.mode === "demo");
+      const demo = !admin && account.mode === "demo";
       const consumeQuota = shouldConsumeGenerationQuota({ demo, admin });
 
       if (consumeQuota && used >= limit) {
@@ -385,7 +384,7 @@ export async function POST(request: Request) {
         { status: 403 },
       );
     }
-    const demo = forceDemo || context.localUser.mode === "demo";
+    const demo = context.localUser.mode === "demo";
     const localConsume = shouldConsumeGenerationQuota({ demo });
     if (localConsume) {
       const quota = assertQuota(context.localUser.id);

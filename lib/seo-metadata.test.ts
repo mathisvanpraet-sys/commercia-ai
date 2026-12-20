@@ -41,6 +41,22 @@ test("public page titles omit brand suffix (template adds it)", () => {
   }
 });
 
+test("sitemap lists public marketing routes and omits noindex legal drafts", () => {
+  const src = read("app/sitemap.ts");
+  for (const path of ["/", "/tarifs", "/aide", "/guide", "/contact"]) {
+    assert.match(src, new RegExp(`"${path.replace("/", "\\/")}"`));
+  }
+  for (const path of [
+    "/mentions-legales",
+    "/confidentialite",
+    "/conditions",
+    "/cgv",
+    "/cookies",
+  ]) {
+    assert.doesNotMatch(src, new RegExp(`"${path.replace("/", "\\/")}"`));
+  }
+});
+
 test("outil generateMetadata omits brand suffix", () => {
   const src = read("app/outils/[outil]/page.tsx");
   assert.doesNotMatch(src, /\$\{tool\.menu\} · Commercia AI/);

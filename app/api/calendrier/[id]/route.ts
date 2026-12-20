@@ -49,6 +49,9 @@ export async function GET(_request: Request, { params }: Params) {
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params;
   const context = await accountContext();
+  if (context.kind === "none") {
+    return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  }
   if (context.kind !== "supabase") {
     return NextResponse.json({ error: "Suppression disponible sur compte Supabase." }, { status: 400 });
   }
@@ -57,8 +60,20 @@ export async function DELETE(_request: Request, { params }: Params) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }
 
-  await context.supabase.from("marketing_calendars").delete().eq("id", id).eq("user_id", context.authUser.id);
-  await context.supabase.from("creations").delete().eq("id", id).eq("user_id", context.authUser.id).eq("tool", "calendrier");
+  const tables = await context.supabase
+    .from("marketing_calendars")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", context.authUser.id);
+  const creations = await context.supabase
+    .from("creations")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", context.authUser.id)
+    .eq("tool", "calendrier");
+  if (tables.error && creations.error) {
+    return NextResponse.json({ error: "Suppression impossible." }, { status: 400 });
+  }
 
   return NextResponse.json({ ok: true });
 }

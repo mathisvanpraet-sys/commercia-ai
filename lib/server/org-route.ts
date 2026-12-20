@@ -9,6 +9,10 @@ import {
   resolveMembershipForUser,
 } from "@/lib/server/org";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -36,6 +40,9 @@ export async function withBusinessOrg(action: OrgAction) {
   const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
   if ("error" in loaded) {
     return { error: NextResponse.json({ error: loaded.error }, { status: loaded.status }) };
+  }
+  if (!isEmailVerifiedForPaidAction(loaded.account)) {
+    return { error: NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 }) };
   }
 
   const admin = createSupabaseAdminClient();

@@ -11,7 +11,7 @@ import { IMAGE_QUOTAS, TEXT_QUOTAS, VIDEO_QUOTAS } from "@/lib/billing/plan-acce
 export const metadata: Metadata = {
   title: "Tarifs et abonnements",
   description:
-    "Comparez Free, Premium, Pro et Business : quotas texte, images et vidéos pour commerces indépendants.",
+    "Comparez Free, Premium, Pro et Business : quotas texte et images pour commerces indépendants. Vidéos IA et Shopify restent indisponibles.",
 };
 
 const comparisonRows: string[][] = [
@@ -54,7 +54,7 @@ const faq = [
   },
   {
     q: "Les vidéos et Shopify sont-ils inclus ?",
-    a: "Les quotas vidéo Pro/Business sont réservés. La génération vidéo et la connexion Shopify s'activeront lorsque le fournisseur ou l'application officielle sera configuré. Aucune vidéo n'est générée aujourd'hui.",
+    a: "Les quotas vidéo Pro/Business sont réservés. La génération vidéo et la connexion Shopify restent indisponibles. Aucune vidéo n'est générée aujourd'hui.",
   },
 ];
 

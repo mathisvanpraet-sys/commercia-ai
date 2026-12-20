@@ -36,6 +36,7 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [error, setError] = useState(
     linkError ? "Ce lien est invalide ou a expiré. Demandez-en un nouveau ou reconnectez-vous." : "",
   );
@@ -69,7 +70,12 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
     setNeedsConfirmationResend(false);
     try {
       if (registering) {
-        const created = await registerAccount({ name, email, password });
+        if (!ageConfirmed) {
+          setError("L'inscription est réservée aux personnes de 18 ans ou plus.");
+          setLoading(false);
+          return;
+        }
+        const created = await registerAccount({ name, email, password, ageConfirmed: true });
         if (created.confirmationRequired) {
           setAwaitingConfirmation(true);
           setNotice(
@@ -170,6 +176,24 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
             autoComplete={registering ? "new-password" : "current-password"}
           />
         </label>
+        {registering && (
+          <label className="flex items-start gap-3 text-sm leading-6 text-ink">
+            <input
+              required
+              type="checkbox"
+              checked={ageConfirmed}
+              onChange={(event) => setAgeConfirmed(event.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              J&apos;ai 18 ans ou plus. Les{" "}
+              <Link href="/conditions" className="font-medium text-accent hover:text-accent-deep">
+                conditions d&apos;utilisation
+              </Link>{" "}
+              restent un brouillon non opposable.
+            </span>
+          </label>
+        )}
       </div>
 
       {notice && (

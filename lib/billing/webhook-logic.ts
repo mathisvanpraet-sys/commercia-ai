@@ -130,8 +130,16 @@ export function decideCheckoutSessionCompleted(input: {
   const blocked = gateSubscriptionForActivation(input.subscriptionStatus);
   if (blocked) return blocked;
 
-  const userId = input.clientReferenceId?.trim() || input.metadataUserId?.trim() || "";
+  const clientReferenceId = input.clientReferenceId?.trim() || "";
+  const metadataUserId = input.metadataUserId?.trim() || "";
+  if (clientReferenceId && metadataUserId && clientReferenceId !== metadataUserId) {
+    return { action: "reject", reason: "user_id_mismatch" };
+  }
+  const userId = clientReferenceId || metadataUserId;
   if (!userId) return { action: "reject", reason: "missing_user_id" };
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+    return { action: "reject", reason: "invalid_user_id" };
+  }
 
   const plan = planFromPriceId(input.priceId, input.prices);
   if (!plan || !input.priceId) {

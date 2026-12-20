@@ -24,7 +24,10 @@ export async function POST(request: Request, { params }: Params) {
   if (context.kind !== "supabase") {
     return NextResponse.json({ error: "Compte Supabase requis." }, { status: 400 });
   }
-  await ensureSupabaseAccount(context.supabase, context.authUser);
+  const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
 
   const fromTables = await loadCalendarFromTables(context.supabase, id, context.authUser.id);
   if (fromTables) {
