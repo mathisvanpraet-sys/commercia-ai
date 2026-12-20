@@ -41,20 +41,42 @@ export async function GET() {
 
   const requested = await readRequestedOrganizationId();
   const resolved = await resolveMembershipForUser(admin, context.authUser.id, requested);
+  const memberships = listed.memberships.map((membership) => ({
+    id: membership.organizationId,
+    name: membership.orgName || "Organisation",
+    role: membership.role,
+    usable: membership.accessible && !membership.suspended,
+    accessible: membership.accessible,
+    suspended: membership.suspended,
+  }));
+
+  if (!resolved.ok) {
+    if ("none" in resolved && resolved.none) {
+      return NextResponse.json({
+        memberships,
+        activeOrganizationId: null,
+        selectionRequired: false,
+        status: 200,
+      });
+    }
+    return NextResponse.json(
+      {
+        memberships,
+        activeOrganizationId: null,
+        selectionRequired: resolved.status === 409,
+        code: "code" in resolved ? resolved.code : undefined,
+        error: resolved.error,
+        organizations: "organizations" in resolved ? resolved.organizations : undefined,
+        status: resolved.status,
+      },
+      { status: resolved.status },
+    );
+  }
 
   return NextResponse.json({
-    memberships: listed.memberships.map((membership) => ({
-      id: membership.organizationId,
-      name: membership.orgName || "Organisation",
-      role: membership.role,
-      usable: membership.accessible && !membership.suspended,
-      accessible: membership.accessible,
-      suspended: membership.suspended,
-    })),
-    activeOrganizationId: resolved.ok ? resolved.membership.organizationId : null,
-    selectionRequired: !resolved.ok && !("none" in resolved && resolved.none) && resolved.status === 409,
-    code: !resolved.ok && !("none" in resolved && resolved.none) ? resolved.code : undefined,
-    error: !resolved.ok && !("none" in resolved && resolved.none) ? resolved.error : undefined,
-    status: !resolved.ok && !("none" in resolved && resolved.none) ? resolved.status : 200,
+    memberships,
+    activeOrganizationId: resolved.membership.organizationId,
+    selectionRequired: false,
+    status: 200,
   });
 }

@@ -70,6 +70,14 @@ describe("creations isolation + demo debit safety", () => {
   it("DELETE creation requires owner user_id filter on supabase path", () => {
     const src = read("app/api/creations/[id]/route.ts");
     assert.match(src, /\.eq\("user_id", context\.authUser\.id\)/);
+    assert.match(
+      src,
+      /\.select\("id, content, user_id"\)[\s\S]*\.eq\("id", id\)[\s\S]*\.eq\("user_id", context\.authUser\.id\)/,
+    );
+    assert.match(src, /existing\.user_id !== context\.authUser\.id/);
+    const readIdx = src.indexOf('.select("id, content, user_id")');
+    const parseIdx = src.indexOf("parseVideoContent(existing.content");
+    assert.ok(readIdx >= 0 && parseIdx > readIdx);
   });
 
   it("demo mode never consumes free quota (unit)", () => {

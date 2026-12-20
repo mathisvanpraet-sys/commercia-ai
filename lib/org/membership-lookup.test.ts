@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   isMissingOrganizationMembersRelation,
+  isMissingOrganizationsRelation,
   listMembershipsForUser,
 } from "./membership-lookup.ts";
 
@@ -44,7 +45,13 @@ function fakeAdmin(handlers: {
 }
 
 test("missing organization_members codes are treated as a solo account signal", () => {
-  assert.equal(isMissingOrganizationMembersRelation({ code: "42P01", message: "relation does not exist" }), true);
+  assert.equal(
+    isMissingOrganizationMembersRelation({
+      code: "42P01",
+      message: 'relation "public.organization_members" does not exist',
+    }),
+    true,
+  );
   assert.equal(
     isMissingOrganizationMembersRelation({
       code: "PGRST205",
@@ -57,6 +64,49 @@ test("missing organization_members codes are treated as a solo account signal", 
       message: 'relation "organization_members" does not exist',
     }),
     true,
+  );
+  assert.equal(
+    isMissingOrganizationMembersRelation({
+      code: "PGRST205",
+      details: "Could not find the table 'public.organization_members' in the schema cache",
+    }),
+    true,
+  );
+});
+
+test("42P01 and PGRST205 are ignored unless they name organization_members", () => {
+  assert.equal(
+    isMissingOrganizationMembersRelation({ code: "42P01", message: "relation does not exist" }),
+    false,
+  );
+  assert.equal(isMissingOrganizationMembersRelation({ code: "PGRST205" }), false);
+  assert.equal(
+    isMissingOrganizationMembersRelation({
+      code: "PGRST205",
+      message: "Could not find the table 'public.organizations' in the schema cache",
+    }),
+    false,
+  );
+  assert.equal(
+    isMissingOrganizationMembersRelation({
+      code: "42P01",
+      message: 'relation "marketing_calendars" does not exist',
+    }),
+    false,
+  );
+  assert.equal(
+    isMissingOrganizationsRelation({
+      code: "PGRST205",
+      message: "Could not find the table 'public.organizations' in the schema cache",
+    }),
+    true,
+  );
+  assert.equal(
+    isMissingOrganizationsRelation({
+      code: "PGRST205",
+      message: "Could not find the table 'public.organization_members' in the schema cache",
+    }),
+    false,
   );
 });
 
@@ -112,6 +162,35 @@ test("listMembershipsForUser treats a missing organization_members table as no m
   );
   assert.equal(listed.ok, true);
   if (listed.ok) assert.deepEqual(listed.memberships, []);
+});
+
+test("listMembershipsForUser fails closed when 42P01/PGRST205 do not name organization_members", async () => {
+  const bare = await listMembershipsForUser(
+    fakeAdmin({
+      members: {
+        data: null,
+        error: { code: "PGRST205", message: "Could not find the table in the schema cache" },
+      },
+    }),
+    userId,
+  );
+  assert.equal(bare.ok, false);
+  if (!bare.ok) assert.equal(bare.code, "organization_membership_unreadable");
+
+  const otherTable = await listMembershipsForUser(
+    fakeAdmin({
+      members: {
+        data: null,
+        error: {
+          code: "42P01",
+          message: 'relation "organizations" does not exist',
+        },
+      },
+    }),
+    userId,
+  );
+  assert.equal(otherTable.ok, false);
+  if (!otherTable.ok) assert.equal(otherTable.status, 503);
 });
 
 test("listMembershipsForUser still fails closed on permission and network errors", async () => {

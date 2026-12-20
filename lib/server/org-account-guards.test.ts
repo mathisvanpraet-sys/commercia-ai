@@ -10,6 +10,7 @@ test("billing portal and account delete wire org.billing / org teardown guards",
   );
   const del = await readFile(new URL("../../app/api/account/delete/route.ts", import.meta.url), "utf8");
   const guards = await readFile(new URL("./org-account-guards.ts", import.meta.url), "utf8");
+  const deleteGuard = await readFile(new URL("../org/account-delete-guard.ts", import.meta.url), "utf8");
   assert.match(portal, /assertOrgBillingOwner/);
   assert.match(checkout, /assertOrgBillingOwner/);
   assert.match(checkout, /usePortal/);
@@ -22,5 +23,9 @@ test("billing portal and account delete wire org.billing / org teardown guards",
   assert.doesNotMatch(checkout, /if\s*\(\s*admin\s*\)\s*\{\s*const billingGate/);
   assert.match(del, /assertAccountDeleteAllowed/);
   assert.match(guards, /billingUserId/);
-  assert.match(guards, /collaborateurs/);
+  assert.match(guards, /assertAccountDeleteAllowed/);
+  assert.match(deleteGuard, /collaborateurs/);
+  assert.match(deleteGuard, /owned\.error/);
+  assert.match(deleteGuard, /isMissingOrganizationsRelation/);
+  assert.doesNotMatch(deleteGuard, /const \{ data: ownedOrgs \}/);
 });

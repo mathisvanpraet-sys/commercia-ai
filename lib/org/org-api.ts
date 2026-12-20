@@ -106,3 +106,76 @@ export function isOrganizationSelectionError(error: OrgApiError) {
     error.status === 410
   );
 }
+
+export type MembershipsClientRow = PublicMembershipChoice & {
+  usable?: boolean;
+  suspended?: boolean;
+  accessible?: boolean;
+};
+
+export type MembershipsClientState = {
+  memberships: MembershipsClientRow[];
+  activeOrganizationId: string | null;
+  error: string;
+  clearConfirmed: boolean;
+};
+
+function membershipRows(data: unknown): MembershipsClientRow[] {
+  if (!data || typeof data !== "object") return [];
+  const rows = (data as { memberships?: unknown }).memberships;
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const item = row as Record<string, unknown>;
+    const id = parseRequestedOrganizationId(item.id);
+    const role = item.role;
+    if (!id || (role !== "owner" && role !== "admin" && role !== "editor" && role !== "viewer")) {
+      return [];
+    }
+    return [
+      {
+        id,
+        name: typeof item.name === "string" ? item.name : "Organisation",
+        role,
+        usable: item.usable === true,
+        suspended: item.suspended === true,
+        accessible: item.accessible === true,
+      } satisfies MembershipsClientRow,
+    ];
+  });
+}
+
+/** HTTP status is the source of truth; 409 still keeps the verified membership list. */
+export function interpretMembershipsResponse(
+  httpStatus: number,
+  data: unknown,
+): MembershipsClientState {
+  const payload = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const memberships = membershipRows(data);
+  const parsed = parseOrgApiError(httpStatus, data);
+
+  if (httpStatus === 200) {
+    return {
+      memberships,
+      activeOrganizationId: parseRequestedOrganizationId(payload.activeOrganizationId),
+      error: "",
+      clearConfirmed: !parseRequestedOrganizationId(payload.activeOrganizationId),
+    };
+  }
+
+  if (httpStatus === 409 || httpStatus === 403 || httpStatus === 404 || httpStatus === 410) {
+    return {
+      memberships,
+      activeOrganizationId: null,
+      error: parsed.error,
+      clearConfirmed: true,
+    };
+  }
+
+  return {
+    memberships: [],
+    activeOrganizationId: null,
+    error: parsed.error,
+    clearConfirmed: true,
+  };
+}

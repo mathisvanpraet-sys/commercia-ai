@@ -23,40 +23,76 @@ export const MEMBERSHIP_UNREADABLE: MembershipLookupFailure = {
 type QueryError = {
   code?: string | null;
   message?: string | null;
+  details?: string | null;
+  hint?: string | null;
 };
+
+function queryErrorText(error: QueryError): string {
+  return [error.message, error.details, error.hint]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .join(" ")
+    .toLowerCase();
+}
+
+function isDeniedMembershipLookup(error: QueryError, text: string): boolean {
+  const code = (error.code ?? "").trim().toUpperCase();
+  return (
+    code === "42501" ||
+    code === "PGRST301" ||
+    text.includes("permission denied") ||
+    text.includes("row-level security") ||
+    text.includes("jwt") ||
+    text.includes("not authorized") ||
+    text.includes("fetch failed") ||
+    text.includes("network")
+  );
+}
+
+function mentionsRelation(text: string, relation: string): boolean {
+  return text.includes(relation.toLowerCase());
+}
+
+function looksLikeMissingRelation(code: string, text: string): boolean {
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    text.includes("does not exist") ||
+    text.includes("could not find the table") ||
+    text.includes("schema cache")
+  );
+}
 
 /**
  * True only when PostgREST/Postgres reports that organization_members is absent.
- * Permission, JWT, network, and column errors stay false so callers fail closed.
+ * Bare 42P01/PGRST205 codes, other tables, permission, JWT, network, and column
+ * errors stay false so callers fail closed.
  */
 export function isMissingOrganizationMembersRelation(error: QueryError | null | undefined): boolean {
   if (!error) return false;
   const code = (error.code ?? "").trim().toUpperCase();
-  const message = (error.message ?? "").toLowerCase();
+  const text = queryErrorText(error);
 
-  if (
-    code === "42501" ||
-    code === "PGRST301" ||
-    message.includes("permission denied") ||
-    message.includes("row-level security") ||
-    message.includes("jwt") ||
-    message.includes("not authorized") ||
-    message.includes("fetch failed") ||
-    message.includes("network")
-  ) {
-    return false;
-  }
-
+  if (isDeniedMembershipLookup(error, text)) return false;
   if (code === "42703") return false;
+  if (!mentionsRelation(text, "organization_members")) return false;
+  return looksLikeMissingRelation(code, text);
+}
 
-  if (code === "42P01" || code === "PGRST205") return true;
+/**
+ * True only when PostgREST/Postgres reports that organizations is absent.
+ * Used by account deletion so Wave A can proceed without org tables, while
+ * real read errors stay fail-closed.
+ */
+export function isMissingOrganizationsRelation(error: QueryError | null | undefined): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").trim().toUpperCase();
+  const text = queryErrorText(error);
 
-  if (!message.includes("organization_members")) return false;
-  return (
-    message.includes("does not exist") ||
-    message.includes("could not find the table") ||
-    message.includes("schema cache")
-  );
+  if (isDeniedMembershipLookup(error, text)) return false;
+  if (code === "42703") return false;
+  if (mentionsRelation(text, "organization_members")) return false;
+  if (!mentionsRelation(text, "organizations")) return false;
+  return looksLikeMissingRelation(code, text);
 }
 
 /** Load every membership for a user. Never collapse to an arbitrary first row. */

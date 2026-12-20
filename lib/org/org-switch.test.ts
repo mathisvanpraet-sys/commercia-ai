@@ -26,6 +26,7 @@ test("organization switch clears previous client caches before reload", () => {
   assert.match(switcher, /usable === true/);
   assert.match(switcher, /clearOrganizationClientState/);
   assert.match(switcher, /parseOrgApiError/);
+  assert.match(switcher, /interpretMembershipsResponse/);
   assert.match(api, /previous === next/);
   assert.match(team, /setMembers\(\[\]\)/);
   assert.match(team, /ORGANIZATION_CHANGED_EVENT/);

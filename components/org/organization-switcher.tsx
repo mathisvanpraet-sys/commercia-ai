@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ORGANIZATION_CHANGED_EVENT,
+  interpretMembershipsResponse,
   orgFetch,
   parseOrgApiError,
   writeConfirmedOrganizationId,
@@ -34,28 +35,15 @@ export function OrganizationSwitcher() {
     try {
       const response = await orgFetch("/api/org/memberships");
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const parsed = parseOrgApiError(response.status, data);
-        setMemberships([]);
-        setActiveId(null);
-        setError(parsed.status === 409 || parsed.status === 403 || parsed.status === 404 || parsed.status === 410 ? parsed.error : "");
-        setReady(true);
-        return;
-      }
-      const rows = Array.isArray(data.memberships) ? (data.memberships as MembershipChoice[]) : [];
-      setMemberships(rows);
-      const nextActive =
-        typeof data.activeOrganizationId === "string" ? data.activeOrganizationId : null;
-      setActiveId(nextActive);
-      if (nextActive) writeConfirmedOrganizationId(nextActive);
-      else if (data.selectionRequired || (typeof data.status === "number" && data.status >= 400)) {
+      const interpreted = interpretMembershipsResponse(response.status, data);
+      setMemberships(interpreted.memberships);
+      setActiveId(interpreted.activeOrganizationId);
+      if (interpreted.activeOrganizationId) {
+        writeConfirmedOrganizationId(interpreted.activeOrganizationId);
+      } else if (interpreted.clearConfirmed) {
         writeConfirmedOrganizationId(null);
       }
-      if (typeof data.status === "number" && data.status >= 400 && typeof data.error === "string") {
-        setError(data.error);
-      } else {
-        setError("");
-      }
+      setError(interpreted.error);
     } catch {
       setMemberships([]);
     } finally {

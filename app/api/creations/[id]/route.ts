@@ -25,8 +25,9 @@ export async function DELETE(
     .from("creations")
     .select("id, content, user_id")
     .eq("id", id)
+    .eq("user_id", context.authUser.id)
     .maybeSingle();
-  if (!existing) {
+  if (!existing || existing.user_id !== context.authUser.id) {
     return NextResponse.json({ error: "Création introuvable." }, { status: 404 });
   }
 

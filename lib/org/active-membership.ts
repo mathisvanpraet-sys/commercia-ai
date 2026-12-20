@@ -160,6 +160,15 @@ export function resolveActiveMembership(input: {
   };
 }
 
+/** HTTP status for GET /api/org/memberships after a verified listing. */
+export function membershipsListHttpStatus(
+  resolved: ActiveMembershipResolution,
+): 200 | 403 | 404 | 409 | 410 {
+  if (resolved.ok) return 200;
+  if ("none" in resolved && resolved.none) return 200;
+  return resolved.status;
+}
+
 export function authorizeResolvedMembership(
   resolution: ActiveMembershipResolution,
   action: OrgAction,
