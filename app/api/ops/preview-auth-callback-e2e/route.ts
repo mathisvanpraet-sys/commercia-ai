@@ -1,5 +1,5 @@
 import { authorizeCronRequest } from "@/lib/billing/cron-auth";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { NextResponse } from "next/server";
@@ -76,10 +76,8 @@ export async function POST(request: Request) {
   const blocked = previewOnly();
   if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-auth-callback-e2e:${ip}`, 8, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-auth-callback-e2e", "rate_limited");
+  if (limited) return limited;
 
   const admin = createSupabaseAdminClient();
   if (!admin) {

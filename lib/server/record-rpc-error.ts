@@ -113,7 +113,12 @@ export function classifyRecordRpcError(
       kind: "constraint",
     };
   }
-  if (code === "pgrst202" || text.includes("could not find the function")) {
+  if (
+    code === "pgrst202" ||
+    code === "pgrst203" ||
+    text.includes("could not find the function") ||
+    text.includes("could not choose the best candidate function")
+  ) {
     return {
       status: 503,
       error: "La fonction d'enregistrement est introuvable sur la base. Vérifiez les migrations Supabase.",

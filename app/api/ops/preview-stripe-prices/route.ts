@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/billing/cron-auth";
 import { createStripeClient } from "@/lib/billing/stripe-server";
 import { readStripePriceMap } from "@/lib/billing/prices";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import type Stripe from "stripe";
 
 /**
@@ -164,10 +164,8 @@ export async function GET(request: Request) {
   const blocked = previewOnly();
   if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-stripe-prices:get:${ip}`, 20, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-stripe-prices:get", "rate_limited");
+  if (limited) return limited;
 
   const stripe = createStripeClient();
   if (!stripe) {
@@ -192,10 +190,8 @@ export async function POST(request: Request) {
   const blocked = previewOnly();
   if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-stripe-prices:post:${ip}`, 5, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-stripe-prices:post", "rate_limited");
+  if (limited) return limited;
 
   const stripe = createStripeClient();
   if (!stripe) {

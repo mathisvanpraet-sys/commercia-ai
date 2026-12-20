@@ -1,6 +1,6 @@
 import { ACCOUNT_DELETE_PHRASE, deleteSupabaseAccountData } from "@/lib/server/account-deletion";
 import { accountContext } from "@/lib/server/account-source";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { assertAccountDeleteAllowed } from "@/lib/server/org-account-guards";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
@@ -13,10 +13,12 @@ import { NextResponse } from "next/server";
  * Does not contact Stripe Live. Does not erase stripe_events.
  */
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`account:delete:${ip}`, 5, 3600)) {
-    return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(
+    request,
+    "account:delete",
+    "Trop de tentatives. Réessayez plus tard.",
+  );
+  if (limited) return limited;
   const body = await request.json().catch(() => null);
   const confirmation = typeof body?.confirmation === "string" ? body.confirmation.trim() : "";
   if (confirmation !== ACCOUNT_DELETE_PHRASE) {

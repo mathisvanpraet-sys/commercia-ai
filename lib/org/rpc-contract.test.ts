@@ -41,7 +41,8 @@ describe("Wave 7 SQL ↔ API RPC contract", () => {
 
   it("API routes call RPCs with matching named args", () => {
     for (const src of [generate, avis, calendrier]) {
-      assert.match(src, /rpc\(\s*(?:admin \? "record_admin_generation" : )?"record_generation"/);
+      assert.match(src, /callRecordRpc\(/);
+      assert.match(src, /admin \? "record_admin_generation" : "record_generation"/);
       assert.match(src, /p_tool:/);
       assert.match(src, /p_title:/);
       assert.match(src, /p_content:/);
@@ -49,14 +50,14 @@ describe("Wave 7 SQL ↔ API RPC contract", () => {
       assert.match(src, /attachRecordRpcScope|attachEstablishmentRpcArg/);
     }
     for (const src of [image, plv]) {
-      assert.match(src, /rpc\("record_image_creation"/);
+      assert.match(src, /callRecordRpc\([\s\S]*"record_image_creation"/);
       assert.match(src, /attachRecordRpcScope|attachEstablishmentRpcArg/);
     }
   });
 
   it("generate only debits after successful composition", () => {
     const composeIdx = generate.indexOf("composeResult(");
-    const rpcIdx = generate.indexOf("rpc(");
+    const rpcIdx = generate.indexOf("callRecordRpc(");
     assert.ok(composeIdx > 0 && rpcIdx > composeIdx);
     assert.match(generate, /if \("error" in composed\)/);
   });

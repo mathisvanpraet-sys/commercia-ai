@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isMissingNamedRpc } from "../sql/missing-rpc.ts";
 import {
   effectiveRateLimitArgs,
   PLV_BACKGROUND_EVENT,
@@ -64,14 +65,17 @@ function nowMs(clock?: () => number) {
   return clock ? clock() : Date.now();
 }
 
-function isMissingRpc(error: { message?: string; code?: string } | null | undefined) {
-  const code = (error?.code ?? "").toLowerCase();
-  const text = (error?.message ?? "").toLowerCase();
-  return (
-    code === "pgrst202" ||
-    text.includes("could not find the function") ||
-    text.includes("schema cache")
-  );
+export const REQUEST_GUARD_UNAVAILABLE = "request_guard_unavailable";
+
+export function isRequestGuardUnavailable(error: unknown) {
+  return error instanceof Error && error.message === REQUEST_GUARD_UNAVAILABLE;
+}
+
+function isMissingRpc(
+  error: { message?: string; code?: string } | null | undefined,
+  rpcName: string,
+) {
+  return isMissingNamedRpc(error, rpcName);
 }
 
 async function withMemoryKeyLock<T>(key: string, fn: () => T | Promise<T>): Promise<T> {
@@ -254,29 +258,30 @@ export function createSupabaseRequestGuard(
   supabase: SupabaseClient,
   userId: string,
 ): RequestGuard {
-  const memory = createMemoryRequestGuard({ keyPrefix: userId });
+  void userId;
 
-  async function withFallback<T>(
+  async function callPersistent<T>(
     rpcName: string,
     run: () => Promise<{ data: T | null; error: { message?: string; code?: string } | null }>,
-    fallback: () => Promise<T>,
   ): Promise<T> {
-    if (supabaseRpcAvailable === false) return fallback();
+    if (supabaseRpcAvailable === false) {
+      throw new Error(REQUEST_GUARD_UNAVAILABLE);
+    }
     const { data, error } = await run();
     if (!error) {
       supabaseRpcAvailable = true;
       return data as T;
     }
-    if (isMissingRpc(error)) {
+    if (isMissingRpc(error, rpcName)) {
       supabaseRpcAvailable = false;
-      console.warn(
+      console.error(
         JSON.stringify({
           scope: "request_guard",
-          event: "rpc_missing_fallback_memory",
+          event: "rpc_missing_fail_closed",
           rpc: rpcName,
         }),
       );
-      return fallback();
+      throw new Error(REQUEST_GUARD_UNAVAILABLE);
     }
     console.error(
       JSON.stringify({
@@ -294,131 +299,87 @@ export function createSupabaseRequestGuard(
     async claimRateLimit(bucket, limit, windowSeconds) {
       // Pre-check allowlist locally so unknown buckets never hit OpenAI paths.
       if (!effectiveRateLimitArgs(bucket, limit, windowSeconds)) return false;
-      return withFallback(
-        "claim_rate_limit",
-        async () =>
-          supabase.rpc("claim_rate_limit", {
-            p_bucket: bucket,
-            p_limit: limit,
-            p_window_seconds: windowSeconds,
-          }),
-        () => memory.claimRateLimit(bucket, limit, windowSeconds),
+      return callPersistent("claim_rate_limit", async () =>
+        supabase.rpc("claim_rate_limit", {
+          p_bucket: bucket,
+          p_limit: limit,
+          p_window_seconds: windowSeconds,
+        }),
       );
     },
 
     async acquireLock(lockKey, ttlSeconds = 180) {
-      return withFallback(
-        "acquire_operation_lock",
-        async () =>
-          supabase.rpc("acquire_operation_lock", {
-            p_lock_key: lockKey,
-            p_ttl_seconds: ttlSeconds,
-          }),
-        () => memory.acquireLock(lockKey, ttlSeconds),
+      return callPersistent("acquire_operation_lock", async () =>
+        supabase.rpc("acquire_operation_lock", {
+          p_lock_key: lockKey,
+          p_ttl_seconds: ttlSeconds,
+        }),
       );
     },
 
     async releaseLock(lockKey) {
-      try {
-        await withFallback(
-          "release_operation_lock",
-          async () => {
-            const result = await supabase.rpc("release_operation_lock", {
-              p_lock_key: lockKey,
-            });
-            return { data: true as const, error: result.error };
-          },
-          async () => {
-            await memory.releaseLock(lockKey);
-            return true;
-          },
-        );
-      } catch {
-        await memory.releaseLock(lockKey);
-      }
+      await callPersistent("release_operation_lock", async () => {
+        const result = await supabase.rpc("release_operation_lock", {
+          p_lock_key: lockKey,
+        });
+        return { data: true as const, error: result.error };
+      });
     },
 
     async beginIdempotent(idemKey, operation, ttlSeconds = 600) {
-      return withFallback(
-        "begin_idempotent_operation",
-        async () => {
-          const result = await supabase.rpc("begin_idempotent_operation", {
-            p_idem_key: idemKey,
-            p_operation: operation,
-            p_ttl_seconds: ttlSeconds,
-          });
-          return { data: parseIdemBegin(result.data), error: result.error };
-        },
-        () => memory.beginIdempotent(idemKey, operation, ttlSeconds),
-      );
+      return callPersistent("begin_idempotent_operation", async () => {
+        const result = await supabase.rpc("begin_idempotent_operation", {
+          p_idem_key: idemKey,
+          p_operation: operation,
+          p_ttl_seconds: ttlSeconds,
+        });
+        return { data: parseIdemBegin(result.data), error: result.error };
+      });
     },
 
     async completeIdempotent(idemKey, responseStatus, responseBody = {}) {
-      await withFallback(
-        "complete_idempotent_operation",
-        async () => {
-          const result = await supabase.rpc("complete_idempotent_operation", {
-            p_idem_key: idemKey,
-            p_response_status: responseStatus,
-            p_response_body: responseBody,
-          });
-          return { data: true as const, error: result.error };
-        },
-        async () => {
-          await memory.completeIdempotent(idemKey, responseStatus, responseBody);
-          return true;
-        },
-      );
+      await callPersistent("complete_idempotent_operation", async () => {
+        const result = await supabase.rpc("complete_idempotent_operation", {
+          p_idem_key: idemKey,
+          p_response_status: responseStatus,
+          p_response_body: responseBody,
+        });
+        return { data: true as const, error: result.error };
+      });
     },
 
     async failIdempotent(idemKey) {
-      await withFallback(
-        "fail_idempotent_operation",
-        async () => {
-          const result = await supabase.rpc("fail_idempotent_operation", {
-            p_idem_key: idemKey,
-          });
-          return { data: true as const, error: result.error };
-        },
-        async () => {
-          await memory.failIdempotent(idemKey);
-          return true;
-        },
-      );
+      await callPersistent("fail_idempotent_operation", async () => {
+        const result = await supabase.rpc("fail_idempotent_operation", {
+          p_idem_key: idemKey,
+        });
+        return { data: true as const, error: result.error };
+      });
     },
 
     async countCostEvents(eventType, windowSeconds) {
       if (resolveCostEventWindowSeconds(eventType) == null) {
         throw new Error("invalid event type");
       }
-      return withFallback(
-        "count_cost_events",
-        async () =>
-          supabase.rpc("count_cost_events", {
-            p_event_type: eventType,
-            p_window_seconds: windowSeconds,
-          }),
-        () => memory.countCostEvents(eventType, windowSeconds),
-      ).then((value) => (typeof value === "number" ? value : Number(value) || 0));
+      const value = await callPersistent("count_cost_events", async () =>
+        supabase.rpc("count_cost_events", {
+          p_event_type: eventType,
+          p_window_seconds: windowSeconds,
+        }),
+      );
+      return typeof value === "number" ? value : Number(value) || 0;
     },
 
     async recordCostEvent(eventType) {
       if (resolveCostEventWindowSeconds(eventType) == null) {
         throw new Error("invalid event type");
       }
-      await withFallback(
-        "record_cost_event",
-        async () => {
-          const result = await supabase.rpc("record_cost_event", {
-            p_event_type: eventType,
-          });
-          return { data: true as const, error: result.error };
-        },
-        async () => {
-          await memory.recordCostEvent(eventType);
-          return true;
-        },
-      );
+      await callPersistent("record_cost_event", async () => {
+        const result = await supabase.rpc("record_cost_event", {
+          p_event_type: eventType,
+        });
+        return { data: true as const, error: result.error };
+      });
     },
   };
 }

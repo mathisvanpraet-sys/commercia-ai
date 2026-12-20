@@ -11,7 +11,7 @@ import {
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
 import { isPreviewAiSpendLocked } from "@/lib/ai/runtime";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { NextResponse } from "next/server";
 
 const OPEN_STRIPE_STATUSES = new Set([
@@ -24,10 +24,12 @@ const OPEN_STRIPE_STATUSES = new Set([
 ]);
 
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`billing:checkout:${ip}`, 10, 3600)) {
-    return NextResponse.json({ error: "Trop de tentatives. Réessayez plus tard." }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(
+    request,
+    "billing:checkout",
+    "Trop de tentatives. Réessayez plus tard.",
+  );
+  if (limited) return limited;
   if (isPreviewAiSpendLocked()) {
     return NextResponse.json(
       {

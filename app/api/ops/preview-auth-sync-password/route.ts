@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { authorizeCronRequest } from "@/lib/billing/cron-auth";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { NextResponse } from "next/server";
 
@@ -50,10 +50,8 @@ export async function POST(request: Request) {
   const blocked = previewOnly();
   if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-auth-sync-password:${ip}`, 10, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-auth-sync-password", "rate_limited");
+  if (limited) return limited;
 
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";

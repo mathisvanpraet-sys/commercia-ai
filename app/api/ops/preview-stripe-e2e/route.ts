@@ -14,7 +14,7 @@ import {
   claimStripeEvent,
   releaseStripeEvent,
 } from "@/lib/billing/stripe-store";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { appOrigin } from "@/lib/site";
 
@@ -138,10 +138,8 @@ export async function POST(request: Request) {
   const blocked = previewOnly();
   if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-stripe-e2e:post:${ip}`, 60, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-stripe-e2e:post", "rate_limited");
+  if (limited) return limited;
 
   const stripe = createStripeClient();
   if (!stripe) {

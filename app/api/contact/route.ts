@@ -1,15 +1,15 @@
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
+import { isMissingNamedRpc } from "@/lib/sql/missing-rpc";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`contact:${ip}`, 5, 600)) {
-    return NextResponse.json(
-      { error: "Trop de messages. Réessayez dans quelques minutes." },
-      { status: 429 },
-    );
-  }
+  const limited = await enforceIpRateLimit(
+    request,
+    "contact",
+    "Trop de messages. Réessayez dans quelques minutes.",
+  );
+  if (limited) return limited;
 
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name.trim() : "";
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   });
   if (error) {
     console.error(error.code ?? "contact_error");
-    const missing = error.code === "PGRST202" || (error.message ?? "").toLowerCase().includes("could not find");
+    const missing = isMissingNamedRpc(error, "submit_contact_message");
     return NextResponse.json(
       {
         error: missing

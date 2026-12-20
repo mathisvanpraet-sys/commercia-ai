@@ -34,9 +34,9 @@ test("image Preview path saves without record_image_creation debit", async () =>
   const src = await read("app/api/media/image/route.ts");
   assert.match(src, /shouldConsumeImageQuota/);
   assert.match(src, /if \(!consumeImageQuota\) \{[\s\S]*saveDemoCreationSupabase/);
-  assert.match(src, /rpc\("record_image_creation"/);
+  assert.match(src, /callRecordRpc\([\s\S]*"record_image_creation"/);
   const previewIdx = src.indexOf("if (!consumeImageQuota)");
-  const rpcIdx = src.indexOf('rpc("record_image_creation"');
+  const rpcIdx = src.indexOf('"record_image_creation"');
   assert.ok(previewIdx > 0 && rpcIdx > previewIdx);
 });
 
@@ -45,7 +45,7 @@ test("PLV save Preview path does not debit image quota", async () => {
   assert.match(src, /shouldConsumeImageQuota/);
   assert.match(src, /if \(!shouldConsumeImageQuota\(\)\) \{[\s\S]*saveDemoCreationSupabase/);
   assert.match(src, /debited: false as const/);
-  assert.match(src, /rpc\("record_image_creation"/);
+  assert.match(src, /callRecordRpc\([\s\S]*"record_image_creation"/);
 });
 
 test("commercial image quotas stay unchanged", async () => {

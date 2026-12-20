@@ -1,17 +1,16 @@
 import { parseFeedbackInput } from "@/lib/feedback/validate";
 import { accountContext } from "@/lib/server/account-source";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
+import { isMissingNamedRelation } from "@/lib/sql/missing-relation";
+import { isMissingNamedRpc } from "@/lib/sql/missing-rpc";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
-function missingRpc(error: { code?: string; message?: string }) {
-  const message = (error.message ?? "").toLowerCase();
-  return (
-    error.code === "PGRST202" ||
-    error.code === "PGRST205" ||
-    message.includes("could not find") ||
-    message.includes("does not exist")
-  );
+function missingFeedbackStore(
+  error: { code?: string; message?: string },
+  rpcName: "list_own_tester_feedback" | "submit_tester_feedback",
+) {
+  return isMissingNamedRpc(error, rpcName) || isMissingNamedRelation(error, "tester_feedback");
 }
 
 export async function GET() {
@@ -22,7 +21,7 @@ export async function GET() {
 
   const { data, error } = await context.supabase.rpc("list_own_tester_feedback");
   if (error) {
-    if (missingRpc(error)) {
+    if (missingFeedbackStore(error, "list_own_tester_feedback")) {
       return NextResponse.json({
         items: [],
         available: false,
@@ -41,13 +40,12 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`feedback:${ip}`, 8, 600)) {
-    return NextResponse.json(
-      { error: "Trop de retours envoyés. Réessayez dans quelques minutes." },
-      { status: 429 },
-    );
-  }
+  const limited = await enforceIpRateLimit(
+    request,
+    "feedback",
+    "Trop de retours envoyés. Réessayez dans quelques minutes.",
+  );
+  if (limited) return limited;
 
   const context = await accountContext();
   if (context.kind !== "supabase") {
@@ -73,7 +71,7 @@ export async function POST(request: Request) {
   }
 
   console.error(error.code ?? "feedback_error");
-  if (!missingRpc(error)) {
+  if (!missingFeedbackStore(error, "submit_tester_feedback")) {
     return NextResponse.json({ error: "Le retour n'a pas pu être enregistré." }, { status: 503 });
   }
 

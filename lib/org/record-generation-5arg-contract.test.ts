@@ -87,7 +87,7 @@ describe("Wave 7 record_generation(5) security contract", () => {
     assert.match(generate, /if \(!consumeQuota\)/);
     assert.match(generate, /saveDemoCreationSupabase/);
     assert.doesNotMatch(
-      generate.slice(generate.indexOf("if (!consumeQuota)"), generate.indexOf("rpc(")),
+      generate.slice(generate.indexOf("if (!consumeQuota)"), generate.indexOf("callRecordRpc(")),
       /record_generation/,
     );
   });

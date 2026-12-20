@@ -23,7 +23,7 @@ import {
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
-import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createRequestGuard, isRequestGuardUnavailable, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
   assertQuota,
@@ -31,6 +31,7 @@ import {
   publicUser,
 } from "@/lib/server/store";
 import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { callRecordRpc } from "@/lib/server/record-generation-call";
 import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
 import {
   demoPersistSkipReason,
@@ -334,7 +335,8 @@ export async function POST(request: Request) {
       if (!admin) {
         attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
       }
-      const { data, error } = await context.supabase.rpc(
+      const { data, error } = await callRecordRpc(
+        context.supabase,
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
@@ -496,6 +498,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
     console.error(error instanceof Error ? error.message : "avis_error");
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
     if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);

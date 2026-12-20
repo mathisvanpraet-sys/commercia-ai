@@ -25,6 +25,13 @@ test("maps viewer, establishment, quota and missing function RPC errors", () => 
     classifyRecordRpcError({ code: "PGRST202", message: "Could not find the function" }, fallback).status,
     503,
   );
+  assert.equal(
+    classifyRecordRpcError(
+      { code: "PGRST203", message: "Could not choose the best candidate function" },
+      fallback,
+    ).status,
+    503,
+  );
 });
 
 test("does not treat a generic failure as a successful debit", () => {

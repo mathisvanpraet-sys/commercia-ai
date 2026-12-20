@@ -7,7 +7,7 @@ import {
   EMAIL_UNVERIFIED_ERROR,
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
-import { createRequestGuard } from "@/lib/server/request-guard";
+import { createRequestGuard, isRequestGuardUnavailable } from "@/lib/server/request-guard";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
@@ -103,7 +103,18 @@ export async function POST(request: Request) {
     userId,
     supabase: context.kind === "supabase" ? context.supabase : null,
   });
-  const allowed = await guard.claimRateLimit("calendrier:assist", 12, 60);
+  let allowed = false;
+  try {
+    allowed = await guard.claimRateLimit("calendrier:assist", 12, 60);
+  } catch (error) {
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
+    throw error;
+  }
   if (!allowed) {
     return NextResponse.json({ error: "Limite d'assistance (12/min)." }, { status: 429 });
   }

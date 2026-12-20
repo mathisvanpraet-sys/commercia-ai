@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { authorizeCronRequest } from "@/lib/billing/cron-auth";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 
 /**
  * Preview-only Stripe audit helpers (read + disposable user create).
@@ -40,10 +40,8 @@ export async function GET(request: Request) {
   const blocked = previewOnly();
   if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-stripe-audit:get:${ip}`, 30, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-stripe-audit:get", "rate_limited");
+  if (limited) return limited;
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
@@ -145,10 +143,8 @@ export async function POST(request: Request) {
   const blocked = previewOnly();
   if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-stripe-audit:post:${ip}`, 10, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-stripe-audit:post", "rate_limited");
+  if (limited) return limited;
 
   const admin = createSupabaseAdminClient();
   if (!admin) {

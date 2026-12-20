@@ -40,6 +40,21 @@ describe("creations isolation + demo debit safety", () => {
     assert.match(org, /is_org_member\(organization_id\)/);
   });
 
+  it("prepared hardening restores owner-only creations SELECT and hides invitation token_hash", () => {
+    const creations = read("supabase/harden-creations-select-owner-v1.sql");
+    const invitations = read("supabase/harden-org-invitations-select-v1.sql");
+    assert.match(creations, /NEVER apply on Production/);
+    assert.match(creations, /livffvwtlwlyrfqetbwz/);
+    assert.match(creations, /using \(user_id = \(select auth\.uid\(\)\)\)/);
+    assert.doesNotMatch(creations, /is_org_member/);
+    assert.match(invitations, /token_hash/);
+    assert.match(invitations, /grant select \(\s*id,/);
+    assert.doesNotMatch(
+      invitations,
+      /grant select \([\s\S]*token_hash[\s\S]*\) on table public\.organization_invitations to authenticated/,
+    );
+  });
+
   it("saveDemoCreation forces owner user_id and demo=true without RPC debit", () => {
     const src = read("lib/server/save-demo-creation.ts");
     assert.match(src, /assertOwnerId\(input\.userId\)/);

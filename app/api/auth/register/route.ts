@@ -1,5 +1,5 @@
 import { authSignupRedirectTo } from "@/lib/auth/redirects";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { withPreviewSimulation } from "@/lib/server/preview-account";
 import { appOrigin } from "@/lib/site";
 import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
@@ -9,13 +9,12 @@ import { accountFromAuthUser, authErrorMessage } from "@/lib/supabase/session-ac
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`auth:register:${ip}`, 8, 3600)) {
-    return NextResponse.json(
-      { error: "Trop d'inscriptions depuis cette adresse. Réessayez plus tard." },
-      { status: 429 },
-    );
-  }
+  const limited = await enforceIpRateLimit(
+    request,
+    "auth:register",
+    "Trop d'inscriptions depuis cette adresse. Réessayez plus tard.",
+  );
+  if (limited) return limited;
 
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name.trim() : "";

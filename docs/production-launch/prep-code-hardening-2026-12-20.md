@@ -1,7 +1,7 @@
-# Durcissement code Preview — 20 décembre 2026
+# Durcissement code Preview — 21 décembre 2026
 
 Branche : `prep/finalization-launch-20261218`  
-Production : gelée. Aucun merge, deploy, SQL Production, Stripe LIVE, DNS.
+Production : gelée. Aucun merge, deploy, SQL distant, Stripe LIVE, DNS.
 
 ## Correctifs code (sans accès Production)
 
@@ -18,17 +18,30 @@ Production : gelée. Aucun merge, deploy, SQL Production, Stripe LIVE, DNS.
 - Webhook Checkout : UUID + concordance `client_reference_id` / `metadata.user_id`.
 - Statut Stripe `incomplete` → offre Free.
 - Génération : JSON invalide → 400.
-- Checkout / portail / reset / suppression : limite IP.
+- Checkout / portail / reset / suppression : limite IP persistante (Wave B).
 - Sitemap : brouillons légaux `noindex` exclus tant qu’ils ne sont pas validés.
+- Feedback : `PGRST205` / fonction absente uniquement si `tester_feedback` ou le RPC est nommé.
+- `record_generation` / image / vidéo : retry 6→5 arguments si l’overload est absent ou ambigu. Les erreurs d’organisation (`organization selection required`) ne sont jamais rejouées en 5-arg `LIMIT 1`.
+- Wave B : rate-limit authentifié et IP persistants. Plus de fallback mémoire en chemin live. Magasin absent → 503.
 
 ## SQL Preview non appliqué ici
 
 À appliquer seulement sur Preview, avec confirmation humaine, jamais sur Production :
 
-- `supabase/harden-creations-select-owner-v1.sql`
-- `supabase/harden-org-invitations-select-v1.sql`
+1. `supabase/add-api-request-guards.sql` (Wave B authentifié, déjà préparé)
+2. `supabase/add-ip-rate-windows-v1.sql` (Wave B IP)
+3. `supabase/harden-creations-select-owner-v1.sql`
+4. `supabase/harden-org-invitations-select-v1.sql`
 
-Tant que ces scripts ne sont pas appliqués, un client PostgREST authentifié peut encore lire les créations d’un collègue (policy Wave C) et les `token_hash` d’invitation.
+Vérifications lecture seule (après GO humain) :
+
+- `supabase/verify-harden-creations-invitations-readonly.sql`
+- `supabase/verify-ip-rate-windows-readonly.sql`
+
+Tant que ces scripts ne sont pas appliqués :
+
+- un client PostgREST authentifié peut encore lire les créations d’un collègue (policy Wave C) et les `token_hash` d’invitation ;
+- les routes live Wave B répondent 503 au lieu d’utiliser un compteur mémoire.
 
 ## Hors de cette passe
 

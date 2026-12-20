@@ -81,9 +81,9 @@ test("live record RPCs use JWT client args from the server-resolved organization
   assert.match(plv, /attachRecordRpcScope/);
   assert.match(video, /attachRecordRpcScope/);
   assert.match(read("lib/server/record-generation-args.ts"), /ORG_ACTIVE_BILLING_RPC === "1"/);
-  assert.match(image, /rpc\("record_image_creation"/);
-  assert.match(plv, /rpc\("record_image_creation"/);
-  assert.match(video, /rpc\("record_video_creation"/);
+  assert.match(image, /callRecordRpc\([\s\S]*"record_image_creation"/);
+  assert.match(plv, /callRecordRpc\([\s\S]*"record_image_creation"/);
+  assert.match(video, /callRecordRpc\([\s\S]*"record_video_creation"/);
   assert.match(adminSql, /record_admin_generation\(\s*p_tool text,\s*p_title text,\s*p_content text,\s*p_demo boolean\s*\)/);
   assert.doesNotMatch(generate, /org_billing_for_user/);
   assert.doesNotMatch(image, /p_user:/);

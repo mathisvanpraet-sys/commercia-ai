@@ -12,9 +12,12 @@ import {
   assertPlvBackgroundAllowed,
   createMemoryRequestGuard,
   createRequestGuard,
+  createSupabaseRequestGuard,
+  isRequestGuardUnavailable,
   readIdempotencyKey,
   resetMemoryRequestGuards,
 } from "./request-guard.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 test.beforeEach(() => {
   resetMemoryRequestGuards();
@@ -144,6 +147,35 @@ test("readIdempotencyKey validates header shape", () => {
     ),
     "valid-key-01",
   );
+});
+
+test("authenticated Wave B guard fails closed when persistent RPC is missing", async () => {
+  const supabase = {
+    async rpc() {
+      return {
+        data: null,
+        error: {
+          code: "PGRST202",
+          message: "Could not find the function public.claim_rate_limit",
+        },
+      };
+    },
+  } as unknown as SupabaseClient;
+  const guard = createSupabaseRequestGuard(supabase, "user-wave-b");
+  await assert.rejects(() => guard.claimRateLimit("generate:instagram", 8, 60), (error: unknown) => {
+    assert.equal(isRequestGuardUnavailable(error), true);
+    return true;
+  });
+});
+
+test("bare PGRST202 without the RPC name does not look like a missing Wave B function", async () => {
+  const supabase = {
+    async rpc() {
+      return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+    },
+  } as unknown as SupabaseClient;
+  const guard = createSupabaseRequestGuard(supabase, "user-wave-b-bare");
+  await assert.rejects(() => guard.claimRateLimit("generate:instagram", 8, 60), /request_guard_rpc_failed/);
 });
 
 test("scoped request guards isolate users", async () => {

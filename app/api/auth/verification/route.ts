@@ -1,4 +1,4 @@
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { accountContext } from "@/lib/server/account-source";
 import { prepareVerification } from "@/lib/server/store";
 import { authSignupRedirectTo } from "@/lib/auth/redirects";
@@ -26,13 +26,12 @@ export async function POST(request: Request) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailFromBody)) {
       return NextResponse.json({ error: "Indiquez un e-mail valide." }, { status: 400 });
     }
-    const ip = clientIpFromRequest(request);
-    if (!claimIpRateLimit(`auth:verification:${ip}`, 5, 600)) {
-      return NextResponse.json(
-        { error: "Trop de demandes. Patientez un peu, puis réessayez." },
-        { status: 429 },
-      );
-    }
+    const limited = await enforceIpRateLimit(
+      request,
+      "auth:verification",
+      "Trop de demandes. Patientez un peu, puis réessayez.",
+    );
+    if (limited) return limited;
     const mailer = createAuthMailerClient();
     if (!mailer) {
       return NextResponse.json(

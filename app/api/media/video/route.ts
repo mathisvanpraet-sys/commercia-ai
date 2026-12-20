@@ -23,8 +23,9 @@ import {
   isEmailVerifiedForPaidAction,
 } from "@/lib/server/email-verified";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
-import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createRequestGuard, isRequestGuardUnavailable, readIdempotencyKey } from "@/lib/server/request-guard";
 import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { callRecordRpc } from "@/lib/server/record-generation-call";
 import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
@@ -200,7 +201,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const rateOk = await guard.claimRateLimit("generate:videos", 6, 60);
+    let rateOk = false;
+    try {
+      rateOk = await guard.claimRateLimit("generate:videos", 6, 60);
+    } catch (error) {
+      if (isRequestGuardUnavailable(error)) {
+        return NextResponse.json(
+          { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+          { status: 503 },
+        );
+      }
+      throw error;
+    }
     if (!rateOk) {
       return NextResponse.json(
         { error: "Trop de tentatives vidéo. Réessayez dans une minute." },
@@ -350,11 +362,11 @@ export async function POST(request: Request) {
       p_demo: false,
     };
     attachRecordRpcScope(rpcArgs, { establishmentId: null, organizationId: orgGate.organizationId });
-    const { data, error } = await context.supabase.rpc("record_video_creation", rpcArgs);
+    const { data, error } = await callRecordRpc(context.supabase, "record_video_creation", rpcArgs);
     if (error) {
       const classified = classifyRecordRpcError(
         error,
-        error.message.includes("quota")
+        (error.message ?? "").includes("quota")
           ? "Quota vidéo insuffisant."
           : "Enregistrement impossible. Aucun crédit débité si l'RPC a refusé.",
       );

@@ -29,6 +29,7 @@ import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
 import {
   assertPlvBackgroundAllowed,
   createRequestGuard,
+  isRequestGuardUnavailable,
   PLV_BACKGROUND_EVENT,
   readIdempotencyKey,
 } from "@/lib/server/request-guard";
@@ -40,6 +41,7 @@ import {
   publicUser,
 } from "@/lib/server/store";
 import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { callRecordRpc } from "@/lib/server/record-generation-call";
 import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
 import {
   demoPersistSkipReason,
@@ -93,7 +95,7 @@ function recordImageErrorResponse(
       { status: 400 },
     );
   }
-  if (code === "pgrst202" || text.includes("could not find the function")) {
+  if (code === "pgrst202" || code === "pgrst203" || text.includes("could not find the function")) {
     return NextResponse.json(
       {
         error:
@@ -533,7 +535,7 @@ export async function POST(request: Request) {
         p_demo: false,
       };
       attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
-      const { data, error } = await gated.context.supabase.rpc("record_image_creation", rpcArgs);
+      const { data, error } = await callRecordRpc(gated.context.supabase, "record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return recordImageErrorResponse(error, {
@@ -645,6 +647,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
     console.error(error instanceof Error ? error.message : "plv_error");
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
     if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);
