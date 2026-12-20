@@ -65,6 +65,7 @@ function emptyBrief(shopName = "", startDate = ""): CalendarBrief {
 export function CalendarWorkspace() {
   const searchParams = useSearchParams();
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountLoaded, setAccountLoaded] = useState(false);
   const [brief, setBrief] = useState<CalendarBrief>(() => emptyBrief());
   const [calendar, setCalendar] = useState<MarketingCalendar | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -90,15 +91,17 @@ export function CalendarWorkspace() {
   }
 
   useEffect(() => {
-    fetchAccount().then((next) => {
-      setAccount(next);
-      if (next?.shopName) {
-        setBrief((current) => ({
-          ...current,
-          companyName: current.companyName || next.shopName,
-        }));
-      }
-    });
+    fetchAccount()
+      .then((next) => {
+        setAccount(next);
+        if (next?.shopName) {
+          setBrief((current) => ({
+            ...current,
+            companyName: current.companyName || next.shopName,
+          }));
+        }
+      })
+      .finally(() => setAccountLoaded(true));
   }, []);
 
   const selected = useMemo(
@@ -513,7 +516,9 @@ export function CalendarWorkspace() {
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
             ? `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit}`
-            : "Connectez-vous pour générer un calendrier."}
+            : accountLoaded
+              ? "Connectez-vous pour générer un calendrier."
+              : "Chargement de votre offre…"}
         </p>
         {formLocked ? (
           <div className="mt-6">

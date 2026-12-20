@@ -122,6 +122,7 @@ export function PlvWorkspace() {
   const [showBeforeAfter, setShowBeforeAfter] = useState(false);
   const [exportPreviewUrl, setExportPreviewUrl] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountLoaded, setAccountLoaded] = useState(false);
   const [history, setHistory] = useState<Creation[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -202,6 +203,8 @@ export function PlvWorkspace() {
           companyName: current.companyName || nextAccount.shopName,
         }));
       }
+    }).finally(() => {
+      if (active) setAccountLoaded(true);
     });
     return () => {
       active = false;
@@ -1671,7 +1674,9 @@ export function PlvWorkspace() {
             ? account.isAdmin
               ? `Mode test administrateur · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0}`
               : `Offre ${planName(account.plan)} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0}`
-            : "Connectez-vous pour générer une affiche."}
+            : accountLoaded
+              ? "Connectez-vous pour générer une affiche."
+              : "Chargement de votre offre…"}
         </p>
 
         {formLocked ? (

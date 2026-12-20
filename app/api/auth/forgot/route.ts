@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Les e-mails de récupération sont temporairement suspendus le temps de valider SMTP et les URLs Auth. Définissez AUTH_RECOVERY_SENDS_ENABLED=1 uniquement après validation.",
+          "La réinitialisation du mot de passe est temporairement indisponible. Réessayez plus tard ou contactez le support.",
         via: "recovery_send_blocked",
       },
       { status: 503 },

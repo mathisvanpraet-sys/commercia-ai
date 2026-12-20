@@ -79,6 +79,7 @@ type HistoryFilters = {
 
 export function AvisWorkspace() {
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountLoaded, setAccountLoaded] = useState(false);
   const [input, setInput] = useState<AvisInput>(() => emptyInput());
   const [analysis, setAnalysis] = useState<AvisAnalysis | null>(null);
   const [responses, setResponses] = useState<AvisResponseVariant[]>([]);
@@ -120,7 +121,9 @@ export function AvisWorkspace() {
           }));
         }
       },
-    );
+    ).finally(() => {
+      if (active) setAccountLoaded(true);
+    });
     return () => {
       active = false;
     };
@@ -471,7 +474,9 @@ export function AvisWorkspace() {
               : account.previewSimulation
                 ? `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · ${PREVIEW_SIMULATION_NOTICE}`
                 : `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit} · ${account.mode === "demo" ? "mode démo" : "mode réel"}`
-            : "Connectez-vous pour analyser un avis."}
+            : accountLoaded
+              ? "Connectez-vous pour analyser un avis."
+              : "Chargement de votre offre…"}
         </p>
 
         {formLocked ? (

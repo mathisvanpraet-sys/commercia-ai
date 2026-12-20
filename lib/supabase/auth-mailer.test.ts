@@ -38,5 +38,13 @@ test("forgot route uses auth mailer implicit client and blocks sends by default"
   assert.match(forgot, /recoverySendsEnabled/);
   assert.match(forgot, /recovery_send_blocked/);
   assert.match(forgot, /from "@\/lib\/auth\/recovery-sends"/);
+  assert.doesNotMatch(
+    forgot,
+    /Définissez AUTH_RECOVERY_SENDS_ENABLED=1 uniquement après validation/,
+  );
+  assert.match(
+    forgot,
+    /La réinitialisation du mot de passe est temporairement indisponible/,
+  );
   assert.doesNotMatch(forgot, /createSupabaseServerClient/);
 });
