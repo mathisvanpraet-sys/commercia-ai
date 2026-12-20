@@ -87,6 +87,48 @@ test("Preview checkout and portal stay closed for testers", async () => {
   assert.match(settings, /Chargement du mode de génération/);
 });
 
+test("public copy does not oppose Preview simulations with rendu fictif", async () => {
+  const files = [
+    "../app/page.tsx",
+    "../app/tarifs/page.tsx",
+    "../app/aide/page.tsx",
+    "../components/auth-shell.tsx",
+    "../components/video/video-workspace.tsx",
+    "../components/studio/video-storyboard.tsx",
+    "../lib/catalog.ts",
+  ];
+  for (const rel of files) {
+    const src = await readFile(new URL(rel, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /rendu fictif/i, rel);
+  }
+  const home = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const tarifs = await readFile(new URL("../app/tarifs/page.tsx", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../components/auth-shell.tsx", import.meta.url), "utf8");
+  assert.match(home, /simulations/);
+  assert.match(tarifs, /simulations/);
+  assert.match(auth, /simulations/);
+});
+
+test("tarifs page renders offers in the static shell instead of a blocking loader", async () => {
+  const tarifs = await readFile(new URL("../app/tarifs/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(tarifs, /Chargement des offres/);
+  assert.match(tarifs, /<PricingGrid checkoutPending/);
+  assert.match(tarifs, /Comparatif détaillé/);
+});
+
+test("verifier-email copy does not mention a local test page", async () => {
+  const src = await readFile(new URL("../app/verifier-email/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /test local/i);
+  assert.doesNotMatch(src, /Mode développement uniquement/);
+  assert.match(src, /lien envoyé par e-mail/);
+});
+
+test("abonnements redirects to tarifs", async () => {
+  const src = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
+  assert.match(src, /source: "\/abonnements"/);
+  assert.match(src, /destination: "\/tarifs"/);
+});
+
 test("history pages wait before claiming the library is empty", async () => {
   const creations = await readFile(new URL("../app/creations/page.tsx", import.meta.url), "utf8");
   const dashboard = await readFile(new URL("../app/dashboard/page.tsx", import.meta.url), "utf8");

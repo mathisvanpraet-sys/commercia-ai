@@ -18,8 +18,8 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             Toute la communication de votre commerce, dans un seul espace.
           </h2>
           <p className="mt-4 text-sm leading-7 text-white/75">
-            Studios visuels, affiches, campagnes et bibliothèque — avec des quotas lisibles et aucun
-            rendu fictif.
+            Studios visuels, affiches, campagnes et bibliothèque — avec des quotas lisibles. Sur
+            Preview, les générations sont des simulations.
           </p>
           <div className="mt-8 grid gap-3">
             {[

@@ -252,7 +252,10 @@ async function HomeBody() {
             </h2>
             <p className="mt-3 text-sm text-muted">
               Les textes restent des éléments d&apos;accompagnement. Vidéos IA et Shopify restent
-              indisponibles. Aucun rendu fictif n&apos;est proposé.
+              indisponibles : aucune vidéo n&apos;est générée et aucune boutique n&apos;est connectée.
+              {previewBeta
+                ? " Sur Preview, les textes, visuels et affiches sont des simulations."
+                : ""}
             </p>
           </div>
           <div className="mt-10 grid gap-4 md:grid-cols-2">
@@ -340,7 +343,9 @@ async function HomeBody() {
               ],
               [
                 "Vidéos et Shopify sont-ils disponibles ?",
-                "Pas encore. Video Studio prépare un storyboard, pas une vidéo générée. Aucun rendu fictif. Activation dès que le fournisseur ou l'application officielle est configuré.",
+                previewBeta
+                  ? "Pas encore. Video Studio prépare un storyboard, pas une vidéo générée. Sur Preview, les autres générations restent des simulations. Activation dès que le fournisseur ou l'application officielle est configuré."
+                  : "Pas encore. Video Studio prépare un storyboard, pas une vidéo générée. Activation dès que le fournisseur ou l'application officielle est configuré.",
               ],
             ].map(([question, answer]) => (
               <details key={question} className="group px-6 py-4">

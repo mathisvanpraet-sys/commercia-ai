@@ -54,7 +54,7 @@ const faq = [
   },
   {
     q: "Les vidéos et Shopify sont-ils inclus ?",
-    a: "Les quotas vidéo Pro/Business sont réservés. La génération vidéo et la connexion Shopify s'activeront lorsque le fournisseur ou l'application officielle sera configuré — aucun rendu fictif n'est proposé aujourd'hui.",
+    a: "Les quotas vidéo Pro/Business sont réservés. La génération vidéo et la connexion Shopify s'activeront lorsque le fournisseur ou l'application officielle sera configuré. Aucune vidéo n'est générée aujourd'hui.",
   },
 ];
 
@@ -62,40 +62,6 @@ export default function TarifsPage() {
   return (
     <div className="min-h-screen">
       <MarketingHeader />
-      <Suspense
-        fallback={
-          <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-16 outline-none">
-            <p className="text-sm text-muted">Chargement des offres…</p>
-          </main>
-        }
-      >
-        <TarifsBody />
-      </Suspense>
-      <MarketingFooter />
-    </div>
-  );
-}
-
-async function TarifsBody() {
-  await io();
-  const previewBeta = isPreviewAiSpendLocked();
-  const faqItems = previewBeta
-    ? [
-        {
-          q: "Comment fonctionnent les quotas ?",
-          a: "Les quotas de chaque formule restent affichés. Sur cette bêta Preview, les générations sont des simulations : aucun crédit n'est débité.",
-        },
-        {
-          q: "Faut-il payer pour tester ?",
-          a: "Non. Aucun paiement n'est demandé sur la bêta Preview. Les offres payantes restent visibles pour comprendre Free, Premium, Pro et Business.",
-        },
-        {
-          q: "Les vidéos et Shopify sont-ils inclus ?",
-          a: "Non. Ils restent indisponibles. Aucun rendu fictif n'est proposé.",
-        },
-      ]
-    : faq;
-  return (
       <main id="contenu-principal" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-16 outline-none">
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Abonnements</p>
         <h1 className="page-title mt-3 max-w-3xl font-display tracking-tight">
@@ -111,7 +77,9 @@ async function TarifsBody() {
           <BillingReturnNotice kind="cancel" />
         </Suspense>
         <div className="mt-10">
-          <PricingGrid previewBeta={previewBeta} />
+          <Suspense fallback={<PricingGrid checkoutPending />}>
+            <TarifsPricing />
+          </Suspense>
         </div>
 
         <section className="mt-14">
@@ -150,45 +118,124 @@ async function TarifsBody() {
           </div>
         </section>
 
-        <section className="mt-14 grid gap-6 lg:grid-cols-2">
-          <article className="surface-card p-6 md:p-8">
-            <h2 className="font-display text-2xl">Avantages concrets</h2>
-            <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
-              <li>Contenus adaptés aux commerces de proximité, pas du marketing générique.</li>
-              <li>Visuels et PLV avec quotas image séparés du texte.</li>
-              <li>
-                {previewBeta
-                  ? "Aucun paiement n'est demandé pendant la bêta Preview."
-                  : "Paiement Stripe sécurisé · portail client pour factures et carte."}
-              </li>
-              <li>
-                {previewBeta
-                  ? "Les quotas de chaque formule restent affichés, même sans souscription."
-                  : "Grâce de 7 jours en cas de paiement refusé, puis retour Free automatique."}
-              </li>
-            </ul>
-          </article>
-          <article className="surface-card p-6 md:p-8">
-            <h2 className="font-display text-2xl">Gérer votre abonnement</h2>
-            <p className="mt-3 text-sm leading-6 text-muted">
-              {previewBeta
-                ? "Cette bêta Preview ne demande aucun paiement et n'ouvre pas de portail de facturation."
-                : "Après souscription, ouvrez le portail Stripe depuis le tableau de bord ou Paramètres pour mettre à jour la carte, télécharger une facture ou annuler. Les changements d'offre ne contournent jamais les quotas déjà consommés du mois."}
-            </p>
-          </article>
-        </section>
-
-        <section className="mt-14">
-          <h2 className="font-display text-3xl tracking-tight">FAQ</h2>
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {faqItems.map((item) => (
-              <article key={item.q} className="rounded-3xl border border-line bg-card/80 p-5">
-                <h3 className="font-semibold text-ink">{item.q}</h3>
-                <p className="mt-2 text-sm leading-6 text-muted">{item.a}</p>
-              </article>
-            ))}
-          </div>
-        </section>
+        <Suspense fallback={<TarifsNotesFallback />}>
+          <TarifsNotes />
+        </Suspense>
       </main>
+      <MarketingFooter />
+    </div>
+  );
+}
+
+async function TarifsPricing() {
+  await io();
+  return <PricingGrid previewBeta={isPreviewAiSpendLocked()} />;
+}
+
+function TarifsNotesFallback() {
+  return (
+    <>
+      <section className="mt-14 grid gap-6 lg:grid-cols-2">
+        <article className="surface-card p-6 md:p-8">
+          <h2 className="font-display text-2xl">Avantages concrets</h2>
+          <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
+            <li>Contenus adaptés aux commerces de proximité, pas du marketing générique.</li>
+            <li>Visuels et PLV avec quotas image séparés du texte.</li>
+            <li>Les quotas de chaque formule restent affichés.</li>
+          </ul>
+        </article>
+        <article className="surface-card p-6 md:p-8">
+          <h2 className="font-display text-2xl">Gérer votre abonnement</h2>
+          <p className="mt-3 text-sm leading-6 text-muted">
+            Consultez les formules Free, Premium, Pro et Business. Vidéo, Shopify et le Business
+            Center restent indisponibles ou en développement.
+          </p>
+        </article>
+      </section>
+      <section className="mt-14">
+        <h2 className="font-display text-3xl tracking-tight">FAQ</h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {[
+            {
+              q: "Comment fonctionnent les quotas ?",
+              a: "Les quotas de chaque formule restent affichés. Un échec fournisseur ne débite pas de crédit.",
+            },
+            {
+              q: "Les vidéos et Shopify sont-ils inclus ?",
+              a: "Non. Ils restent indisponibles. Aucune vidéo n'est générée et aucune boutique Shopify n'est connectée.",
+            },
+          ].map((item) => (
+            <article key={item.q} className="rounded-3xl border border-line bg-card/80 p-5">
+              <h3 className="font-semibold text-ink">{item.q}</h3>
+              <p className="mt-2 text-sm leading-6 text-muted">{item.a}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+async function TarifsNotes() {
+  await io();
+  const previewBeta = isPreviewAiSpendLocked();
+  const faqItems = previewBeta
+    ? [
+        {
+          q: "Comment fonctionnent les quotas ?",
+          a: "Les quotas de chaque formule restent affichés. Sur cette bêta Preview, les générations sont des simulations : aucun crédit n'est débité.",
+        },
+        {
+          q: "Faut-il payer pour tester ?",
+          a: "Non. Aucun paiement n'est demandé sur la bêta Preview. Les offres payantes restent visibles pour comprendre Free, Premium, Pro et Business.",
+        },
+        {
+          q: "Les vidéos et Shopify sont-ils inclus ?",
+          a: "Non. Ils restent indisponibles. Aucune vidéo n'est générée et aucune boutique Shopify n'est connectée. Les autres générations Preview restent des simulations.",
+        },
+      ]
+    : faq;
+  return (
+    <>
+      <section className="mt-14 grid gap-6 lg:grid-cols-2">
+        <article className="surface-card p-6 md:p-8">
+          <h2 className="font-display text-2xl">Avantages concrets</h2>
+          <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
+            <li>Contenus adaptés aux commerces de proximité, pas du marketing générique.</li>
+            <li>Visuels et PLV avec quotas image séparés du texte.</li>
+            <li>
+              {previewBeta
+                ? "Aucun paiement n'est demandé pendant la bêta Preview."
+                : "Paiement Stripe sécurisé · portail client pour factures et carte."}
+            </li>
+            <li>
+              {previewBeta
+                ? "Les quotas de chaque formule restent affichés, même sans souscription."
+                : "Grâce de 7 jours en cas de paiement refusé, puis retour Free automatique."}
+            </li>
+          </ul>
+        </article>
+        <article className="surface-card p-6 md:p-8">
+          <h2 className="font-display text-2xl">Gérer votre abonnement</h2>
+          <p className="mt-3 text-sm leading-6 text-muted">
+            {previewBeta
+              ? "Cette bêta Preview ne demande aucun paiement et n'ouvre pas de portail de facturation."
+              : "Après souscription, ouvrez le portail Stripe depuis le tableau de bord ou Paramètres pour mettre à jour la carte, télécharger une facture ou annuler. Les changements d'offre ne contournent jamais les quotas déjà consommés du mois."}
+          </p>
+        </article>
+      </section>
+
+      <section className="mt-14">
+        <h2 className="font-display text-3xl tracking-tight">FAQ</h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {faqItems.map((item) => (
+            <article key={item.q} className="rounded-3xl border border-line bg-card/80 p-5">
+              <h3 className="font-semibold text-ink">{item.q}</h3>
+              <p className="mt-2 text-sm leading-6 text-muted">{item.a}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }

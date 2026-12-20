@@ -75,7 +75,9 @@ async function AideBody() {
     },
     {
       q: "Les vidéos IA et Shopify sont-ils disponibles ?",
-      a: "Pas encore. Ils restent marqués Indisponible. Aucun rendu fictif n'est proposé, et aucune génération vidéo n'est facturée.",
+      a: previewBeta
+        ? "Pas encore. Ils restent marqués Indisponible. Aucune vidéo n'est générée et aucune boutique Shopify n'est connectée. Sur Preview, les autres générations sont des simulations, sans crédit débité."
+        : "Pas encore. Ils restent marqués Indisponible. Aucune vidéo n'est générée et aucune connexion Shopify n'est ouverte. Aucune génération vidéo n'est facturée.",
     },
     {
       q: "Le Business Center est-il opérationnel ?",

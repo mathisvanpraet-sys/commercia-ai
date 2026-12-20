@@ -33,7 +33,7 @@ export function VideoWorkspace() {
         <h1 className="page-title mt-1 font-display">Vidéos IA</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
           La génération vidéo n&apos;est pas ouverte. Aucun formulaire de création n&apos;est proposé,
-          aucun rendu fictif n&apos;est affiché, et aucun crédit vidéo n&apos;est débité.
+          aucune vidéo n&apos;est générée, et aucun crédit vidéo n&apos;est débité.
         </p>
         <p className="mt-3 text-sm leading-6 text-muted">
           En attendant, préparez un storyboard dans Video Studio, puis vos visuels et affiches

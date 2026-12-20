@@ -24,7 +24,7 @@ function previewOnly(): NextResponse | null {
     return NextResponse.json({ error: "bad_supabase_url" }, { status: 503 });
   }
   if (host !== PREVIEW_HOST) {
-    return NextResponse.json({ error: "refusing_non_preview_host", host }, { status: 403 });
+    return NextResponse.json({ error: "refusing_non_preview_host" }, { status: 403 });
   }
   return null;
 }
@@ -34,11 +34,11 @@ function authorizePreviewAudit(request: Request): boolean {
 }
 
 export async function GET(request: Request) {
-  const blocked = previewOnly();
-  if (blocked) return blocked;
   if (!authorizePreviewAudit(request)) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }
+  const blocked = previewOnly();
+  if (blocked) return blocked;
 
   const ip = clientIpFromRequest(request);
   if (!claimIpRateLimit(`ops:preview-stripe-audit:get:${ip}`, 30, 3600)) {
@@ -139,11 +139,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const blocked = previewOnly();
-  if (blocked) return blocked;
   if (!authorizePreviewAudit(request)) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }
+  const blocked = previewOnly();
+  if (blocked) return blocked;
 
   const ip = clientIpFromRequest(request);
   if (!claimIpRateLimit(`ops:preview-stripe-audit:post:${ip}`, 10, 3600)) {

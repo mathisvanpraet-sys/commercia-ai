@@ -165,15 +165,15 @@ function Get-SafeHttpFailureLabel {
   return "request_failed"
 }
 
-function Write-AuthProbeSafe {
-  param($Probe)
-
-  if (-not $Probe) { return }
-  $sc = [bool]$Probe.secretConfigured
-  $sl = [bool]$Probe.secretLengthValid
-  $bp = [bool]$Probe.bearerProvided
-  $af = [bool]$Probe.authorizationFormatValid
-  Write-Host ("authProbe secretConfigured={0} secretLengthValid={1} bearerProvided={2} authorizationFormatValid={3}" -f $sc, $sl, $bp, $af)
+function Test-GenericAppUnauthorized {
+  param($Data)
+  if (-not $Data) { return $false }
+  $names = @($Data.PSObject.Properties.Name)
+  return (
+    ($Data.error -eq "Non autorisé.") -and
+    ($names.Count -eq 1) -and
+    ($names[0] -eq "error")
+  )
 }
 
 # --- URL gate (before any network / secret use) ---
@@ -221,10 +221,6 @@ try {
     $data = $null
   }
 
-  if ($data -and $data.authProbe) {
-    Write-AuthProbeSafe -Probe $data.authProbe
-  }
-
   if ($status -ne 200) {
     $label = Get-SafeHttpFailureLabel -StatusCode $status -Body $body
     if ($label -eq "vercel_protection") {
@@ -234,9 +230,12 @@ try {
     elseif ($label -match '^redirect_') {
       Write-Host "cause=redirection HTTP (souvent x-vercel-set-bypass-cookie); ce script utilise bypass header-only"
     }
-    elseif (-not ($data -and $data.authProbe)) {
-      if ($status -eq 401 -or $status -eq 403) {
-        Write-Host "authProbe absent (edge/SSO ou deploy sans probe)"
+    elseif ($status -eq 401 -or $status -eq 403) {
+      if (Test-GenericAppUnauthorized -Data $data) {
+        Write-Host "authRejected=generic"
+      }
+      else {
+        Write-Host "authRejected=unexpected_body"
       }
     }
     Write-Host ("RESULT=FAIL {0}" -f $label) -ForegroundColor Red

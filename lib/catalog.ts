@@ -501,7 +501,7 @@ export const tools: Tool[] = [
     menu: "Vidéos IA",
     summary: "Vidéos promotionnelles — indisponibles pour le moment.",
     description:
-      "La génération vidéo n'est pas encore ouverte. Aucun rendu fictif n'est proposé et aucun crédit vidéo n'est débité.",
+      "La génération vidéo n'est pas encore ouverte. Aucune vidéo n'est générée et aucun crédit vidéo n'est débité.",
     minPlan: getToolAccess("videos")?.minPlan ?? "pro",
     fields: [
       {

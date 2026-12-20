@@ -1,22 +1,16 @@
-import { authorizeCronRequest, probeCronAuth } from "@/lib/billing/cron-auth";
+import { authorizeCronRequest } from "@/lib/billing/cron-auth";
 import { auditStripeEnv } from "@/lib/ops/stripe-env-audit";
 import { NextResponse } from "next/server";
 
 /**
  * Read-only Stripe mode/key-kind audit. GET only — no writes, no secret values.
  * Auth: Authorization Bearer CRON_SECRET (same as expire-graces / supabase-env).
+ * Unauthorized callers receive only a generic 401 — no config probe flags.
+ * Authorized 200 returns the Stripe kind audit only.
  */
 export async function GET(request: Request) {
-  const authProbe = probeCronAuth(request);
-
   if (!authorizeCronRequest(request)) {
-    return NextResponse.json(
-      {
-        error: "Non autorisé.",
-        authProbe,
-      },
-      { status: 401 },
-    );
+    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }
 
   const audit = auditStripeEnv();
@@ -31,12 +25,6 @@ export async function GET(request: Request) {
         : audit.clientReady
           ? "Stripe client ready for TEST mode."
           : "See audit.notes — fix Preview env then Redeploy.",
-    authProbe: {
-      secretConfigured: true,
-      secretLengthValid: true,
-      bearerProvided: true,
-      authorizationFormatValid: true,
-    },
   });
 }
 

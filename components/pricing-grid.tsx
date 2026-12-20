@@ -9,7 +9,13 @@ import { orgFetch } from "@/lib/org/org-api";
 
 const paidPlans = new Set<PlanId>(["premium", "pro", "business"]);
 
-export function PricingGrid({ previewBeta = false }: { previewBeta?: boolean }) {
+export function PricingGrid({
+  previewBeta = false,
+  checkoutPending = false,
+}: {
+  previewBeta?: boolean;
+  checkoutPending?: boolean;
+}) {
   const router = useRouter();
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [error, setError] = useState("");
@@ -120,6 +126,14 @@ export function PricingGrid({ previewBeta = false }: { previewBeta?: boolean }) 
               >
                 Commencer gratuitement
               </Link>
+            ) : checkoutPending ? (
+              <p
+                className={`mt-8 min-h-12 rounded-full px-5 py-3 text-center text-sm font-semibold ${
+                  plan.highlighted ? "bg-white/15 text-white" : "bg-sand text-ink"
+                }`}
+              >
+                Formule
+              </p>
             ) : previewBeta ? (
               <p
                 className={`mt-8 min-h-12 rounded-full px-5 py-3 text-center text-sm font-semibold ${
@@ -151,9 +165,11 @@ export function PricingGrid({ previewBeta = false }: { previewBeta?: boolean }) 
         </p>
       )}
       <p className="mt-5 text-center text-sm text-muted">
-        {previewBeta
-          ? "Bêta Preview : aucun paiement n'est demandé. Les formules restent lisibles pour comprendre les quotas. Vidéo, Shopify et le Business Center restent indisponibles ou en développement."
-          : "Les offres payantes ouvrent une page de paiement Stripe (mode test tant que le live n'est pas activé). Votre abonnement n'est mis à jour qu'après confirmation du paiement, pas au simple retour sur le site. Vidéo, Shopify et le pilotage Business restent « en préparation » jusqu'à activation réelle."}
+        {checkoutPending
+          ? "Les formules restent lisibles pour comprendre les quotas. Vidéo, Shopify et le Business Center restent indisponibles ou en développement."
+          : previewBeta
+            ? "Bêta Preview : aucun paiement n'est demandé. Les formules restent lisibles pour comprendre les quotas. Vidéo, Shopify et le Business Center restent indisponibles ou en développement."
+            : "Les offres payantes ouvrent une page de paiement Stripe (mode test tant que le live n'est pas activé). Votre abonnement n'est mis à jour qu'après confirmation du paiement, pas au simple retour sur le site. Vidéo, Shopify et le pilotage Business restent « en préparation » jusqu'à activation réelle."}
       </p>
     </div>
   );

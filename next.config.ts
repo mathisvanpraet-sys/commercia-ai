@@ -18,6 +18,11 @@ const nextConfig: NextConfig = {
         destination: "https://commercia-ai.com/:path*",
         permanent: true,
       },
+      {
+        source: "/abonnements",
+        destination: "/tarifs",
+        permanent: false,
+      },
     ];
   },
   turbopack: {

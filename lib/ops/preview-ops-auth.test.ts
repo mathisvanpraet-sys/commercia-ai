@@ -20,3 +20,21 @@ test("mutating Preview ops routes require CRON_SECRET, not VERCEL_ENV alone", as
     );
   }
 });
+
+test("Preview ops routes authorize before revealing host or env diagnostics", async () => {
+  for (const rel of routes) {
+    const src = await readFile(new URL(rel, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /refusing_non_preview_host", host/);
+    const handlers = [...src.matchAll(/export async function (GET|POST)\(request: Request\) \{([\s\S]*?)\n\}/g)];
+    assert.ok(handlers.length > 0, rel);
+    for (const match of handlers) {
+      const body = match[2];
+      const authAt = body.indexOf("authorize");
+      const previewAt = body.indexOf("previewOnly()");
+      assert.ok(authAt >= 0, `${rel} ${match[1]} missing authorize`);
+      if (previewAt >= 0) {
+        assert.ok(authAt < previewAt, `${rel} ${match[1]} must authorize before previewOnly`);
+      }
+    }
+  }
+});

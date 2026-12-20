@@ -59,8 +59,8 @@ export function VideoStoryboard({ shopName }: { shopName?: string }) {
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-turquoise">Pro / Business</p>
         <h1 className="page-title mt-1 font-display">AI Video Studio</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
-          Préparez un concept, un storyboard et un scénario visuel. Aucune vidéo n&apos;est générée,
-          aucun crédit vidéo n&apos;est débité, aucun rendu fictif n&apos;est affiché.
+          Préparez un concept, un storyboard et un scénario visuel. Aucune vidéo n&apos;est générée
+          et aucun crédit vidéo n&apos;est débité.
         </p>
         <form onSubmit={onSubmit} className="mt-6 grid gap-4 md:grid-cols-2">
           {(
