@@ -18,7 +18,7 @@
 
 ## Testable sans OpenAI
 
-- Free / unauth → 401 ou 403 plan (smoke `scripts/testers-journey-smoke.mjs`, `scripts/tmp-preview-media-gates-smoke.mjs`)
+- Free / unauth → 401 ou 403 plan (smoke `scripts/testers-journey-smoke.mjs`)
 - Unit tests plan + storage + gate order (`lib/media/plv-image-quota-gate.test.ts`)
 
 ## Bloquants pour un testeur Free

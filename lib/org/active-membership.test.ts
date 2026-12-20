@@ -157,12 +157,15 @@ test("owner admin editor viewer matrix stays bound to the resolved role", () => 
 
 test("membership lookup no longer picks an arbitrary organization with limit(1)", () => {
   const org = readFileSync(join(root, "lib/server/org.ts"), "utf8");
+  const lookup = readFileSync(join(root, "lib/org/membership-lookup.ts"), "utf8");
   const account = readFileSync(join(root, "lib/supabase/account-record.ts"), "utf8");
   const route = readFileSync(join(root, "lib/server/org-route.ts"), "utf8");
   const callback = readFileSync(join(root, "app/api/shopify/callback/route.ts"), "utf8");
   assert.match(org, /resolveMembershipForUser/);
   assert.match(org, /listMembershipsForUser/);
-  assert.match(org, /organization_membership_unreadable/);
+  assert.match(lookup, /organization_membership_unreadable/);
+  assert.match(lookup, /isMissingOrganizationMembersRelation/);
+  assert.doesNotMatch(lookup, /from\("organization_members"\)[\s\S]{0,180}\.limit\(1\)/);
   assert.doesNotMatch(org, /from\("organization_members"\)[\s\S]{0,180}\.limit\(1\)/);
   assert.doesNotMatch(account, /from\("organization_members"\)[\s\S]{0,180}\.limit\(1\)/);
   assert.match(route, /resolveMembershipForUser/);

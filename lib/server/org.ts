@@ -7,31 +7,23 @@ import { assertOrgAction, type OrgAction } from "@/lib/org/permissions";
 import { createInvitationToken, hashInvitationToken, normalizeInviteEmail } from "@/lib/org/invite-token";
 import { sanitizeOrgDisplayName } from "@/lib/org/org-name";
 import {
-  isOrgRole,
   resolveActiveMembership,
   type ActiveMembershipResolution,
   type MembershipRecord,
 } from "@/lib/org/active-membership";
+import {
+  listMembershipsForUser,
+  type MembershipLookupFailure,
+} from "@/lib/org/membership-lookup";
 import { readRequestedOrganizationId } from "@/lib/server/active-organization";
 import type { Establishment, OrgCampaign, Organization, OrganizationInvitation, OrganizationMember } from "@/lib/org/types";
 
 type Membership = { organizationId: string; role: OrgRole; billingUserId: string; orgName: string };
 
-export type MembershipLookupFailure = {
-  ok: false;
-  status: 503;
-  code: "organization_membership_unreadable";
-  error: string;
-};
+export type { MembershipLookupFailure };
+export { listMembershipsForUser };
 
 export type ResolvedMembershipForUser = ActiveMembershipResolution | MembershipLookupFailure;
-
-const MEMBERSHIP_UNREADABLE: MembershipLookupFailure = {
-  ok: false,
-  status: 503,
-  code: "organization_membership_unreadable",
-  error: "Lecture des appartenances organisation impossible.",
-};
 
 function mapOrg(row: Record<string, unknown>): Organization {
   return {
@@ -88,69 +80,6 @@ function toMembership(record: MembershipRecord): Membership {
     billingUserId: record.billingUserId,
     orgName: record.orgName,
   };
-}
-
-/** Load every membership for a user. Never collapse to an arbitrary first row. */
-export async function listMembershipsForUser(
-  admin: SupabaseClient,
-  userId: string,
-): Promise<{ ok: true; memberships: MembershipRecord[] } | MembershipLookupFailure> {
-  const { data: memberships, error } = await admin
-    .from("organization_members")
-    .select("organization_id, role")
-    .eq("user_id", userId);
-  if (error) return MEMBERSHIP_UNREADABLE;
-  if (!memberships?.length) return { ok: true, memberships: [] };
-
-  const organizationIds = [
-    ...new Set(
-      memberships
-        .map((row) => (typeof row.organization_id === "string" ? row.organization_id : ""))
-        .filter(Boolean),
-    ),
-  ];
-  type OrgRow = {
-    id: string;
-    name: string;
-    billing_user_id: string;
-    suspended_at?: string | null;
-  };
-  let orgQuery = organizationIds.length
-    ? await admin
-        .from("organizations")
-        .select("id, name, billing_user_id, suspended_at")
-        .in("id", organizationIds)
-    : { data: [] as OrgRow[], error: null };
-  if (orgQuery.error) {
-    const missingSuspension =
-      orgQuery.error.code === "42703" ||
-      orgQuery.error.message?.toLowerCase().includes("suspended_at");
-    if (!missingSuspension) return MEMBERSHIP_UNREADABLE;
-    orgQuery = await admin
-      .from("organizations")
-      .select("id, name, billing_user_id")
-      .in("id", organizationIds);
-    if (orgQuery.error) return MEMBERSHIP_UNREADABLE;
-  }
-  const orgById = new Map((orgQuery.data ?? []).map((org) => [String(org.id), org as OrgRow]));
-
-  return { ok: true, memberships: memberships.flatMap((row) => {
-    const organizationId = typeof row.organization_id === "string" ? row.organization_id : "";
-    if (!organizationId) return [];
-    const org = orgById.get(organizationId);
-    const role = isOrgRole(row.role) ? row.role : "viewer";
-    return [
-      {
-        organizationId,
-        role,
-        billingUserId: org?.billing_user_id ? String(org.billing_user_id) : "",
-        orgName: org?.name ? String(org.name) : "",
-        accessible: Boolean(org) && isOrgRole(row.role),
-        // Missing org rows stay inaccessible. suspended_at is read when the Preview column exists.
-        suspended: Boolean(org?.suspended_at),
-      } satisfies MembershipRecord,
-    ];
-  }) };
 }
 
 /**
