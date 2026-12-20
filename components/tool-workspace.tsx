@@ -120,8 +120,10 @@ function Workspace({ tool }: { tool: Tool }) {
   const days = useMemo(() => (tool.slug === "calendrier" ? parseCalendar(result) : []), [result, tool.slug]);
   const displayImageUrl = composedUrl || imageUrl;
 
-  useEffect(() => {
-    if (searchParams.get("prefill") !== "1") return;
+  const prefillKey = searchParams.get("prefill") === "1" ? `${tool.slug}:${searchParams.toString()}` : "";
+  const [appliedPrefillKey, setAppliedPrefillKey] = useState("");
+  if (prefillKey && prefillKey !== appliedPrefillKey) {
+    setAppliedPrefillKey(prefillKey);
     setValues((current) => {
       const next = { ...current };
       for (const field of tool.fields) {
@@ -132,7 +134,7 @@ function Workspace({ tool }: { tool: Tool }) {
       }
       return next;
     });
-  }, [searchParams, tool.fields]);
+  }
 
   useEffect(() => {
     let active = true;

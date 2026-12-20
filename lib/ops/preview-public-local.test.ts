@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   extractPublicPreviewEnv,
@@ -38,6 +39,13 @@ test("isolated process env blanks Production-capable secrets", () => {
   assert.equal(env.AI_TEST_MODE, "strict");
   assert.equal(env.SUPABASE_URL, previewUrl);
   assert.equal(env.ORG_ACTIVE_BILLING_RPC, "");
+});
+
+test("isolated Preview build restores tsconfig after Next distDir rewrite", () => {
+  const src = readFileSync(new URL("../../scripts/build-preview-public-local.mjs", import.meta.url), "utf8");
+  assert.match(src, /tsconfigBefore/);
+  assert.match(src, /tsconfigRestored/);
+  assert.match(src, /writeFileSync\("tsconfig.json", tsconfigBefore\)/);
 });
 
 test("diagnostic never needs secret values", () => {

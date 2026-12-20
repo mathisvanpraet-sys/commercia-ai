@@ -88,9 +88,13 @@ export function EstablishmentsWorkspace() {
   }, [showArchived]);
 
   useEffect(() => {
-    void load();
-    const current = readActiveEstablishment(readConfirmedOrganizationId());
-    setActiveId(current?.id ?? null);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      void load();
+      const current = readActiveEstablishment(readConfirmedOrganizationId());
+      setActiveId(current?.id ?? null);
+    });
     function onOrganizationChanged() {
       setItems([]);
       setRole("");
@@ -99,7 +103,10 @@ export function EstablishmentsWorkspace() {
       void load();
     }
     window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
-    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    };
   }, [load]);
 
   const canWrite = role ? canOrgRole(role, "establishments.write") : false;

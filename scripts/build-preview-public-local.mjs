@@ -4,7 +4,7 @@
  * Never prints secrets.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const PREVIEW_HOST = "livffvwtlwlyrfqetbwz.supabase.co";
 const PROD_HOST = "syptbvgoahwbhxqotmdr.supabase.co";
@@ -88,8 +88,23 @@ console.log(JSON.stringify({
   distDir: env.NEXT_DIST_DIR,
 }));
 
-const result = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
-  stdio: "inherit",
-  env,
-});
-process.exit(result.status ?? 1);
+const tsconfigBefore = existsSync("tsconfig.json") ? readFileSync("tsconfig.json") : null;
+let status = 1;
+try {
+  const result = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
+    stdio: "inherit",
+    env,
+  });
+  status = result.status ?? 1;
+} finally {
+  // Next.js documents that it updates tsconfig include paths for the active distDir.
+  // Isolated Preview builds must not leave that local rewrite in the working tree.
+  if (tsconfigBefore) {
+    const current = existsSync("tsconfig.json") ? readFileSync("tsconfig.json") : null;
+    if (!current || !current.equals(tsconfigBefore)) {
+      writeFileSync("tsconfig.json", tsconfigBefore);
+      console.log(JSON.stringify({ tsconfigRestored: true }));
+    }
+  }
+}
+process.exit(status);

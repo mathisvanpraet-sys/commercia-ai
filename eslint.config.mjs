@@ -22,6 +22,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Gitignored local artifacts and agent probes — not part of the Preview candidate.
+    "tmp/**",
+    "scripts/tmp-*",
   ]),
 ]);
 

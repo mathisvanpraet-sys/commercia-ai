@@ -42,7 +42,24 @@ export default function RetoursPage() {
   }
 
   useEffect(() => {
-    void reloadHistory();
+    let active = true;
+    fetch("/api/feedback", { credentials: "same-origin" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!active) return;
+        if (!response.ok) {
+          setHistoryNotice(typeof data.error === "string" ? data.error : "Historique indisponible.");
+          return;
+        }
+        setItems(Array.isArray(data.items) ? data.items : []);
+        setHistoryNotice(typeof data.notice === "string" ? data.notice : "");
+      })
+      .catch(() => {
+        if (active) setHistoryNotice("Historique indisponible.");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function submit(event: FormEvent) {

@@ -96,7 +96,10 @@ export function MarketingWorkspace() {
   const canWrite = role ? canOrgRole(role, "campaigns.write") : false;
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
     function onOrganizationChanged() {
       setCampaigns([]);
       setEstablishments([]);
@@ -106,7 +109,10 @@ export function MarketingWorkspace() {
       void load();
     }
     window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
-    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    };
   }, [load]);
 
   const visible = useMemo(() => {

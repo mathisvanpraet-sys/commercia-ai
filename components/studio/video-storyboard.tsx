@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import {
   EMPTY_CAMPAIGN_BRIEF,
   buildStoryboard,
@@ -16,12 +16,15 @@ export function VideoStoryboard({ shopName }: { shopName?: string }) {
     commerce: shopName ?? "",
   });
   const [ready, setReady] = useState(false);
+  const [appliedShopName, setAppliedShopName] = useState(shopName ?? "");
   const scenes = useMemo(() => (ready ? buildStoryboard(brief) : []), [brief, ready]);
 
-  useEffect(() => {
-    if (!shopName) return;
-    setBrief((current) => ({ ...current, commerce: current.commerce || shopName }));
-  }, [shopName]);
+  if ((shopName ?? "") !== appliedShopName) {
+    setAppliedShopName(shopName ?? "");
+    if (shopName) {
+      setBrief((current) => ({ ...current, commerce: current.commerce || shopName }));
+    }
+  }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();

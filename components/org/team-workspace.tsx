@@ -91,7 +91,10 @@ export function TeamWorkspace() {
   }, []);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
     function onOrganizationChanged() {
       setMembers([]);
       setInvitations([]);
@@ -101,17 +104,18 @@ export function TeamWorkspace() {
       void load();
     }
     window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
-    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    };
   }, [load]);
 
-  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    const token = search.get("invite");
-    if (!token || token.length < 20) return;
-    // Require explicit confirm — do not auto-accept (Referer / accidental open).
-    setPendingInviteToken(token);
-  }, [search]);
+  const inviteFromUrl = search.get("invite");
+  const urlInviteToken = inviteFromUrl && inviteFromUrl.length >= 20 ? inviteFromUrl : null;
+  const [dismissedInviteToken, setDismissedInviteToken] = useState<string | null>(null);
+  // Require explicit confirm — do not auto-accept (Referer / accidental open).
+  const pendingInviteToken =
+    urlInviteToken && dismissedInviteToken !== urlInviteToken ? urlInviteToken : null;
 
   async function resolveInvite(action: "accept" | "refuse") {
     if (!pendingInviteToken) return;
@@ -132,7 +136,7 @@ export function TeamWorkspace() {
       setError(data.error || (action === "accept" ? "Acceptation impossible." : "Refus impossible."));
       return;
     }
-    setPendingInviteToken(null);
+    setDismissedInviteToken(pendingInviteToken);
     setInfo(
       action === "accept"
         ? "Invitation acceptée. Bienvenue dans l'équipe."

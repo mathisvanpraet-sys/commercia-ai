@@ -138,8 +138,9 @@ export function PlvWorkspace() {
   } | null>(null);
   const [proposeSuggestion, setProposeSuggestion] = useState<Record<string, string> | null>(null);
 
-  useEffect(() => {
-    if (searchParams.get("prefill") !== "1") return;
+  const prefillKey = searchParams.get("prefill") === "1" ? searchParams.toString() : "";
+  const [appliedPrefillKey, setAppliedPrefillKey] = useState("");
+  if (prefillKey && prefillKey !== appliedPrefillKey) {
     const patch: Partial<PlvFields> = {};
     for (const key of [
       "productName",
@@ -155,14 +156,14 @@ export function PlvWorkspace() {
       const value = searchParams.get(key);
       if (value) (patch as Record<string, string>)[key] = value.slice(0, 400);
     }
-    if (Object.keys(patch).length === 0) return;
-    setFields((current) => {
-      const next = { ...current, ...patch } as PlvFields;
+    setAppliedPrefillKey(prefillKey);
+    if (Object.keys(patch).length > 0) {
+      const next = { ...fields, ...patch } as PlvFields;
+      setFields(next);
       setLayout(buildDefaultPlvLayout(next));
-      return next;
-    });
-    setStep(2);
-  }, [searchParams]);
+      setStep(2);
+    }
+  }
 
   const format = resolvePlvFormat(fields.format) ?? resolvePlvFormat("A3 portrait")!;
   const exportDpi = estimateExportDpi(format);
@@ -207,15 +208,19 @@ export function PlvWorkspace() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!formatOptions.includes(fields.format)) {
-      setFields((current) => ({ ...current, format: formatOptions[0] ?? "A3 portrait" }));
-    }
-  }, [fields.format, formatOptions]);
+  const fallbackFormat = formatOptions[0] ?? "A3 portrait";
+  if (!formatOptions.includes(fields.format)) {
+    setFields((current) =>
+      formatOptions.includes(current.format) ? current : { ...current, format: fallbackFormat },
+    );
+  }
 
   const layoutRef = useRef(layout);
-  layoutRef.current = layout;
   const dragSnapshotRef = useRef<PlvLayout | null>(null);
+
+  useEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
 
   function pushHistory(next: PlvLayout) {
     setHistoryStack((stack) => [...stack.slice(-29), layoutRef.current]);
@@ -304,7 +309,15 @@ export function PlvWorkspace() {
   }
 
   useEffect(() => {
-    if (step >= 4) void refreshPreview();
+    if (step < 4) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void refreshPreview();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // refreshPreview closes over the latest render values listed below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, layout, backgroundUrl, fields.format, showGuides, showGrid]);
 

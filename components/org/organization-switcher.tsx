@@ -64,12 +64,18 @@ export function OrganizationSwitcher() {
   }, []);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
     function onChange() {
       void load();
     }
     window.addEventListener(ORGANIZATION_CHANGED_EVENT, onChange);
-    return () => window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onChange);
+    };
   }, [load]);
 
   const usable = memberships.filter((membership) => membership.usable === true && !membership.suspended);

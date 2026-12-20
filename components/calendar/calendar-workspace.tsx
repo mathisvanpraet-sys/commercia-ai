@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fetchAccount, type Account } from "@/lib/account";
 import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { isToolOperational } from "@/lib/billing/plan-access";
@@ -34,6 +34,18 @@ const NETWORK_COLORS: Record<string, string> = {
   Facebook: "from-[#2563eb] to-[#1d4ed8]",
   TikTok: "from-[#22d3ee] to-[#111827]",
 };
+
+function subscribeClientClock() {
+  return () => {};
+}
+
+function readClientToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function readServerToday() {
+  return "";
+}
 
 function emptyBrief(shopName = "", startDate = ""): CalendarBrief {
   return {
@@ -67,12 +79,15 @@ export function CalendarWorkspace() {
   const [sqlHint, setSqlHint] = useState("");
   const [assistNotes, setAssistNotes] = useState<string[]>([]);
   const [campaignName, setCampaignName] = useState("");
+  const clientToday = useSyncExternalStore(subscribeClientClock, readClientToday, readServerToday);
+  const commercePrefill =
+    searchParams.get("prefill") === "1" ? (searchParams.get("commerce")?.trim().slice(0, 80) ?? "") : "";
 
-  useEffect(() => {
-    // Client-only wall clock (prerender-safe).
-    const today = new Date().toISOString().slice(0, 10);
-    setBrief((current) => (current.startDate ? current : { ...current, startDate: today }));
-  }, []);
+  if (commercePrefill && !brief.companyName) {
+    setBrief((current) =>
+      current.companyName ? current : { ...current, companyName: commercePrefill },
+    );
+  }
 
   useEffect(() => {
     fetchAccount().then((next) => {
@@ -85,16 +100,6 @@ export function CalendarWorkspace() {
       }
     });
   }, []);
-
-  useEffect(() => {
-    if (searchParams.get("prefill") !== "1") return;
-    const commerce = searchParams.get("commerce")?.trim();
-    if (!commerce) return;
-    setBrief((current) => ({
-      ...current,
-      companyName: current.companyName || commerce.slice(0, 80),
-    }));
-  }, [searchParams]);
 
   const selected = useMemo(
     () => calendar?.posts.find((post) => post.id === selectedId) ?? null,
@@ -110,18 +115,15 @@ export function CalendarWorkspace() {
     });
   }, [calendar, filterNetwork, filterType]);
 
-  useEffect(() => {
-    if (!calendar) return;
-    const fallback =
-      calendar.brief.startDate ||
-      filteredPosts[0]?.date ||
-      new Date().toISOString().slice(0, 10);
-    setFocusDate((current) => current || fallback);
-  }, [calendar, filteredPosts]);
+  const effectiveFocusDate =
+    focusDate ||
+    calendar?.brief.startDate ||
+    filteredPosts[0]?.date ||
+    clientToday;
 
   const weekPosts = useMemo(() => {
-    if (!focusDate) return filteredPosts.slice(0, 7);
-    const start = new Date(`${focusDate}T12:00:00`);
+    if (!effectiveFocusDate) return filteredPosts.slice(0, 7);
+    const start = new Date(`${effectiveFocusDate}T12:00:00`);
     if (Number.isNaN(start.getTime())) return filteredPosts.slice(0, 7);
     const end = new Date(start);
     end.setDate(end.getDate() + 6);
@@ -130,15 +132,15 @@ export function CalendarWorkspace() {
       if (Number.isNaN(day.getTime())) return false;
       return day >= start && day <= end;
     });
-  }, [filteredPosts, focusDate]);
+  }, [filteredPosts, effectiveFocusDate]);
 
   const dayPosts = useMemo(() => {
-    if (!focusDate) return filteredPosts.slice(0, 1);
-    return filteredPosts.filter((post) => post.date === focusDate);
-  }, [filteredPosts, focusDate]);
+    if (!effectiveFocusDate) return filteredPosts.slice(0, 1);
+    return filteredPosts.filter((post) => post.date === effectiveFocusDate);
+  }, [filteredPosts, effectiveFocusDate]);
 
   function shiftFocus(days: number) {
-    const base = focusDate || new Date().toISOString().slice(0, 10);
+    const base = effectiveFocusDate || clientToday;
     const next = new Date(`${base}T12:00:00`);
     if (Number.isNaN(next.getTime())) return;
     next.setDate(next.getDate() + days);
@@ -164,7 +166,7 @@ export function CalendarWorkspace() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          brief,
+          brief: { ...brief, startDate: brief.startDate || clientToday },
           ...(establishmentId ? { establishmentId } : {}),
         }),
       });
@@ -446,7 +448,7 @@ export function CalendarWorkspace() {
           <input
             type="date"
             className="field mt-2 text-sm"
-            value={brief.startDate}
+            value={brief.startDate || clientToday}
             onChange={(event) => setBrief({ ...brief, startDate: event.target.value })}
           />
         </label>
@@ -563,7 +565,7 @@ export function CalendarWorkspace() {
                   <input
                     type="date"
                     className="field text-sm"
-                    value={focusDate}
+                    value={effectiveFocusDate}
                     onChange={(event) => setFocusDate(event.target.value)}
                   />
                 </label>

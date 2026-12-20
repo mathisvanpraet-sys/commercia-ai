@@ -10,7 +10,7 @@
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import Stripe from "stripe";
 
 const OUT_DIR = join(homedir(), ".commercia-local-backups", "soft-launch-stripe-provision");

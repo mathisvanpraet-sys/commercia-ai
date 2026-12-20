@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ToolIcon } from "@/components/tool-icon";
 import {
@@ -12,9 +12,23 @@ import {
   type Account,
   type Creation,
 } from "@/lib/account";
-import { planAllows } from "@/lib/catalog";
-import { readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
-import { getTool, listedTools } from "@/lib/catalog";
+import { getTool, listedTools, planAllows } from "@/lib/catalog";
+import { FAVORITES_CHANGED_EVENT, readFavoriteIds, toggleFavoriteId } from "@/lib/creations/favorites";
+
+const EMPTY_FAVORITES: string[] = [];
+
+function subscribeFavoriteIds(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(FAVORITES_CHANGED_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(FAVORITES_CHANGED_EVENT, onStoreChange);
+  };
+}
+
+function serverFavoriteIds() {
+  return EMPTY_FAVORITES;
+}
 
 type FilterMode = "all" | "favorites" | "text" | "image" | "demo";
 
@@ -24,7 +38,7 @@ export default function CreationsPage() {
   const [query, setQuery] = useState("");
   const [toolFilter, setToolFilter] = useState("all");
   const [mode, setMode] = useState<FilterMode>("all");
-  const [favorites, setFavorites] = useState<string[]>([]);
+  const favorites = useSyncExternalStore(subscribeFavoriteIds, readFavoriteIds, serverFavoriteIds);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
@@ -37,9 +51,20 @@ export default function CreationsPage() {
   }
 
   useEffect(() => {
-    reload();
-    setFavorites(readFavoriteIds());
-    void fetchAccount().then(setAccount);
+    let active = true;
+    fetchCreations()
+      .catch(() => [])
+      .then((next) => {
+        if (!active) return;
+        setCreations(next);
+        setLoaded(true);
+      });
+    fetchAccount().then((next) => {
+      if (active) setAccount(next);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const categories = useMemo(() => {
@@ -113,7 +138,7 @@ export default function CreationsPage() {
   }
 
   function toggleFavorite(id: string) {
-    setFavorites(toggleFavoriteId(id));
+    toggleFavoriteId(id);
   }
 
   return (

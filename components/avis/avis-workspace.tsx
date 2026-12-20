@@ -132,8 +132,6 @@ export function AvisWorkspace() {
     Boolean(account) && !account!.isAdmin && !isToolOperational("avis");
   const formLocked = lockedByPlan || lockedByOps;
 
-  const selected = responses.find((item) => item.id === selectedId) ?? responses[0] ?? null;
-
   const stats = useMemo(() => {
     let positive = 0;
     let negative = 0;
