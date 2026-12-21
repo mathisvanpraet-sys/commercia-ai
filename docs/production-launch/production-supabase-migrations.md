@@ -2,8 +2,18 @@
 
 **Prod project ref:** `syptbvgoahwbhxqotmdr`  
 **Preview project ref:** `livffvwtlwlyrfqetbwz`  
-**Readonly audit:** 2026-12-16 (SQL Editor, live re-audit) — see `supabase/verify-prod-pre-migration-readonly.sql`  
+**Readonly audit Production:** 2026-12-16 (SQL Editor, live re-audit) — see `supabase/verify-prod-pre-migration-readonly.sql`  
+**Readonly audit Preview:** 2026-12-21 — Preview only, no Production re-read in this pass  
 **Execution dossier:** `production-migration-execution-dossier.md`
+
+## Preview vs Production (2026-12-21)
+
+| Environment | Ref | State |
+| --- | --- | --- |
+| Preview | `livffvwtlwlyrfqetbwz` | Wave A and Wave C present. B2, B3, H1, H2 **applied**. `record_image_creation(4)` absent; 5-arg and 6-arg present. H1 owner-only creations. H2 `token_hash` hidden from `authenticated`. FORCE RLS verified on creations, invitations, calendar, API guards, IP windows. |
+| Production | `syptbvgoahwbhxqotmdr` | **Frozen.** Wave B, Wave C, H1, H2 **not applied**. No Production SQL, deploy, DNS, or Stripe LIVE in this pass. Last Production schema observation below remains the 2026-12-16 audit. |
+
+Do not treat the 2026-12-16 Production table as a live 2026-12-21 re-audit. Do not apply Preview follow-ups on Production without a separate human GO.
 
 ## Observed Production state (readonly live 2026-12-16)
 
@@ -26,7 +36,7 @@
 | bucket `creation-images` / `creation-videos` | **no** |
 
 **Implication:** skip `add-stripe-billing.sql`. Apply steps **1→10** (+ optional 11).  
-**Preview:** all plan objects present after rehearsal (calendar included). Tests unitaires 97/97.
+**Preview (2026-12-21):** Wave A/B/C, B2, B3, H1 and H2 are present. See the Preview vs Production table above. Production remains frozen.
 
 ## Never apply on Production
 
@@ -86,12 +96,16 @@ Never `apply-preview-sql` against Prod.
 
 These files stay Preview-only until a separate human Production order. They do not change Wave A `record_generation` / quotas.
 
-Apply on Preview after the matching wave, with explicit GO:
+Preview `livffvwtlwlyrfqetbwz` as of 2026-12-21 (readonly):
 
-1. After Wave B `add-api-request-guards.sql`: `add-ip-rate-windows-v1.sql`
-2. After Wave C `add-organizations-v1.sql`: `harden-creations-select-owner-v1.sql`, then `harden-org-invitations-select-v1.sql`
-3. Re-apply creations hardening if Wave C is replayed (it recreates org-member `creations_select`)
+1. Wave B `add-api-request-guards.sql` (B2) and `add-ip-rate-windows-v1.sql` (B3): **applied**
+2. Wave C organizations: **present**
+3. `harden-creations-select-owner-v1.sql` (H1) then `harden-org-invitations-select-v1.sql` (H2): **applied**
+4. Re-apply creations hardening if Wave C is replayed (it recreates org-member `creations_select`)
+5. Image RPC checkpoint: `record_image_creation(4)` absent; 5-arg and 6-arg present. Do not recreate the 4-arg function.
+
+Production `syptbvgoahwbhxqotmdr`: these follow-ups are **not applied**. Environment remains frozen.
 
 Preview rollbacks: `rollback-ip-rate-windows-v1.sql`, `rollback-api-request-guards-v1.sql`, `rollback-harden-creations-select-owner-v1.sql`, `rollback-harden-org-invitations-select-v1.sql`.
 
-Readonly checks: `verify-ip-rate-windows-readonly.sql`, `verify-harden-creations-invitations-readonly.sql`. Full Preview order: `prep-code-hardening-2026-12-20.md`.
+Readonly checks: `verify-ip-rate-windows-readonly.sql`, `verify-harden-creations-invitations-readonly.sql`, `verify-preview-migration-inventory-readonly.sql`. Full Preview procedure: `preview-sql-apply-procedure.md`.

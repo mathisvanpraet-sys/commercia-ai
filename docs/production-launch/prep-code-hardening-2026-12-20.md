@@ -1,7 +1,8 @@
 # Durcissement code Preview — 21 décembre 2026
 
 Branche : `prep/finalization-launch-20261218`  
-Production : gelée. Aucun merge, deploy, SQL distant, Stripe LIVE, DNS.
+HEAD de référence : `c547a91ba92c8839050ae9c846365714cdd91505`  
+Production : gelée. Aucun merge, deploy, SQL Production, Stripe LIVE, DNS.
 
 ## Correctifs code (sans accès Production)
 
@@ -25,9 +26,32 @@ Production : gelée. Aucun merge, deploy, SQL distant, Stripe LIVE, DNS.
 - Wave B : rate-limit authentifié et IP persistants. Plus de fallback mémoire en chemin live. Magasin absent → 503.
 - Wave B SQL : `FORCE ROW LEVEL SECURITY` sur les 4 tables de garde ; `generate:videos` plafonné à 6/min.
 
+## État réel — Preview vs Production
+
+Relecture lecture seule du 21 décembre 2026 sur Preview `livffvwtlwlyrfqetbwz` uniquement. Cette passe documentaire n’a exécuté aucun SQL d’écriture.
+
+### Preview `livffvwtlwlyrfqetbwz` — migrations effectivement appliquées
+
+| Vague / durcissement | État Preview | Constats vérifiés |
+| --- | --- | --- |
+| Wave A | présente | grâce Stripe, `expire_stripe_payment_graces`, `record_generation` 4-arg, `usage_media_months`, bucket `creation-images` |
+| Wave B / B2 | appliquée | 4 tables `api_*`, `claim_rate_limit`, FORCE RLS |
+| Wave B / B3 | appliquée | `api_ip_rate_windows`, `claim_ip_rate_limit`, FORCE RLS |
+| Wave C | présente | orgs, membres, invitations, établissements, `is_org_member`, RPC 5/6-arg, suspension, billing org |
+| H1 | appliquée | `creations` FORCE RLS ; SELECT/DELETE limités au propriétaire (`owner_only`) |
+| H2 | appliquée | invitations FORCE RLS ; `authenticated` ne peut pas lire `token_hash` |
+
+Checkpoint image après Wave C : `record_image_creation(4)` **absent**. Les signatures 5 et 6 arguments sont **présentes**. L’application appelle `record_image_creation` via `callRecordRpc` (retry 6→5). Ne pas recréer la fonction 4-arg.
+
+### Production `syptbvgoahwbhxqotmdr` — gelée, migrations non appliquées
+
+Production n’a **pas** reçu B2, B3, Wave C, H1 ni H2 dans cette passe. Aucun SQL Production, aucun deploy, aucun Stripe LIVE. Les suivis Preview restent interdits sur Production sans ordre humain distinct.
+
+Procédure manuelle Preview (identité, checkpoints, rollback) : `docs/production-launch/preview-sql-apply-procedure.md`.
+
 ## Dépendances et ordre d’application (Preview uniquement)
 
-Aucun de ces fichiers n’est appliqué dans cette passe. GO humain obligatoire. Jamais Production.
+Les fichiers ci-dessous restent le chemin Preview. Sur Preview, B2, B3, H1 et H2 sont déjà appliqués : un inventaire T1 vrai se **saute**. GO humain obligatoire pour tout rejeu. Jamais Production.
 
 **Wave A (déjà le socle quotas / billing)**  
 Ne pas rejouer Wave A pour ces correctifs. Les migrations ci-dessous ne modifient pas `record_generation`, `usage_months`, `subscriptions` ni les grâces Stripe.
@@ -44,16 +68,20 @@ Rollback Wave B : `supabase/rollback-ip-rate-windows-v1.sql` s’il a été appl
 Si `add-organizations-v1.sql` est rejoué, réappliquer l’étape 4 : Wave C recrée `creations_select` org-membre.  
 Rollbacks : `rollback-harden-creations-select-owner-v1.sql`, `rollback-harden-org-invitations-select-v1.sql`.
 
-Vérifications lecture seule (après GO humain) :
+Vérifications lecture seule :
 
+- `supabase/verify-preview-migration-inventory-readonly.sql`
 - `supabase/verify-harden-creations-invitations-readonly.sql`
 - `supabase/verify-ip-rate-windows-readonly.sql`
 
-Tant que ces scripts ne sont pas appliqués :
+État Preview vérifié après B2/B3/H1/H2 :
 
-- un client PostgREST authentifié peut encore lire les créations d’un collègue (policy Wave C) et les `token_hash` d’invitation ;
-- les routes live Wave B répondent 503 au lieu d’utiliser un compteur mémoire.
+- `creations_select` / `creations_delete` : propriétaire uniquement ;
+- `authenticated` ne lit plus `token_hash` ;
+- FORCE RLS true sur `creations`, `organization_invitations`, tables calendrier, gardes API et IP.
+
+Ces constats catalogue ne remplacent pas un test live à deux comptes PostgREST.
 
 ## Hors de cette passe
 
-Confirm email / SMTP Production, pages légales, DNS, Wave B/C Production, Stripe LIVE, revue humaine de la PR #3, deploy Production.
+Confirm email / SMTP Production, pages légales, DNS, Wave B/C/H1/H2 Production, Stripe LIVE, revue humaine de la PR #3, deploy Production.
