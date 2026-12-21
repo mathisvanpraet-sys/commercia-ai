@@ -3,12 +3,14 @@
 -- NEVER apply on Production (syptbvgoahwbhxqotmdr).
 -- DO NOT APPLY without explicit human GO.
 -- Apply AFTER supabase/add-api-request-guards.sql (authenticated Wave B RPCs).
+-- Compatible with Wave A quotas and Wave C org tables: neither is modified.
+-- Rollback Preview: supabase/rollback-ip-rate-windows-v1.sql first, then
+-- supabase/rollback-api-request-guards-v1.sql.
 -- Does NOT modify plans, Stripe prices, usage_months, or record_generation.
 -- Safe to re-run (IF NOT EXISTS / CREATE OR REPLACE).
 -- Stores SHA-256 hashes of bucket+IP. Raw IP addresses are never written.
 -- Client-supplied numeric limits are ignored; ceilings live in SQL.
--- Rollback (Preview only): drop function public.claim_ip_rate_limit(text, text);
---   drop table public.api_ip_rate_windows;
+-- Rollback (Preview only, manual): supabase/rollback-ip-rate-windows-v1.sql
 
 begin;
 

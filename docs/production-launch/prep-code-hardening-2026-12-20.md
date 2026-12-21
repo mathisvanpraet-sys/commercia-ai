@@ -23,15 +23,26 @@ Production : gelée. Aucun merge, deploy, SQL distant, Stripe LIVE, DNS.
 - Feedback : `PGRST205` / fonction absente uniquement si `tester_feedback` ou le RPC est nommé.
 - `record_generation` / image / vidéo : retry 6→5 arguments si l’overload est absent ou ambigu. Les erreurs d’organisation (`organization selection required`) ne sont jamais rejouées en 5-arg `LIMIT 1`.
 - Wave B : rate-limit authentifié et IP persistants. Plus de fallback mémoire en chemin live. Magasin absent → 503.
+- Wave B SQL : `FORCE ROW LEVEL SECURITY` sur les 4 tables de garde ; `generate:videos` plafonné à 6/min.
 
-## SQL Preview non appliqué ici
+## Dépendances et ordre d’application (Preview uniquement)
 
-À appliquer seulement sur Preview, avec confirmation humaine, jamais sur Production :
+Aucun de ces fichiers n’est appliqué dans cette passe. GO humain obligatoire. Jamais Production.
 
-1. `supabase/add-api-request-guards.sql` (Wave B authentifié, déjà préparé)
-2. `supabase/add-ip-rate-windows-v1.sql` (Wave B IP)
-3. `supabase/harden-creations-select-owner-v1.sql`
-4. `supabase/harden-org-invitations-select-v1.sql`
+**Wave A (déjà le socle quotas / billing)**  
+Ne pas rejouer Wave A pour ces correctifs. Les migrations ci-dessous ne modifient pas `record_generation`, `usage_months`, `subscriptions` ni les grâces Stripe.
+
+**Wave B (gardes API)**  
+1. `supabase/add-api-request-guards.sql`  
+2. `supabase/add-ip-rate-windows-v1.sql`  
+Rollback Wave B : `supabase/rollback-ip-rate-windows-v1.sql` s’il a été appliqué, puis `supabase/rollback-api-request-guards-v1.sql`.
+
+**Wave C (organisations) puis durcissements d’accès**  
+3. Wave C déjà en place sur Preview : `supabase/add-organizations-v1.sql` (prérequis de `is_org_member` et `organization_invitations`).  
+4. `supabase/harden-creations-select-owner-v1.sql`  
+5. `supabase/harden-org-invitations-select-v1.sql` (exige Wave C : table invitations + `is_org_member`)  
+Si `add-organizations-v1.sql` est rejoué, réappliquer l’étape 4 : Wave C recrée `creations_select` org-membre.  
+Rollbacks : `rollback-harden-creations-select-owner-v1.sql`, `rollback-harden-org-invitations-select-v1.sql`.
 
 Vérifications lecture seule (après GO humain) :
 

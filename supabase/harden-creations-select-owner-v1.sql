@@ -4,6 +4,9 @@
 -- DO NOT APPLY without explicit human GO.
 -- Wave C add-organizations-v1.sql currently lets org members read colleagues' creations
 -- via PostgREST even though the Next.js API already scopes user_id.
+-- Compatible with Wave A quotas and Wave B API guards: neither is modified.
+-- Re-apply this file after any Wave C re-apply, because add-organizations-v1.sql
+-- recreates the org-member creations_select policy.
 -- This file does not delete rows, drop tables, or grant INSERT to authenticated.
 -- Rollback (Preview only, manual): supabase/rollback-harden-creations-select-owner-v1.sql
 -- Verify (readonly): supabase/verify-harden-creations-invitations-readonly.sql

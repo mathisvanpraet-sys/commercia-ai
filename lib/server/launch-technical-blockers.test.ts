@@ -20,6 +20,7 @@ test("prepared creations and invitation SQL stay Preview-only and never target P
     const sql = await read(rel);
     assert.match(sql, /Preview/i);
     assert.match(sql, /livffvwtlwlyrfqetbwz|commercia-ai-preview/);
+    assert.match(sql, /NEVER apply on Production/);
     assert.doesNotMatch(sql, /^\s*drop table/im);
     assert.doesNotMatch(sql, /^\s*truncate\s+/im);
   }

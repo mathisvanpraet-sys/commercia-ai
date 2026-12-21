@@ -1,9 +1,15 @@
 -- API request guards (rate limit, operation locks, idempotency, cost events).
--- Preview only: apply manually in the SQL Editor of commercia-ai-preview.
--- Does NOT touch Production unless you run it there.
--- Does NOT modify plans, Stripe prices, usage_months, usage_media_months,
--- subscriptions, record_generation, record_image_creation, or grace RPCs.
+-- Preview only: livffvwtlwlyrfqetbwz (commercia-ai-preview).
+-- NEVER apply on Production (syptbvgoahwbhxqotmdr).
+-- DO NOT APPLY without explicit human GO.
+-- Wave B authenticated guards. Compatible with Wave A quotas/RPCs: does not
+-- modify plans, Stripe prices, usage_months, usage_media_months, subscriptions,
+-- record_generation, record_image_creation, or grace RPCs.
+-- Independent of Wave C org tables. Apply IP companion AFTER this file:
+--   supabase/add-ip-rate-windows-v1.sql
 -- Safe to re-run (IF NOT EXISTS / CREATE OR REPLACE).
+-- Rollback (Preview only, manual): supabase/rollback-api-request-guards-v1.sql
+-- Verify companion IP/Wave B inventory: supabase/verify-ip-rate-windows-readonly.sql
 --
 -- Checklist before apply:
 --   1) Confirm project = commercia-ai-preview (not Production).
@@ -13,8 +19,10 @@
 -- Security notes:
 --   - All locals use v_* names to avoid PL/pgSQL column/variable collisions.
 --   - Rate-limit ceilings are fixed in SQL (client p_limit / p_window ignored).
+--   - generate:videos is capped at 6/min to match the application policy.
 --   - Cost events allowlist: only plv_background; window fixed at 3600s.
 --   - acquire_operation_lock uses pg_advisory_xact_lock for first-insert races.
+--   - RLS is enabled AND forced; clients have no table grants.
 
 begin;
 
@@ -80,6 +88,10 @@ alter table public.api_rate_windows enable row level security;
 alter table public.api_operation_locks enable row level security;
 alter table public.api_idempotency_keys enable row level security;
 alter table public.api_cost_events enable row level security;
+alter table public.api_rate_windows force row level security;
+alter table public.api_operation_locks force row level security;
+alter table public.api_idempotency_keys force row level security;
+alter table public.api_cost_events force row level security;
 
 revoke all on table public.api_rate_windows from public, anon, authenticated;
 revoke all on table public.api_operation_locks from public, anon, authenticated;
@@ -105,6 +117,14 @@ begin
   end if;
 
   -- Allowlist only. Client-supplied numeric limits are never trusted.
+  -- Video must stay aligned with lib/server/request-guard-policy.ts (6/min).
+  if v_bucket in ('generate:videos', 'image:videos') then
+    rate_limit := 6;
+    window_seconds := 60;
+    return next;
+    return;
+  end if;
+
   if v_bucket ~ '^(generate|image):[a-z0-9_-]{1,40}$' then
     rate_limit := 8;
     window_seconds := 60;

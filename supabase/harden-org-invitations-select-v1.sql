@@ -2,6 +2,8 @@
 -- Target: livffvwtlwlyrfqetbwz (commercia-ai-preview) only.
 -- NEVER apply on Production (syptbvgoahwbhxqotmdr) without an explicit human order.
 -- DO NOT APPLY without explicit human GO.
+-- Requires Wave C: public.organization_invitations and public.is_org_member.
+-- Compatible with Wave A quotas and Wave B API guards: neither is modified.
 -- The Next.js API already omits token_hash and uses the service role for invite writes.
 -- This file does not delete invitation rows or drop the table.
 -- Rollback (Preview only, manual): supabase/rollback-harden-org-invitations-select-v1.sql

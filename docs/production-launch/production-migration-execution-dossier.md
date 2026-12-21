@@ -55,6 +55,7 @@ Ordre canonique (identique à la répétition Preview 10/10) :
 | Generate texte (post-org) | `record_generation(..., uuid)` | 9 |
 | Images / PLV | `record_image_creation` + bucket | 5 (puis 9 pour 5-arg) |
 | Rate / idempotency | `api_*` + `claim_rate_limit` | 7 |
+| Preview IP limiter (not Production GO) | `api_ip_rate_windows` + `claim_ip_rate_limit` | after 7, Preview only |
 | Org bootstrap admin | tables org + **SERVICE_ROLE env** + grants | 8–10 + Vercel |
 
 ---

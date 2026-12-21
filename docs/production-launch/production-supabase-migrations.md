@@ -81,3 +81,17 @@ Full runbook: docs/production-launch/production-migration-execution-dossier.md
 ```
 
 Never `apply-preview-sql` against Prod.
+
+## Preview follow-ups (not part of the Production GO)
+
+These files stay Preview-only until a separate human Production order. They do not change Wave A `record_generation` / quotas.
+
+Apply on Preview after the matching wave, with explicit GO:
+
+1. After Wave B `add-api-request-guards.sql`: `add-ip-rate-windows-v1.sql`
+2. After Wave C `add-organizations-v1.sql`: `harden-creations-select-owner-v1.sql`, then `harden-org-invitations-select-v1.sql`
+3. Re-apply creations hardening if Wave C is replayed (it recreates org-member `creations_select`)
+
+Preview rollbacks: `rollback-ip-rate-windows-v1.sql`, `rollback-api-request-guards-v1.sql`, `rollback-harden-creations-select-owner-v1.sql`, `rollback-harden-org-invitations-select-v1.sql`.
+
+Readonly checks: `verify-ip-rate-windows-readonly.sql`, `verify-harden-creations-invitations-readonly.sql`. Full Preview order: `prep-code-hardening-2026-12-20.md`.
