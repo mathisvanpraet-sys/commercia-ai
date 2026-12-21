@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { authorizeCronRequest } from "@/lib/billing/cron-auth";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { NextResponse } from "next/server";
 
@@ -23,7 +23,7 @@ function previewOnly(): NextResponse | null {
     return NextResponse.json({ error: "bad_supabase_url" }, { status: 503 });
   }
   if (host !== PREVIEW_HOST) {
-    return NextResponse.json({ error: "refusing_non_preview_host", host }, { status: 403 });
+    return NextResponse.json({ error: "refusing_non_preview_host" }, { status: 403 });
   }
   return null;
 }
@@ -44,16 +44,14 @@ function isAllowedE2eEmail(email: string): boolean {
 }
 
 export async function POST(request: Request) {
-  const blocked = previewOnly();
-  if (blocked) return blocked;
   if (!authorizePreviewOps(request)) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }
+  const blocked = previewOnly();
+  if (blocked) return blocked;
 
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`ops:preview-auth-sync-password:${ip}`, 10, 3600)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
+  const limited = await enforceIpRateLimit(request, "ops:preview-auth-sync-password", "rate_limited");
+  if (limited) return limited;
 
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";

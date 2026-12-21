@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fetchAccount, type Account } from "@/lib/account";
+import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { calendarToCsv, calendarToPrintableHtml } from "@/lib/calendar/export";
@@ -21,6 +23,7 @@ import {
   type MarketingPost,
 } from "@/lib/calendar/types";
 import { PlanGate } from "@/components/plan-gate";
+import { textCreditConsumedNotice } from "@/lib/preview-copy";
 import { ToolIcon } from "@/components/tool-icon";
 import { readActiveEstablishment } from "@/lib/org/establishment-context";
 
@@ -31,6 +34,18 @@ const NETWORK_COLORS: Record<string, string> = {
   Facebook: "from-[#2563eb] to-[#1d4ed8]",
   TikTok: "from-[#22d3ee] to-[#111827]",
 };
+
+function subscribeClientClock() {
+  return () => {};
+}
+
+function readClientToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function readServerToday() {
+  return "";
+}
 
 function emptyBrief(shopName = "", startDate = ""): CalendarBrief {
   return {
@@ -48,7 +63,9 @@ function emptyBrief(shopName = "", startDate = ""): CalendarBrief {
 }
 
 export function CalendarWorkspace() {
+  const searchParams = useSearchParams();
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountLoaded, setAccountLoaded] = useState(false);
   const [brief, setBrief] = useState<CalendarBrief>(() => emptyBrief());
   const [calendar, setCalendar] = useState<MarketingCalendar | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -63,23 +80,28 @@ export function CalendarWorkspace() {
   const [sqlHint, setSqlHint] = useState("");
   const [assistNotes, setAssistNotes] = useState<string[]>([]);
   const [campaignName, setCampaignName] = useState("");
+  const clientToday = useSyncExternalStore(subscribeClientClock, readClientToday, readServerToday);
+  const commercePrefill =
+    searchParams.get("prefill") === "1" ? (searchParams.get("commerce")?.trim().slice(0, 80) ?? "") : "";
+
+  if (commercePrefill && !brief.companyName) {
+    setBrief((current) =>
+      current.companyName ? current : { ...current, companyName: commercePrefill },
+    );
+  }
 
   useEffect(() => {
-    // Client-only wall clock (prerender-safe).
-    const today = new Date().toISOString().slice(0, 10);
-    setBrief((current) => (current.startDate ? current : { ...current, startDate: today }));
-  }, []);
-
-  useEffect(() => {
-    fetchAccount().then((next) => {
-      setAccount(next);
-      if (next?.shopName) {
-        setBrief((current) => ({
-          ...current,
-          companyName: current.companyName || next.shopName,
-        }));
-      }
-    });
+    fetchAccount()
+      .then((next) => {
+        setAccount(next);
+        if (next?.shopName) {
+          setBrief((current) => ({
+            ...current,
+            companyName: current.companyName || next.shopName,
+          }));
+        }
+      })
+      .finally(() => setAccountLoaded(true));
   }, []);
 
   const selected = useMemo(
@@ -96,18 +118,15 @@ export function CalendarWorkspace() {
     });
   }, [calendar, filterNetwork, filterType]);
 
-  useEffect(() => {
-    if (!calendar) return;
-    const fallback =
-      calendar.brief.startDate ||
-      filteredPosts[0]?.date ||
-      new Date().toISOString().slice(0, 10);
-    setFocusDate((current) => current || fallback);
-  }, [calendar, filteredPosts]);
+  const effectiveFocusDate =
+    focusDate ||
+    calendar?.brief.startDate ||
+    filteredPosts[0]?.date ||
+    clientToday;
 
   const weekPosts = useMemo(() => {
-    if (!focusDate) return filteredPosts.slice(0, 7);
-    const start = new Date(`${focusDate}T12:00:00`);
+    if (!effectiveFocusDate) return filteredPosts.slice(0, 7);
+    const start = new Date(`${effectiveFocusDate}T12:00:00`);
     if (Number.isNaN(start.getTime())) return filteredPosts.slice(0, 7);
     const end = new Date(start);
     end.setDate(end.getDate() + 6);
@@ -116,15 +135,15 @@ export function CalendarWorkspace() {
       if (Number.isNaN(day.getTime())) return false;
       return day >= start && day <= end;
     });
-  }, [filteredPosts, focusDate]);
+  }, [filteredPosts, effectiveFocusDate]);
 
   const dayPosts = useMemo(() => {
-    if (!focusDate) return filteredPosts.slice(0, 1);
-    return filteredPosts.filter((post) => post.date === focusDate);
-  }, [filteredPosts, focusDate]);
+    if (!effectiveFocusDate) return filteredPosts.slice(0, 1);
+    return filteredPosts.filter((post) => post.date === effectiveFocusDate);
+  }, [filteredPosts, effectiveFocusDate]);
 
   function shiftFocus(days: number) {
-    const base = focusDate || new Date().toISOString().slice(0, 10);
+    const base = effectiveFocusDate || clientToday;
     const next = new Date(`${base}T12:00:00`);
     if (Number.isNaN(next.getTime())) return;
     next.setDate(next.getDate() + days);
@@ -145,13 +164,12 @@ export function CalendarWorkspace() {
     setError("");
     setInfo("");
     try {
-      const establishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch("/api/calendrier", {
+      const establishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch("/api/calendrier", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          brief,
+          brief: { ...brief, startDate: brief.startDate || clientToday },
           ...(establishmentId ? { establishmentId } : {}),
         }),
       });
@@ -161,9 +179,13 @@ export function CalendarWorkspace() {
       setSelectedId(data.calendar?.posts?.[0]?.id ?? null);
       setSqlHint(typeof data.sqlHint === "string" ? data.sqlHint : "");
       setInfo(
-        data.tablesReady
-          ? "Calendrier 30 jours généré · 1 crédit texte consommé."
-          : "Calendrier généré (stockage de secours). 1 crédit texte consommé.",
+        textCreditConsumedNotice(
+          account,
+          data.tablesReady
+            ? "Calendrier 30 jours généré · 1 crédit texte consommé."
+            : "Calendrier généré (stockage de secours). 1 crédit texte consommé.",
+          data.persisted === true || Boolean(data.calendar?.creationId),
+        ),
       );
       if (account && data.quotas?.text) {
         setAccount({
@@ -189,9 +211,8 @@ export function CalendarWorkspace() {
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(`/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`, {
+      const response = await orgFetch(`/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`, {
         method: "PATCH",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
@@ -217,11 +238,10 @@ export function CalendarWorkspace() {
 
   async function duplicatePost() {
     if (!calendar || !selected) return;
-    const response = await fetch(
+    const response = await orgFetch(
       `/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`,
       {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "duplicate" }),
       },
@@ -238,9 +258,9 @@ export function CalendarWorkspace() {
   async function deletePost() {
     if (!calendar || !selected) return;
     if (!window.confirm("Supprimer cette publication ?")) return;
-    const response = await fetch(
+    const response = await orgFetch(
       `/api/calendrier/${calendar.creationId || calendar.id}/posts/${selected.id}`,
-      { method: "DELETE", credentials: "same-origin" },
+      { method: "DELETE" },
     );
     const data = await response.json();
     if (!response.ok) {
@@ -253,9 +273,8 @@ export function CalendarWorkspace() {
 
   async function createCampaign() {
     if (!calendar || !campaignName.trim()) return;
-    const response = await fetch(`/api/calendrier/${calendar.creationId || calendar.id}/campaigns`, {
+    const response = await orgFetch(`/api/calendrier/${calendar.creationId || calendar.id}/campaigns`, {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: campaignName,
@@ -283,9 +302,8 @@ export function CalendarWorkspace() {
     const summary = calendar.posts
       .map((post) => `${post.date}|${post.network}|${post.contentType}|${post.subject}`)
       .join("\n");
-    const response = await fetch("/api/calendrier/assist", {
+    const response = await orgFetch("/api/calendrier/assist", {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "audit",
@@ -304,9 +322,8 @@ export function CalendarWorkspace() {
 
   async function improveSelected() {
     if (!selected) return;
-    const response = await fetch("/api/calendrier/assist", {
+    const response = await orgFetch("/api/calendrier/assist", {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "improve",
@@ -434,7 +451,7 @@ export function CalendarWorkspace() {
           <input
             type="date"
             className="field mt-2 text-sm"
-            value={brief.startDate}
+            value={brief.startDate || clientToday}
             onChange={(event) => setBrief({ ...brief, startDate: event.target.value })}
           />
         </label>
@@ -466,14 +483,16 @@ export function CalendarWorkspace() {
         {loading
           ? "Génération des 30 jours…"
           : lockedByOps
-            ? "Bientôt disponible"
+            ? "Indisponible pour le moment"
             : lockedByPlan
               ? `Réservé ${minPlanLabel("pro")}`
               : "Générer mon calendrier marketing"}
       </button>
       <p className="text-xs text-muted">
-        1 crédit texte par génération. Aucune publication automatique sur les réseaux. « Programmé » = planification
-        manuelle.
+        {account?.previewSimulation
+          ? "Simulation Preview : aucun crédit texte n'est débité. Aucune publication automatique sur les réseaux."
+          : "1 crédit texte par génération. Aucune publication automatique sur les réseaux."}{" "}
+        « Programmé » = planification manuelle.
       </p>
     </div>
   );
@@ -497,7 +516,9 @@ export function CalendarWorkspace() {
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-deep">
           {account
             ? `Offre ${planName(account.plan)} · texte ${account.quotas?.text.used ?? account.used} / ${account.quotas?.text.limit ?? account.limit}`
-            : "Connectez-vous pour générer un calendrier."}
+            : accountLoaded
+              ? "Connectez-vous pour générer un calendrier."
+              : "Chargement de votre offre…"}
         </p>
         {formLocked ? (
           <div className="mt-6">
@@ -549,7 +570,7 @@ export function CalendarWorkspace() {
                   <input
                     type="date"
                     className="field text-sm"
-                    value={focusDate}
+                    value={effectiveFocusDate}
                     onChange={(event) => setFocusDate(event.target.value)}
                   />
                 </label>

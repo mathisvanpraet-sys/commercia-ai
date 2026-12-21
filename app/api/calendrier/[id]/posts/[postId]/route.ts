@@ -13,6 +13,13 @@ import { NextResponse } from "next/server";
 
 type Params = { params: Promise<{ id: string; postId: string }> };
 
+function unauthorizedOrLocal(kind: "none" | "local" | "supabase") {
+  if (kind === "none") {
+    return NextResponse.json({ error: "Connectez-vous." }, { status: 401 });
+  }
+  return NextResponse.json({ error: "Compte Supabase requis." }, { status: 400 });
+}
+
 export async function PATCH(request: Request, { params }: Params) {
   const { id, postId } = await params;
   const body = await request.json().catch(() => null);
@@ -23,7 +30,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
   const context = await accountContext();
   if (context.kind !== "supabase") {
-    return NextResponse.json({ error: "Compte Supabase requis." }, { status: 400 });
+    return unauthorizedOrLocal(context.kind);
   }
   const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
   if ("error" in loaded) {
@@ -37,9 +44,10 @@ export async function PATCH(request: Request, { params }: Params) {
       context.authUser.id,
       postId,
       patch,
+      id,
     );
     if (error || !data) {
-      return NextResponse.json({ error: error?.message || "Publication introuvable." }, { status: 400 });
+      return NextResponse.json({ error: "Publication introuvable." }, { status: 400 });
     }
     const calendar = await loadCalendarFromTables(context.supabase, id, context.authUser.id);
     return NextResponse.json({ calendar, debited: false });
@@ -78,13 +86,19 @@ export async function DELETE(_request: Request, { params }: Params) {
   const { id, postId } = await params;
   const context = await accountContext();
   if (context.kind !== "supabase") {
-    return NextResponse.json({ error: "Compte Supabase requis." }, { status: 400 });
+    return unauthorizedOrLocal(context.kind);
   }
-  await ensureSupabaseAccount(context.supabase, context.authUser);
+  const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
 
   const fromTables = await loadCalendarFromTables(context.supabase, id, context.authUser.id);
   if (fromTables) {
-    await deletePostInTables(context.supabase, context.authUser.id, postId);
+    const removed = await deletePostInTables(context.supabase, context.authUser.id, postId, id);
+    if (removed.error) {
+      return NextResponse.json({ error: "Suppression impossible." }, { status: 400 });
+    }
     const calendar = await loadCalendarFromTables(context.supabase, id, context.authUser.id);
     return NextResponse.json({ calendar, debited: false });
   }
@@ -100,12 +114,15 @@ export async function DELETE(_request: Request, { params }: Params) {
     return NextResponse.json({ error: "Calendrier introuvable." }, { status: 404 });
   }
   calendar.posts = calendar.posts.filter((post) => post.id !== postId);
-  await updateCreationJsonFallback({
+  const saved = await updateCreationJsonFallback({
     supabase: context.supabase,
     userId: context.authUser.id,
     creationId: id,
     calendar,
   });
+  if (saved.error) {
+    return NextResponse.json({ error: saved.error }, { status: 400 });
+  }
   return NextResponse.json({ calendar, debited: false });
 }
 
@@ -119,9 +136,12 @@ export async function POST(request: Request, { params }: Params) {
 
   const context = await accountContext();
   if (context.kind !== "supabase") {
-    return NextResponse.json({ error: "Compte Supabase requis." }, { status: 400 });
+    return unauthorizedOrLocal(context.kind);
   }
-  await ensureSupabaseAccount(context.supabase, context.authUser);
+  const loaded = await ensureSupabaseAccount(context.supabase, context.authUser);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
 
   let calendar = await loadCalendarFromTables(context.supabase, id, context.authUser.id);
   let storage: "tables" | "creations" = "tables";
@@ -172,17 +192,20 @@ export async function POST(request: Request, { params }: Params) {
       status: copy.status,
     });
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: "Duplication impossible." }, { status: 400 });
     }
     calendar = await loadCalendarFromTables(context.supabase, id, context.authUser.id);
   } else {
     calendar.posts.push(copy);
-    await updateCreationJsonFallback({
+    const saved = await updateCreationJsonFallback({
       supabase: context.supabase,
       userId: context.authUser.id,
       creationId: id,
       calendar,
     });
+    if (saved.error) {
+      return NextResponse.json({ error: saved.error }, { status: 400 });
+    }
   }
 
   return NextResponse.json({ calendar, debited: false });

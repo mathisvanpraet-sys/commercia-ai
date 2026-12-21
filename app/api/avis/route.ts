@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, TEXT_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
@@ -13,17 +15,29 @@ import { parseAvisInput } from "@/lib/avis/validate";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { accountContext } from "@/lib/server/account-source";
 import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
+import {
   loadEstablishmentForUser,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
-import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createRequestGuard, isRequestGuardUnavailable, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
   assertQuota,
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { callRecordRpc } from "@/lib/server/record-generation-call";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
@@ -47,12 +61,12 @@ function extractOutputText(data: {
 
 async function callOpenAi(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-  if (apiKey.length < 20) {
+  if (!mustSimulateAiProvider() && apiKey.length < 20) {
     return { ok: false as const, error: "Aucune clé OpenAI configurée.", status: 503 };
   }
   let response: Response;
   try {
-    response = await fetch("https://api.openai.com/v1/responses", {
+    response = await openaiFetch("/v1/responses", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -110,7 +124,6 @@ export async function POST(request: Request) {
       [input.review, input.context, input.customerName].filter(Boolean).join("\n"),
     );
 
-    const forceDemo = body?.demo === true;
     const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
     guard = createRequestGuard({
       userId,
@@ -148,6 +161,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
+      if (!isEmailVerifiedForPaidAction(account)) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+      }
       const admin = account.isAdmin === true;
       if (!admin) {
         const gate = assertToolCallable(account.plan, TOOL);
@@ -169,6 +186,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let workingInput = { ...input };
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -191,10 +209,11 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       const used = account.used ?? 0;
       const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
-      const demo = !admin && (forceDemo || account.mode === "demo");
+      const demo = !admin && account.mode === "demo";
       const consumeQuota = shouldConsumeGenerationQuota({ demo, admin });
 
       if (consumeQuota && used >= limit) {
@@ -277,9 +296,15 @@ export async function POST(request: Request) {
       }
 
       if (!consumeQuota) {
+        const saved = await saveDemoCreationSupabase(
+          { userId, tool: TOOL, title, content },
+          { admin: adminClient },
+        );
         const payload = {
           kind: "avis" as const,
-          id: null,
+          id: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           title,
           input: workingInput,
           analysis,
@@ -307,17 +332,23 @@ export async function POST(request: Request) {
         p_content: content,
         p_demo: false,
       };
-      // Wave A = 4-arg record_generation. Only pass 5th arg when set (Wave C).
-      if (!admin && establishmentId) rpcArgs.p_establishment_id = establishmentId;
-      const { data, error } = await context.supabase.rpc(
+      if (!admin) {
+        attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
+      }
+      const { data, error } = await callRecordRpc(
+        context.supabase,
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
+        const classified = classifyRecordRpcError(
+          error,
+          "Enregistrement impossible. Aucun crédit n'a été validé.",
+        );
         return NextResponse.json(
-          { error: "Enregistrement impossible. Aucun crédit n'a été validé." },
-          { status: 400 },
+          { error: classified.error, code: classified.code },
+          { status: classified.status },
         );
       }
 
@@ -355,7 +386,7 @@ export async function POST(request: Request) {
         { status: 403 },
       );
     }
-    const demo = forceDemo || context.localUser.mode === "demo";
+    const demo = context.localUser.mode === "demo";
     const localConsume = shouldConsumeGenerationQuota({ demo });
     if (localConsume) {
       const quota = assertQuota(context.localUser.id);
@@ -418,9 +449,16 @@ export async function POST(request: Request) {
 
     if (!localConsume) {
       const account = publicUser(context.localUser);
+      const saved = await saveDemoCreationLocal({
+        userId: context.localUser.id,
+        tool: TOOL,
+        title,
+        content,
+      });
       const payload = {
         kind: "avis" as const,
-        id: null,
+        id: saved.id,
+        persisted: true as const,
         title,
         input,
         analysis: result.analysis,
@@ -460,6 +498,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
     console.error(error instanceof Error ? error.message : "avis_error");
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
     if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);

@@ -1,12 +1,18 @@
 import "server-only";
 import type { OrgAction } from "@/lib/org/permissions";
 import { accountContext } from "@/lib/server/account-source";
+import { readRequestedOrganizationId } from "@/lib/server/active-organization";
 import {
   ensureBusinessOrganization,
-  getMembershipForUser,
+  listMembershipsForUser,
   requireOrgAction,
+  resolveMembershipForUser,
 } from "@/lib/server/org";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -35,6 +41,9 @@ export async function withBusinessOrg(action: OrgAction) {
   if ("error" in loaded) {
     return { error: NextResponse.json({ error: loaded.error }, { status: loaded.status }) };
   }
+  if (!isEmailVerifiedForPaidAction(loaded.account)) {
+    return { error: NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 }) };
+  }
 
   const admin = createSupabaseAdminClient();
   if (!admin) {
@@ -46,8 +55,33 @@ export async function withBusinessOrg(action: OrgAction) {
     };
   }
 
-  const existing = await getMembershipForUser(admin, context.authUser.id);
-  if (!existing) {
+  const requested = await readRequestedOrganizationId();
+  const listed = await listMembershipsForUser(admin, context.authUser.id);
+  if (!listed.ok) {
+    return {
+      error: NextResponse.json(
+        { error: listed.error, code: listed.code },
+        { status: listed.status },
+      ),
+    };
+  }
+  if (listed.memberships.length > 0) {
+    const resolved = await resolveMembershipForUser(admin, context.authUser.id, requested);
+    if (!resolved.ok) {
+      if (!("none" in resolved && resolved.none)) {
+        return {
+          error: NextResponse.json(
+            {
+              error: resolved.error,
+              code: "code" in resolved ? resolved.code : undefined,
+              organizations: "organizations" in resolved ? resolved.organizations : undefined,
+            },
+            { status: resolved.status },
+          ),
+        };
+      }
+    }
+  } else {
     const ensured = await ensureBusinessOrganization(admin, {
       userId: context.authUser.id,
       plan: loaded.account.plan,
@@ -96,7 +130,12 @@ export async function withBusinessOrg(action: OrgAction) {
 
   const authorized = await requireOrgAction(admin, context.authUser.id, action);
   if (!authorized.ok) {
-    return { error: NextResponse.json({ error: authorized.error }, { status: authorized.status }) };
+    return {
+      error: NextResponse.json(
+        { error: authorized.error, code: authorized.code },
+        { status: authorized.status },
+      ),
+    };
   }
 
   return {

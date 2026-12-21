@@ -26,10 +26,24 @@ declare
   row_status text;
   row_grace timestamptz;
 begin
-  -- Authenticated callers may only resolve their own plan (IDOR guard).
-  -- service_role / nested SECURITY DEFINER with auth.uid() null still allowed for ops.
+  -- IDOR guard: authenticated callers may not resolve arbitrary users' plans.
+  -- Exceptions:
+  --   - auth.uid() null (service_role / nested ops)
+  --   - p_user_id = auth.uid()
+  --   - caller is org member and p_user_id is that org's billing_user_id
+  --     (required by record_generation 5-arg shared quotas)
   if auth.uid() is not null and p_user_id is distinct from auth.uid() then
-    raise exception 'forbidden';
+    if to_regclass('public.organization_members') is null
+       or to_regclass('public.organizations') is null
+       or not exists (
+         select 1
+         from public.organization_members m
+         join public.organizations o on o.id = m.organization_id
+         where m.user_id = auth.uid()
+           and o.billing_user_id = p_user_id
+       ) then
+      raise exception 'forbidden';
+    end if;
   end if;
 
   select s.plan, s.stripe_status, s.stripe_grace_expires_at

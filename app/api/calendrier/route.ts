@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, TEXT_QUOTAS } from "@/lib/billing/plan-access";
 import { planName } from "@/lib/catalog";
@@ -19,17 +21,29 @@ import { parseCalendarBrief } from "@/lib/calendar/validate";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { accountContext } from "@/lib/server/account-source";
 import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
+import {
   loadEstablishmentForUser,
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
-import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createRequestGuard, isRequestGuardUnavailable, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
   assertQuota,
   incrementUsage,
   publicUser,
 } from "@/lib/server/store";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { callRecordRpc } from "@/lib/server/record-generation-call";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { randomUUID } from "crypto";
@@ -39,12 +53,12 @@ const TOOL = "calendrier";
 
 async function callOpenAiCalendar(prompt: string) {
   const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-  if (apiKey.length < 20) {
+  if (!mustSimulateAiProvider() && apiKey.length < 20) {
     return { ok: false as const, error: "Aucune clé OpenAI configurée.", status: 503 };
   }
   let response: Response;
   try {
-    response = await fetch("https://api.openai.com/v1/responses", {
+    response = await openaiFetch("/v1/responses", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -99,6 +113,9 @@ export async function GET() {
   }
 
   const listed = await listCalendarsFromTables(context.supabase, context.authUser.id);
+  if (listed.error && !isMissingRelationError(listed.error)) {
+    return NextResponse.json({ error: "Lecture des calendriers impossible." }, { status: 500 });
+  }
   if (listed.error && isMissingRelationError(listed.error)) {
     const { data: creations } = await context.supabase
       .from("creations")
@@ -160,7 +177,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Connectez-vous pour générer un calendrier." }, { status: 401 });
     }
 
-    const forceDemo = body?.demo === true;
     const userId = context.kind === "supabase" ? context.authUser.id : context.localUser.id;
     guard = createRequestGuard({
       userId,
@@ -198,6 +214,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
+      if (!isEmailVerifiedForPaidAction(account)) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+      }
       const admin = account.isAdmin === true;
       if (!admin) {
         const gate = assertToolCallable(account.plan, TOOL);
@@ -219,6 +239,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let workingBrief = { ...brief };
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -246,10 +267,11 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       const used = account.used ?? 0;
       const limit = admin ? ADMIN_TEST_LIMIT : (account.limit ?? TEXT_QUOTAS[account.plan]);
-      const demo = !admin && (forceDemo || account.mode === "demo");
+      const demo = !admin && account.mode === "demo";
       const consumeQuota = shouldConsumeGenerationQuota({ demo, admin });
 
       if (consumeQuota && used >= limit) {
@@ -298,10 +320,25 @@ export async function POST(request: Request) {
       };
 
       if (!consumeQuota) {
+        const saved = await saveDemoCreationSupabase(
+          {
+            userId,
+            tool: TOOL,
+            title,
+            content: serializeCalendarSummary(tempCalendar),
+          },
+          { admin: adminClient },
+        );
         const demoPayload = {
-          calendar: tempCalendar,
+          calendar: {
+            ...tempCalendar,
+            id: saved?.id || tempCalendar.id,
+            creationId: saved?.id ?? null,
+          },
           usedFallback,
           tablesReady: false,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           quotas: {
             text: {
               used,
@@ -321,17 +358,23 @@ export async function POST(request: Request) {
         p_content: summaryContent,
         p_demo: false,
       };
-      // Wave A = 4-arg record_generation. Only pass 5th arg when set (Wave C).
-      if (!admin && establishmentId) rpcArgs.p_establishment_id = establishmentId;
-      const { data: recorded, error: recordError } = await context.supabase.rpc(
+      if (!admin) {
+        attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
+      }
+      const { data: recorded, error: recordError } = await callRecordRpc(
+        context.supabase,
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
       if (recordError) {
         if (idemKey) await guard.failIdempotent(idemKey);
+        const classified = classifyRecordRpcError(
+          recordError,
+          "Enregistrement impossible. Aucun crédit n'a été validé.",
+        );
         return NextResponse.json(
-          { error: "Enregistrement impossible. Aucun crédit n'a été validé." },
-          { status: 400 },
+          { error: classified.error, code: classified.code },
+          { status: classified.status },
         );
       }
       const creationId =
@@ -407,7 +450,7 @@ export async function POST(request: Request) {
         { status: 403 },
       );
     }
-    const demo = forceDemo || context.localUser.mode === "demo";
+    const demo = context.localUser.mode === "demo";
     const localConsume = shouldConsumeGenerationQuota({ demo });
     if (localConsume) {
       const quota = assertQuota(context.localUser.id);
@@ -450,9 +493,17 @@ export async function POST(request: Request) {
 
     if (!localConsume) {
       const account = publicUser(context.localUser);
+      const saved = await saveDemoCreationLocal({
+        userId: context.localUser.id,
+        tool: TOOL,
+        title,
+        content: serializeCalendarSummary(calendar),
+      });
+      calendar.creationId = saved.id;
       const demoLocalPayload = {
         calendar,
         tablesReady: false,
+        persisted: true as const,
         quotas: { text: account.quotas.text },
       };
       if (idemKey) await guard.completeIdempotent(idemKey, 200, demoLocalPayload);
@@ -480,6 +531,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
     console.error(error instanceof Error ? error.message : "calendrier_error");
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
     if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);

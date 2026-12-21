@@ -7,8 +7,10 @@ import { fetchAccount, fetchCreations, type Account, type Creation } from "@/lib
 import { isToolOperational } from "@/lib/billing/plan-access";
 import { minPlanLabel, planAllows, planName } from "@/lib/catalog";
 import { PlanGate } from "@/components/plan-gate";
+import { imageCreditConsumedNotice } from "@/lib/preview-copy";
 import { ToolIcon } from "@/components/tool-icon";
 import { readActiveEstablishment } from "@/lib/org/establishment-context";
+import { orgFetch, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { PLV_COMPOSITIONS, PLV_FONTS, type PlvCompositionId } from "@/lib/plv/compositions";
 import { frenchToIsoDate, isoToFrenchDate, validatePromotionDates } from "@/lib/plv/dates";
 import { formatsForSupport, resolvePlvFormat, PLV_FORMAT_OPTIONS } from "@/lib/plv/formats";
@@ -112,6 +114,7 @@ export function PlvWorkspace() {
   const [templateCategory, setTemplateCategory] = useState("Promotions");
   const [backgroundUrl, setBackgroundUrl] = useState("");
   const [backgroundPath, setBackgroundPath] = useState<string | null>(null);
+  const [localComposed, setLocalComposed] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [beforeUrl, setBeforeUrl] = useState("");
   const [showGuides, setShowGuides] = useState(false);
@@ -119,6 +122,7 @@ export function PlvWorkspace() {
   const [showBeforeAfter, setShowBeforeAfter] = useState(false);
   const [exportPreviewUrl, setExportPreviewUrl] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
+  const [accountLoaded, setAccountLoaded] = useState(false);
   const [history, setHistory] = useState<Creation[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -135,8 +139,9 @@ export function PlvWorkspace() {
   } | null>(null);
   const [proposeSuggestion, setProposeSuggestion] = useState<Record<string, string> | null>(null);
 
-  useEffect(() => {
-    if (searchParams.get("prefill") !== "1") return;
+  const prefillKey = searchParams.get("prefill") === "1" ? searchParams.toString() : "";
+  const [appliedPrefillKey, setAppliedPrefillKey] = useState("");
+  if (prefillKey && prefillKey !== appliedPrefillKey) {
     const patch: Partial<PlvFields> = {};
     for (const key of [
       "productName",
@@ -152,14 +157,14 @@ export function PlvWorkspace() {
       const value = searchParams.get(key);
       if (value) (patch as Record<string, string>)[key] = value.slice(0, 400);
     }
-    if (Object.keys(patch).length === 0) return;
-    setFields((current) => {
-      const next = { ...current, ...patch } as PlvFields;
+    setAppliedPrefillKey(prefillKey);
+    if (Object.keys(patch).length > 0) {
+      const next = { ...fields, ...patch } as PlvFields;
+      setFields(next);
       setLayout(buildDefaultPlvLayout(next));
-      return next;
-    });
-    setStep(2);
-  }, [searchParams]);
+      setStep(2);
+    }
+  }
 
   const format = resolvePlvFormat(fields.format) ?? resolvePlvFormat("A3 portrait")!;
   const exportDpi = estimateExportDpi(format);
@@ -198,21 +203,27 @@ export function PlvWorkspace() {
           companyName: current.companyName || nextAccount.shopName,
         }));
       }
+    }).finally(() => {
+      if (active) setAccountLoaded(true);
     });
     return () => {
       active = false;
     };
   }, []);
 
-  useEffect(() => {
-    if (!formatOptions.includes(fields.format)) {
-      setFields((current) => ({ ...current, format: formatOptions[0] ?? "A3 portrait" }));
-    }
-  }, [fields.format, formatOptions]);
+  const fallbackFormat = formatOptions[0] ?? "A3 portrait";
+  if (!formatOptions.includes(fields.format)) {
+    setFields((current) =>
+      formatOptions.includes(current.format) ? current : { ...current, format: fallbackFormat },
+    );
+  }
 
   const layoutRef = useRef(layout);
-  layoutRef.current = layout;
   const dragSnapshotRef = useRef<PlvLayout | null>(null);
+
+  useEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
 
   function pushHistory(next: PlvLayout) {
     setHistoryStack((stack) => [...stack.slice(-29), layoutRef.current]);
@@ -301,7 +312,15 @@ export function PlvWorkspace() {
   }
 
   useEffect(() => {
-    if (step >= 4) void refreshPreview();
+    if (step < 4) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void refreshPreview();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // refreshPreview closes over the latest render values listed below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, layout, backgroundUrl, fields.format, showGuides, showGrid]);
 
@@ -438,10 +457,9 @@ export function PlvWorkspace() {
     setInfo("");
     setSavedId(null);
     try {
-      const establishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch("/api/media/plv", {
+      const establishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch("/api/media/plv", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "background",
@@ -465,7 +483,12 @@ export function PlvWorkspace() {
           fontId: current.fontId,
         }));
       }
-      setInfo("Fond généré. Aucun crédit image débité tant que vous n'enregistrez pas l'affiche.");
+      setInfo(
+        account?.previewSimulation
+          ? "Fond de simulation Preview généré. Aucun crédit image n'est débité."
+          : "Fond généré. Aucun crédit image débité tant que vous n'enregistrez pas l'affiche.",
+      );
+      setLocalComposed(false);
       setStep(5);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Une erreur est survenue.");
@@ -474,9 +497,37 @@ export function PlvWorkspace() {
     }
   }
 
+  function composeWithoutAi() {
+    if (!dateValidation.ok) {
+      setError(dateValidation.error || "Dates invalides.");
+      return;
+    }
+    if (!discount.ok && discount.reason === "promo-higher") {
+      setError(discount.message);
+      return;
+    }
+    if (!fields.productName.trim() && !fields.adCopy.trim()) {
+      setError("Indiquez au minimum le produit ou le texte de l'affiche.");
+      return;
+    }
+    setError("");
+    setBackgroundUrl("");
+    setBackgroundPath(null);
+    setLocalComposed(true);
+    setLayout(buildDefaultPlvLayout(fields));
+    setHistoryStack([]);
+    setFutureStack([]);
+    setInfo(
+      "Composition locale sans IA. Prix, dates et textes restent exacts. Téléchargez PNG, JPEG ou PDF. Aucun crédit image n'est débité.",
+    );
+    setStep(5);
+  }
+
   async function regenerateBackground() {
     const confirmed = window.confirm(
-      "Régénérer le fond appelle OpenAI Images (coût fournisseur). Aucun crédit image Commercia n'est débité tant que vous n'enregistrez pas. Continuer ?",
+      account?.previewSimulation
+        ? "Régénérer le fond de simulation Preview. Aucun appel IA réel et aucun crédit image. Continuer ?"
+        : "Régénérer le fond appelle OpenAI Images (coût fournisseur). Aucun crédit image Commercia n'est débité tant que vous n'enregistrez pas. Continuer ?",
     );
     if (!confirmed) return;
     await generateBackground();
@@ -502,10 +553,9 @@ export function PlvWorkspace() {
         throw new Error("Fichier trop volumineux pour le stockage (max 5 Mo). Réduisez le format.");
       }
       const imageDataUrl = await blobToDataUrl(blob);
-      const establishmentId = readActiveEstablishment()?.id ?? null;
-      const response = await fetch("/api/media/plv", {
+      const establishmentId = readActiveEstablishment(readConfirmedOrganizationId())?.id ?? null;
+      const response = await orgFetch("/api/media/plv", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "save",
@@ -519,8 +569,13 @@ export function PlvWorkspace() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Enregistrement impossible.");
-      setSavedId(typeof data.id === "string" ? data.id : "ok");
-      setInfo("Affiche enregistrée · 1 crédit image consommé.");
+      const persisted = data.persisted === true || (typeof data.id === "string" && data.id.length > 0);
+      setSavedId(typeof data.id === "string" ? data.id : "");
+      setInfo(
+        persisted
+          ? imageCreditConsumedNotice(account, "Affiche enregistrée · 1 crédit image consommé.", true)
+          : imageCreditConsumedNotice(account, "Affiche générée, enregistrement bibliothèque incomplet.", false),
+      );
       if (account && data.quotas?.images) {
         setAccount({
           ...account,
@@ -591,9 +646,8 @@ export function PlvWorkspace() {
     setError("");
     setImproveSuggestions(null);
     try {
-      const response = await fetch("/api/media/plv/assist", {
+      const response = await orgFetch("/api/media/plv/assist", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "improve",
@@ -621,9 +675,8 @@ export function PlvWorkspace() {
     setError("");
     setProposeSuggestion(null);
     try {
-      const response = await fetch("/api/media/plv/assist", {
+      const response = await orgFetch("/api/media/plv/assist", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "propose",
@@ -678,6 +731,7 @@ export function PlvWorkspace() {
     setTemplateId(undefined);
     setBackgroundUrl("");
     setBackgroundPath(null);
+    setLocalComposed(false);
     setPreviewUrl("");
     setBeforeUrl("");
     setSavedId(null);
@@ -729,7 +783,7 @@ export function PlvWorkspace() {
               key={item.id}
               type="button"
               onClick={() => {
-                if (item.id <= 4 || backgroundUrl) setStep(item.id);
+                if (item.id <= 4 || backgroundUrl || localComposed) setStep(item.id);
               }}
               className={`rounded-full px-3 py-1.5 text-xs font-semibold tracking-wide transition ${
                 active ? "bg-accent text-white" : done ? "bg-accent-soft text-accent" : "bg-white/5 text-muted"
@@ -1189,8 +1243,11 @@ export function PlvWorkspace() {
             </p>
             {dateValidation.phrase ? <p className="mt-2">{dateValidation.phrase}</p> : null}
             <p className="mt-2">
-              L&apos;IA génère uniquement le fond. Prix et dates restent exacts. 1 crédit image est débité
-              seulement à l&apos;enregistrement.
+              Composez d&apos;abord l&apos;affiche sans IA : modèles, couleurs, prix et export imprimable.
+              Un fond généré reste facultatif
+              {account?.previewSimulation
+                ? " et, sur Preview, n'est qu'une simulation sans crédit débité."
+                : ". 1 crédit image n'est débité qu'à l'enregistrement d'un fond généré."}
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -1199,17 +1256,27 @@ export function PlvWorkspace() {
             </button>
             <button
               type="button"
+              onClick={composeWithoutAi}
+              disabled={formLocked || !dateValidation.ok}
+              className="btn-primary flex-1 disabled:opacity-60"
+            >
+              Composer sans IA
+            </button>
+            <button
+              type="button"
               onClick={generateBackground}
               disabled={loading || formLocked || !account || !dateValidation.ok}
-              className="btn-primary flex-1 disabled:opacity-60"
+              className="btn-secondary flex-1 disabled:opacity-60"
             >
               {loading
                 ? "Génération du fond…"
                 : lockedByOps
-                  ? "Bientôt disponible"
+                  ? "Indisponible pour le moment"
                   : lockedByPlan
                     ? `Réservé ${minPlanLabel("premium")}`
-                    : "Générer l'affiche"}
+                    : account?.previewSimulation
+                      ? "Fond de simulation Preview"
+                      : "Fond IA facultatif"}
             </button>
           </div>
         </div>
@@ -1217,7 +1284,7 @@ export function PlvWorkspace() {
 
       {step === 5 && (
         <div className="space-y-4">
-          <div className="sticky top-2 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] p-2 backdrop-blur-md">
+          <div className="sticky top-2 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--card)_92%,transparent)] p-2 backdrop-blur-md">
             <button type="button" onClick={undo} disabled={!historyStack.length} className="btn-secondary disabled:opacity-50">
               Annuler
             </button>
@@ -1232,7 +1299,7 @@ export function PlvWorkspace() {
               Réinitialiser
             </button>
             <p className="w-full text-[11px] text-muted sm:ml-auto sm:w-auto">
-              Ctrl/Cmd+Z · Y · Prix et dates restent exacts (overlay)
+              Annuler / rétablir · Prix et dates restent exacts (overlay)
             </p>
           </div>
 
@@ -1542,19 +1609,31 @@ export function PlvWorkspace() {
             <button
               type="button"
               onClick={saveCreation}
-              disabled={saving || !backgroundUrl}
+              disabled={saving || (!backgroundUrl && !localComposed) || localComposed}
               className="btn-primary w-full disabled:opacity-60 sm:flex-1 sm:w-auto"
             >
-              {saving ? "Enregistrement…" : savedId ? "Enregistré ✓" : "Enregistrer (1 crédit image)"}
+              {saving
+                ? "Enregistrement…"
+                : savedId
+                  ? "Enregistré ✓"
+                  : account?.previewSimulation
+                    ? "Enregistrer (simulation Preview)"
+                    : "Enregistrer (1 crédit image)"}
             </button>
-            <button
-              type="button"
-              onClick={regenerateBackground}
-              disabled={loading}
-              className="btn-secondary w-full disabled:opacity-60 sm:w-auto"
-            >
-              {loading ? "Régénération…" : "Régénérer le fond"}
-            </button>
+            {localComposed ? (
+              <p className="w-full text-xs leading-5 text-muted sm:w-auto">
+                Export local disponible. L&apos;enregistrement bibliothèque demande un fond généré ou simulé.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={regenerateBackground}
+                disabled={loading}
+                className="btn-secondary w-full disabled:opacity-60 sm:w-auto"
+              >
+                {loading ? "Régénération…" : "Régénérer le fond"}
+              </button>
+            )}
             <button type="button" onClick={prepareExportPreview} className="btn-secondary w-full sm:w-auto">
               Aperçu export
             </button>
@@ -1595,7 +1674,9 @@ export function PlvWorkspace() {
             ? account.isAdmin
               ? `Mode test administrateur · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0}`
               : `Offre ${planName(account.plan)} · images ${account.quotas?.images.used ?? 0} / ${account.quotas?.images.limit ?? 0}`
-            : "Connectez-vous pour générer une affiche."}
+            : accountLoaded
+              ? "Connectez-vous pour générer une affiche."
+              : "Chargement de votre offre…"}
         </p>
 
         {formLocked ? (

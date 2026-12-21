@@ -22,7 +22,7 @@ export function gateShopifyToolCall(input: {
       error:
         gate.reason === "plan"
           ? "Shopify est réservé à l'offre Business."
-          : "Shopify n'est pas opérationnel sur ce déploiement (app / secrets manquants).",
+          : "Shopify n'est pas disponible pour le moment.",
       readiness: SHOPIFY_INTEGRATION,
     },
     { status: gate.reason === "plan" ? 403 : 503 },

@@ -28,15 +28,19 @@ export async function POST(request: Request) {
   let revoked = 0;
   if (topic === "app/uninstalled" && shop) {
     const admin = createSupabaseAdminClient();
-    if (admin) {
-      const { data, error } = await admin
-        .from("shopify_connections")
-        .update({ revoked_at: new Date().toISOString() })
-        .eq("shop_domain", shop)
-        .is("revoked_at", null)
-        .select("id");
-      if (!error) revoked = data?.length ?? 0;
+    if (!admin) {
+      return NextResponse.json({ error: "Révocation Shopify indisponible." }, { status: 503 });
     }
+    const { data, error } = await admin
+      .from("shopify_connections")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("shop_domain", shop)
+      .is("revoked_at", null)
+      .select("id");
+    if (error) {
+      return NextResponse.json({ error: "Révocation Shopify impossible." }, { status: 503 });
+    }
+    revoked = data?.length ?? 0;
   }
 
   return NextResponse.json({

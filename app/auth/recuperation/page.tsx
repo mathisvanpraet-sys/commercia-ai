@@ -27,9 +27,10 @@ export default function AuthRecuperationPage() {
     async function run() {
       const search = parseRecuperationSearch(window.location.search);
       const hash = parseRecuperationHash(window.location.hash);
+      const type = search.type ?? hash.type;
 
       if (hasHashAuthError(hash)) {
-        window.location.replace(recuperationDestinationPath({ type: hash.type, ok: false }));
+        window.location.replace(recuperationDestinationPath({ type, ok: false }));
         return;
       }
 
@@ -49,7 +50,7 @@ export default function AuthRecuperationPage() {
         setStatus("Établissement de la session…");
         const supabase = createSupabaseBrowserClient();
         if (!supabase) {
-          window.location.replace(recuperationDestinationPath({ type: hash.type, ok: false }));
+          window.location.replace(recuperationDestinationPath({ type, ok: false }));
           return;
         }
 
@@ -60,7 +61,7 @@ export default function AuthRecuperationPage() {
           });
           if (cancelled) return;
           if (error) {
-            window.location.replace(recuperationDestinationPath({ type: hash.type, ok: false }));
+            window.location.replace(recuperationDestinationPath({ type, ok: false }));
             return;
           }
         } else {
@@ -71,17 +72,17 @@ export default function AuthRecuperationPage() {
         const { data, error: userError } = await supabase.auth.getUser();
         if (cancelled) return;
         if (userError || !data.user) {
-          window.location.replace(recuperationDestinationPath({ type: hash.type, ok: false }));
+          window.location.replace(recuperationDestinationPath({ type, ok: false }));
           return;
         }
 
         // Drop tokens from the address bar before continuing.
         window.history.replaceState(null, "", window.location.pathname);
-        window.location.replace(recuperationDestinationPath({ type: hash.type, ok: true }));
+        window.location.replace(recuperationDestinationPath({ type, ok: true }));
         return;
       }
 
-      window.location.replace(recuperationDestinationPath({ type: search.type ?? hash.type, ok: false }));
+      window.location.replace(recuperationDestinationPath({ type, ok: false }));
     }
 
     void run();

@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
-import { fetchAccount } from "@/lib/account";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { fetchAccount, logoutAccount } from "@/lib/account";
 
 const nav = [
   { href: "/#fonctionnalites", label: "Fonctionnalités" },
   { href: "/#avantages", label: "Avantages" },
   { href: "/#demo", label: "Démo" },
-  { href: "/#abonnements", label: "Abonnements" },
+  { href: "/tarifs", label: "Tarifs" },
+  { href: "/aide", label: "Aide" },
+  { href: "/guide", label: "Guide" },
+  { href: "/contact", label: "Contact" },
 ];
 
 type AuthState = "loading" | "guest" | "signed_in";
@@ -49,8 +51,7 @@ export function MarketingHeader() {
   }, []);
 
   async function signOut() {
-    const supabase = createSupabaseBrowserClient();
-    if (supabase) await supabase.auth.signOut();
+    await logoutAccount();
     window.location.assign("/");
   }
 
@@ -137,11 +138,11 @@ export function MarketingHeader() {
                   Tableau de bord
                 </Link>
                 <Link
-                  href="/outils"
+                  href="/studio/social"
                   className="min-h-11 rounded-xl px-3 py-3 font-medium text-ink hover:bg-white/5"
                   onClick={() => setOpen(false)}
                 >
-                  Mes outils
+                  Studios
                 </Link>
                 <Link
                   href="/parametres"

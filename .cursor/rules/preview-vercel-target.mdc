@@ -1,0 +1,16 @@
+# Preview Vercel targeting
+
+Local Vercel work in this repo must target only:
+
+- project: `commercia-free-opt-preview`
+- id: `prj_bcbshbKwdGErF1XnHrQ15gVcd3JK`
+
+Never run unnamed `vercel` / `npx vercel` from this directory. Bare Vercel CLI deploys, and a stale link can hit Production `commercia-ai` (`prj_CgPMiKG0BVKb7vBEAthen2ZsJ8xC`).
+
+Before any local Vercel command:
+
+1. Run `node scripts/assert-preview-vercel-target.mjs`
+2. Name the Preview project explicitly (`-p prj_bcbshbKwdGErF1XnHrQ15gVcd3JK`)
+3. Refuse deploy, redeploy, promote, rollback, env pull/add, and any Production target
+
+Do not deploy, unfreeze, or change remote Vercel settings unless a later mission explicitly authorizes it.

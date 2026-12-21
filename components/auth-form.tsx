@@ -19,13 +19,24 @@ function isUnconfirmedLoginError(message: string) {
 export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
   const searchParams = useSearchParams();
   const registering = mode === "inscription";
-  const nextPath = useMemo(() => safeNextPath(searchParams.get("next")), [searchParams]);
+  const nextPath = useMemo(() => {
+    const requested = safeNextPath(searchParams.get("next"));
+    const plan = searchParams.get("plan");
+    if (
+      requested === "/dashboard" &&
+      (plan === "premium" || plan === "pro" || plan === "business")
+    ) {
+      return `/tarifs?plan=${encodeURIComponent(plan)}`;
+    }
+    return requested;
+  }, [searchParams]);
   const confirmed = searchParams.get("confirme") === "1";
   const linkError = searchParams.get("erreur") === "lien";
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [error, setError] = useState(
     linkError ? "Ce lien est invalide ou a expiré. Demandez-en un nouveau ou reconnectez-vous." : "",
   );
@@ -59,7 +70,12 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
     setNeedsConfirmationResend(false);
     try {
       if (registering) {
-        const created = await registerAccount({ name, email, password });
+        if (!ageConfirmed) {
+          setError("L'inscription est réservée aux personnes de 18 ans ou plus.");
+          setLoading(false);
+          return;
+        }
+        const created = await registerAccount({ name, email, password, ageConfirmed: true });
         if (created.confirmationRequired) {
           setAwaitingConfirmation(true);
           setNotice(
@@ -117,8 +133,8 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
       </h1>
       <p className="mt-3 text-sm leading-6 text-muted">
         {registering
-          ? "Quelques secondes pour ouvrir votre espace commerçant. Offre Free : 5 textes / mois — activez le mode démo dans Paramètres pour essayer sans consommer vos crédits."
-          : "Retrouvez vos outils, votre offre et vos créations."}
+          ? "Créez votre espace en quelques secondes. Offre Free : découverte de la plateforme, 5 textes par mois. Après connexion, le tableau de bord vous guide vers votre première création."
+          : "Retrouvez vos studios, vos quotas et votre bibliothèque."}
       </p>
 
       <div className="mt-8 space-y-4">
@@ -160,6 +176,24 @@ export function AuthForm({ mode }: { mode: "connexion" | "inscription" }) {
             autoComplete={registering ? "new-password" : "current-password"}
           />
         </label>
+        {registering && (
+          <label className="flex items-start gap-3 text-sm leading-6 text-ink">
+            <input
+              required
+              type="checkbox"
+              checked={ageConfirmed}
+              onChange={(event) => setAgeConfirmed(event.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              J&apos;ai 18 ans ou plus. Les{" "}
+              <Link href="/conditions" className="font-medium text-accent hover:text-accent-deep">
+                conditions d&apos;utilisation
+              </Link>{" "}
+              restent un brouillon non opposable.
+            </span>
+          </label>
+        )}
       </div>
 
       {notice && (

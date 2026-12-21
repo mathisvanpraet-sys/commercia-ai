@@ -1,25 +1,33 @@
 import { authSignupRedirectTo } from "@/lib/auth/redirects";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
+import { withPreviewSimulation } from "@/lib/server/preview-account";
 import { appOrigin } from "@/lib/site";
+import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { accountFromAuthUser, authErrorMessage } from "@/lib/supabase/session-account";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`auth:register:${ip}`, 8, 3600)) {
-    return NextResponse.json(
-      { error: "Trop d'inscriptions depuis cette adresse. Réessayez plus tard." },
-      { status: 429 },
-    );
-  }
+  const limited = await enforceIpRateLimit(
+    request,
+    "auth:register",
+    "Trop d'inscriptions depuis cette adresse. Réessayez plus tard.",
+  );
+  if (limited) return limited;
 
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";
+  const ageConfirmed = body?.ageConfirmed === true;
 
+  if (!ageConfirmed) {
+    return NextResponse.json(
+      { error: "L'inscription est réservée aux personnes de 18 ans ou plus." },
+      { status: 400 },
+    );
+  }
   if (name.length < 2 || name.length > 80) {
     return NextResponse.json({ error: "Indiquez votre nom." }, { status: 400 });
   }
@@ -31,11 +39,13 @@ export async function POST(request: Request) {
   }
 
   const route = await createSupabaseRouteClient();
-  if (!route) {
+  const mailer = createAuthMailerClient();
+  if (!route || !mailer) {
     return NextResponse.json({ error: "L'inscription est indisponible pour le moment." }, { status: 503 });
   }
 
-  const { data, error } = await route.supabase.auth.signUp({
+  // Implicit mailer: confirmation links must work from Gmail without a PKCE verifier cookie.
+  const { data, error } = await mailer.auth.signUp({
     email,
     password,
     options: {
@@ -57,21 +67,25 @@ export async function POST(request: Request) {
             debugStatus: typeof error?.status === "number" ? error.status : null,
           }
         : {};
-    return route.applyCookies(
-      NextResponse.json(
-        { error: authErrorMessage(error?.code, error?.message ?? ""), ...previewDebug },
-        { status },
-      ),
+    return NextResponse.json(
+      { error: authErrorMessage(error?.code, error?.message ?? ""), ...previewDebug },
+      { status },
     );
   }
 
   if (!data.session) {
-    return route.applyCookies(
-      NextResponse.json({
-        account: accountFromAuthUser(data.user),
-        confirmationRequired: true,
-      })
-    );
+    return NextResponse.json({
+      account: withPreviewSimulation(accountFromAuthUser(data.user)),
+      confirmationRequired: true,
+    });
+  }
+
+  const { error: sessionError } = await route.supabase.auth.setSession({
+    access_token: data.session.access_token,
+    refresh_token: data.session.refresh_token,
+  });
+  if (sessionError) {
+    return NextResponse.json({ error: "L'inscription est indisponible pour le moment." }, { status: 503 });
   }
 
   const loaded = await ensureSupabaseAccount(route.supabase, data.user);
@@ -84,7 +98,7 @@ export async function POST(request: Request) {
 
   return route.applyCookies(
     NextResponse.json({
-      account: loaded.account,
+      account: withPreviewSimulation(loaded.account),
       confirmationRequired: false,
     })
   );

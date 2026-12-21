@@ -28,8 +28,8 @@ test("A — paiement réussi → activate Premium", () => {
   const decision = decideCheckoutSessionCompleted({
     paymentStatus: "paid",
     status: "complete",
-    clientReferenceId: "user_a",
-    metadataUserId: "user_a",
+    clientReferenceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    metadataUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     customerId: "cus_a",
     subscriptionId: "sub_a",
     subscriptionStatus: "active",

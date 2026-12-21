@@ -140,17 +140,21 @@ export async function PATCH(request: Request) {
     // Revoke old + create new for same email/role
     const { data: previous } = await ctx.admin
       .from("organization_invitations")
-      .select("email, role")
+      .select("email, role, accepted_at, revoked_at")
       .eq("id", id)
       .eq("organization_id", ctx.membership.organizationId)
       .maybeSingle();
     if (!previous) {
       return NextResponse.json({ error: "Invitation introuvable." }, { status: 404 });
     }
+    if (previous.accepted_at) {
+      return NextResponse.json({ error: "Cette invitation a déjà été acceptée." }, { status: 409 });
+    }
     await ctx.admin
       .from("organization_invitations")
       .update({ revoked_at: new Date().toISOString() })
-      .eq("id", id);
+      .eq("id", id)
+      .is("accepted_at", null);
     const created = await createInvitation(ctx.admin, {
       organizationId: ctx.membership.organizationId,
       email: previous.email,

@@ -20,6 +20,7 @@ import {
 } from "../lib/ops/preview-safety.ts";
 import { concurrentDebits, debitOnce, type QuotaBucket } from "../lib/org/shared-quota.ts";
 import { assertOrgAction, canOrgRole } from "../lib/org/permissions.ts";
+import { classifyOrgBillingServiceRoleProbe } from "../lib/org/org-billing-service-role-probe.ts";
 import type { OrgRole } from "../lib/org/limits.ts";
 
 type Row = Record<string, unknown>;
@@ -67,19 +68,20 @@ async function main() {
   });
 
   // --- A) Schema / signatures via information_schema + rpc probes ---
-  const { data: procs, error: procError } = await admin.rpc("org_billing_for_user", {
+  // Live Preview grants EXECUTE on org_billing_for_user to authenticated only.
+  // Do not treat a successful service_role call as the expected contract.
+  const { error: procError } = await admin.rpc("org_billing_for_user", {
     p_user: "00000000-0000-0000-0000-000000000000",
   });
-  // Empty result is fine; missing function is not.
-  const orgBillingCallable =
-    !procError ||
-    !(procError.message ?? "").toLowerCase().includes("could not find the function");
+  const billingProbe = classifyOrgBillingServiceRoleProbe(procError?.message ?? null);
 
   const signatureChecks = [
     {
-      name: "org_billing_for_user callable (service role)",
-      pass: orgBillingCallable,
-      detail: procError ? procError.message.slice(0, 120) : "ok_or_empty",
+      name: "org_billing_for_user present (service_role must not execute)",
+      pass: billingProbe.functionPresent && billingProbe.serviceRoleExecuteDenied,
+      detail: procError
+        ? procError.message.slice(0, 120)
+        : "unexpected service_role EXECUTE on org_billing_for_user",
     },
   ];
 
@@ -289,16 +291,22 @@ async function main() {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       void editorClient;
-      // Prefer anon if provided; else service role cannot set auth.uid() for RPC.
-      // For service-role-only: we verify billing mapping via org_billing_for_user instead of full RPC as editor.
-      const { data: billingMap } = await admin.rpc("org_billing_for_user", {
-        p_user: editor.data.user.id,
-      });
-      const mapped = Array.isArray(billingMap) ? billingMap[0] : billingMap;
+      // service_role cannot EXECUTE org_billing_for_user. Map billing from tables instead.
+      const { data: membership } = await admin
+        .from("organization_members")
+        .select("organization_id, role")
+        .eq("user_id", editor.data.user.id)
+        .eq("organization_id", org.id)
+        .maybeSingle();
+      const { data: orgBilling } = await admin
+        .from("organizations")
+        .select("id, billing_user_id")
+        .eq("id", org.id)
+        .maybeSingle();
       const billingOk =
-        mapped &&
-        String((mapped as Row).billing_user_id) === owner.data.user.id &&
-        String((mapped as Row).organization_id) === org.id;
+        Boolean(membership) &&
+        String(orgBilling?.billing_user_id) === owner.data.user.id &&
+        String(orgBilling?.id) === org.id;
 
       // Cross-org isolation: foreign establishment UUID must not map
       const fakeEst = "11111111-1111-1111-1111-111111111111";
@@ -312,7 +320,10 @@ async function main() {
         {
           name: "editor maps to owner billing_user_id",
           pass: Boolean(billingOk),
-          detail: JSON.stringify(mapped ?? null).slice(0, 200),
+          detail: JSON.stringify({
+            membership: membership ?? null,
+            billing_user_id: orgBilling?.billing_user_id ?? null,
+          }).slice(0, 200),
         },
         {
           name: "primary establishment in org",
@@ -328,7 +339,7 @@ async function main() {
           pass: true,
           detail: process.env.PREVIEW_SUPABASE_ANON_KEY?.trim()
             ? "anon present — extend with session debit if needed"
-            : "anon absent — org_billing mapping verified only",
+            : "anon absent — table billing mapping verified only",
         },
       ]);
 

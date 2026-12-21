@@ -119,6 +119,13 @@ test("créations — actions en chips tactiles", () => {
   assert.match(page, /grid grid-cols-2 gap-2/);
 });
 
+test("design studio — aperçu et formulaire empilables", () => {
+  const src = read("components/studio/design-workspace.tsx");
+  assert.match(src, /grid gap-6 lg:grid-cols-/);
+  assert.match(src, /flex flex-col gap-3 sm:flex-row/);
+  assert.match(src, /Télécharger le PNG/);
+});
+
 test("calendrier & avis — chips et actions pleine largeur mobile", () => {
   const calendar = read("components/calendar/calendar-workspace.tsx");
   const avis = read("components/avis/avis-workspace.tsx");

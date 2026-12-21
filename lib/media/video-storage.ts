@@ -107,14 +107,28 @@ export async function uploadCreationVideo(input: {
 export async function signCreationVideoUrl(
   supabase: SupabaseClient,
   path: string,
+  options?: { ownerUserId?: string },
 ): Promise<string | null> {
   if (!isPrivateVideoStoragePath(path)) return null;
+  if (options?.ownerUserId && !path.startsWith(`${options.ownerUserId}/`)) {
+    return null;
+  }
   const { data, error } = await supabase.storage
     .from(CREATION_VIDEOS_BUCKET)
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
   if (error || !data?.signedUrl) {
+    if (options?.ownerUserId && !path.startsWith(`${options.ownerUserId}/`)) {
+      return null;
+    }
     const admin = createSupabaseAdminClient();
     if (!admin) return null;
+    if (!options?.ownerUserId) {
+      console.error(
+        "creation_video_sign_failed",
+        JSON.stringify({ user: storageErrorInfo(error ?? {}), adminFallback: "refused_no_owner" }),
+      );
+      return null;
+    }
     const fallback = await admin.storage
       .from(CREATION_VIDEOS_BUCKET)
       .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
@@ -133,8 +147,12 @@ export async function signCreationVideoUrl(
   return data.signedUrl;
 }
 
-export async function deleteCreationVideo(path: string): Promise<boolean> {
+export async function deleteCreationVideo(
+  path: string,
+  ownerUserId?: string,
+): Promise<boolean> {
   if (!isPrivateVideoStoragePath(path)) return false;
+  if (ownerUserId && !path.startsWith(`${ownerUserId}/`)) return false;
   const admin = createSupabaseAdminClient();
   if (!admin) return false;
   const { error } = await admin.storage.from(CREATION_VIDEOS_BUCKET).remove([path]);

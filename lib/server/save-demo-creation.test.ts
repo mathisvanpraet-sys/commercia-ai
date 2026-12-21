@@ -21,6 +21,9 @@ describe("demo creation history (no quota debit)", () => {
     assert.doesNotMatch(src, /from\("usage_months"\)/);
     assert.match(src, /createSupabaseAdminClient/);
     assert.match(src, /without calling `record_generation`/);
+    assert.match(src, /admin_client_missing/);
+    assert.match(src, /insert_failed/);
+    assert.doesNotMatch(src, /grant insert on table public\.creations to authenticated/i);
   });
 
   it("generate route persists demo via saveDemoCreation* without consumeQuota RPC", () => {
@@ -30,9 +33,26 @@ describe("demo creation history (no quota debit)", () => {
     assert.match(src, /if \(!consumeQuota\)/);
     assert.match(src, /shouldConsumeGenerationQuota/);
     assert.match(src, /persisted:\s*Boolean\(saved\?\.id\)/);
+    assert.match(src, /persistReason/);
+    assert.match(src, /demoPersistSkipReason/);
     assert.match(src, /persisted:\s*true/);
     // Live path still uses record_generation with p_demo false
     assert.match(src, /p_demo:\s*false/);
+  });
+
+  it("avis and calendar Preview paths persist demo history without record_generation", () => {
+    const avis = read("app/api/avis/route.ts");
+    const calendar = read("app/api/calendrier/route.ts");
+    assert.match(avis, /if \(!consumeQuota\) \{[\s\S]*saveDemoCreationSupabase/);
+    assert.match(avis, /saveDemoCreationLocal/);
+    assert.match(calendar, /if \(!consumeQuota\) \{[\s\S]*saveDemoCreationSupabase/);
+    assert.match(calendar, /saveDemoCreationLocal/);
+    assert.match(avis, /persistReason/);
+    assert.match(calendar, /persistReason/);
+    assert.doesNotMatch(
+      avis.slice(avis.indexOf("if (!consumeQuota)"), avis.indexOf("record_generation")),
+      /record_generation/,
+    );
   });
 
   it("documents SQL alternative without requiring a migration now", () => {

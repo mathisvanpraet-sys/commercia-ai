@@ -6,9 +6,10 @@ import {
 } from "@/lib/billing/entitlements";
 import { mediaLimitsForPlan, quotaSlice } from "@/lib/billing/plan-access";
 import { getPlan } from "@/lib/catalog";
-import type { OrgRole } from "@/lib/org/limits";
 import { ADMIN_TEST_LIMIT, isVerifiedAdmin } from "@/lib/server/admin";
+import { listMembershipsForUser, resolveMembershipForUser } from "@/lib/server/org";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import { isMissingNamedRelation } from "@/lib/sql/missing-relation";
 
 function currentPeriod() {
   return new Date().toISOString().slice(0, 7);
@@ -100,12 +101,7 @@ export async function loadSupabaseAccount(
       .eq("period", period)
       .maybeSingle(),
   ]);
-  const mediaMissing =
-    mediaResult.error &&
-    (mediaResult.error.code === "42P01" ||
-      mediaResult.error.code === "PGRST205" ||
-      mediaResult.error.message?.toLowerCase().includes("does not exist") ||
-      mediaResult.error.message?.toLowerCase().includes("could not find the table"));
+  const mediaMissing = isMissingNamedRelation(mediaResult.error, "usage_media_months");
   const queryError =
     profileResult.error ??
     subscriptionResult.error ??
@@ -138,9 +134,7 @@ export async function loadSupabaseAccount(
       .maybeSingle();
     if (adminUsage.error) {
       // Table not migrated yet: still expose isAdmin, with empty test quota.
-      const missing =
-        adminUsage.error.code === "42P01" ||
-        adminUsage.error.message?.toLowerCase().includes("does not exist");
+      const missing = isMissingNamedRelation(adminUsage.error, "admin_test_usage");
       if (!missing) {
         return { error: failure(adminUsage.error, "Lecture du quota admin impossible."), status: 500 };
       }
@@ -182,18 +176,39 @@ export async function loadSupabaseAccount(
 
   // Shared org quotas: collaborators inherit the billing owner's plan + usage pool.
   const orgOverlay = await loadSharedOrgBilling(user.id, period);
-  if (orgOverlay) {
+  if (orgOverlay.kind === "unreadable") {
+    return { error: orgOverlay.error, status: 503 };
+  }
+  if (orgOverlay.kind === "org") {
+    const selfBilling = orgOverlay.organization.billingUserId === user.id;
+    // When the caller is the billing owner, prefer user-scoped usage reads
+    // (authenticated RLS). Admin/service_role may lack usage_months GRANTs
+    // and would otherwise overwrite a real count with 0.
     effective = {
       plan: orgOverlay.plan,
       billing: orgOverlay.billing,
-      used: orgOverlay.used,
-      imageUsed: orgOverlay.imageUsed,
-      videoUsed: orgOverlay.videoUsed,
+      used: selfBilling
+        ? (usageResult.data?.generation_count ?? orgOverlay.used)
+        : orgOverlay.used,
+      imageUsed: selfBilling
+        ? mediaMissing
+          ? 0
+          : (mediaResult.data?.image_count ?? orgOverlay.imageUsed)
+        : orgOverlay.imageUsed,
+      videoUsed: selfBilling
+        ? mediaMissing
+          ? 0
+          : (mediaResult.data?.video_count ?? orgOverlay.videoUsed)
+        : orgOverlay.videoUsed,
       organization: orgOverlay.organization,
     };
   }
 
   const limit = getPlan(effective.plan).generations;
+  const blocked = orgOverlay.kind === "blocked";
+  const used = blocked ? limit : effective.used;
+  const imageUsed = blocked ? mediaLimitsForPlan(effective.plan).images : effective.imageUsed;
+  const videoUsed = blocked ? mediaLimitsForPlan(effective.plan).videos : effective.videoUsed;
   return {
     account: {
       name: profile.name,
@@ -201,39 +216,55 @@ export async function loadSupabaseAccount(
       shopName: profile.shop_name,
       plan: effective.plan,
       mode: profile.mode,
-      used: effective.used,
+      used,
       limit,
-      remaining: Math.max(0, limit - effective.used),
+      remaining: blocked ? 0 : Math.max(0, limit - effective.used),
       emailVerified: Boolean(user.email_confirmed_at),
       isAdmin: false,
       billing: effective.billing,
-      quotas: buildQuotas(effective.plan, effective.used, effective.imageUsed, effective.videoUsed),
-      organization: effective.organization,
+      quotas: buildQuotas(effective.plan, used, imageUsed, videoUsed),
+      organization: blocked ? undefined : effective.organization,
+      orgBillingBlock: blocked
+        ? { status: orgOverlay.status, error: orgOverlay.error, code: orgOverlay.code }
+        : undefined,
     },
   };
 }
 
 async function loadSharedOrgBilling(userId: string, period: string) {
   const admin = createSupabaseAdminClient();
-  if (!admin) return null;
+  if (!admin) {
+    return { kind: "unreadable" as const, error: "Lecture des appartenances organisation impossible." };
+  }
 
-  const { data: membership } = await admin
-    .from("organization_members")
-    .select("organization_id, role")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (!membership) return null;
+  const listed = await listMembershipsForUser(admin, userId);
+  if (!listed.ok) {
+    return { kind: "unreadable" as const, error: listed.error };
+  }
+  if (listed.memberships.length === 0) return { kind: "personal" as const };
 
-  const { data: org } = await admin
-    .from("organizations")
-    .select("id, billing_user_id")
-    .eq("id", membership.organization_id)
-    .maybeSingle();
-  if (!org?.billing_user_id) return null;
+  const resolved = await resolveMembershipForUser(admin, userId);
+  if (!resolved.ok) {
+    if ("none" in resolved && resolved.none) return { kind: "personal" as const };
+    return {
+      kind: "blocked" as const,
+      status: resolved.status,
+      error: resolved.error,
+      code: "code" in resolved ? resolved.code : undefined,
+    };
+  }
 
-  const billingUserId = org.billing_user_id as string;
-  const [{ data: subscription }, { data: usage }, { data: media }] = await Promise.all([
+  const billingUserId = resolved.membership.billingUserId;
+  if (!billingUserId) {
+    return {
+      kind: "blocked" as const,
+      status: 404,
+      error: "Cette organisation est inaccessible.",
+      code: "organization_inaccessible",
+    };
+  }
+  const org = { id: resolved.membership.organizationId };
+  const [subscriptionResult, usageResult, mediaResult] = await Promise.all([
     admin
       .from("subscriptions")
       .select("plan, stripe_status, stripe_grace_expires_at, stripe_customer_id")
@@ -253,7 +284,50 @@ async function loadSharedOrgBilling(userId: string, period: string) {
       .maybeSingle(),
   ]);
 
-  if (!subscription || !isPlan(subscription.plan)) return null;
+  if (subscriptionResult.error) {
+    console.error(
+      JSON.stringify({
+        scope: "supabase.account",
+        event: "org_billing_subscription_read_failed",
+        code: subscriptionResult.error.code ?? null,
+      }),
+    );
+    return { kind: "unreadable" as const, error: "Lecture du compte organisation impossible." };
+  }
+
+  const subscription = subscriptionResult.data;
+  if (!subscription || !isPlan(subscription.plan)) {
+    return {
+      kind: "blocked" as const,
+      status: 404,
+      error: "Cette organisation est inaccessible.",
+      code: "organization_inaccessible",
+    };
+  }
+
+  // Do not coerce privilege failures to used=0 — that hides shared Business consumption.
+  if (usageResult.error) {
+    console.error(
+      JSON.stringify({
+        scope: "supabase.account",
+        event: "org_billing_usage_read_failed",
+        code: usageResult.error.code ?? null,
+      }),
+    );
+    return { kind: "unreadable" as const, error: "Lecture du quota organisation impossible." };
+  }
+
+  const mediaMissing = isMissingNamedRelation(mediaResult.error, "usage_media_months");
+  if (mediaResult.error && !mediaMissing) {
+    console.error(
+      JSON.stringify({
+        scope: "supabase.account",
+        event: "org_billing_media_usage_read_failed",
+        code: mediaResult.error.code ?? null,
+      }),
+    );
+    return { kind: "unreadable" as const, error: "Lecture du quota média organisation impossible." };
+  }
 
   const billing = buildBilling(subscription);
   const plan = effectivePlan({
@@ -263,14 +337,15 @@ async function loadSharedOrgBilling(userId: string, period: string) {
   });
 
   return {
+    kind: "org" as const,
     plan,
     billing,
-    used: usage?.generation_count ?? 0,
-    imageUsed: media?.image_count ?? 0,
-    videoUsed: media?.video_count ?? 0,
+    used: usageResult.data?.generation_count ?? 0,
+    imageUsed: mediaMissing ? 0 : (mediaResult.data?.image_count ?? 0),
+    videoUsed: mediaMissing ? 0 : (mediaResult.data?.video_count ?? 0),
     organization: {
       id: org.id as string,
-      role: membership.role as OrgRole,
+      role: resolved.membership.role,
       billingUserId,
       sharedQuotas: true as const,
     },

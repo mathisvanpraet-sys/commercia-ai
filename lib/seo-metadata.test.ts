@@ -20,8 +20,11 @@ test("public page titles omit brand suffix (template adds it)", () => {
     "app/mentions-legales/page.tsx",
     "app/confidentialite/page.tsx",
     "app/conditions/page.tsx",
+    "app/cgv/page.tsx",
     "app/cookies/page.tsx",
+    "app/guide/page.tsx",
     "app/tarifs/page.tsx",
+    "app/aide/page.tsx",
   ];
   for (const page of pages) {
     const src = read(page);
@@ -35,6 +38,22 @@ test("public page titles omit brand suffix (template adds it)", () => {
       /title:\s*"[^"]*— Commercia AI"/,
       `${page} should not hardcode — Commercia AI in title`,
     );
+  }
+});
+
+test("sitemap lists public marketing routes and omits noindex legal drafts", () => {
+  const src = read("app/sitemap.ts");
+  for (const path of ["/", "/tarifs", "/aide", "/guide", "/contact"]) {
+    assert.match(src, new RegExp(`"${path.replace("/", "\\/")}"`));
+  }
+  for (const path of [
+    "/mentions-legales",
+    "/confidentialite",
+    "/conditions",
+    "/cgv",
+    "/cookies",
+  ]) {
+    assert.doesNotMatch(src, new RegExp(`"${path.replace("/", "\\/")}"`));
   }
 });
 

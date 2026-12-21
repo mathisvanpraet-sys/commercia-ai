@@ -1,10 +1,18 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { mustSimulateAiProvider } from "@/lib/ai/runtime";
 import { assertToolCallable } from "@/lib/billing/plan-access";
 import { parseAssistImproved } from "@/lib/avis/parse";
 import { buildAvisAssistPrompt } from "@/lib/avis/prompt";
 import { detectSensitiveSituations } from "@/lib/avis/sensitive";
 import { AVIS_ASSIST_ACTIONS, type AvisAssistAction } from "@/lib/avis/types";
 import { accountContext } from "@/lib/server/account-source";
-import { createRequestGuard } from "@/lib/server/request-guard";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
+import { createRequestGuard, isRequestGuardUnavailable } from "@/lib/server/request-guard";
+import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
+import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -94,7 +102,6 @@ export async function POST(request: Request) {
   }
 
   const sensitive = detectSensitiveSituations([draft, review].filter(Boolean).join("\n"));
-  const forceDemo = body?.demo === true;
 
   let plan: string;
   let userId: string;
@@ -105,9 +112,12 @@ export async function POST(request: Request) {
     if ("error" in loaded) {
       return NextResponse.json({ error: loaded.error }, { status: loaded.status });
     }
+    if (!isEmailVerifiedForPaidAction(loaded.account)) {
+      return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+    }
     plan = loaded.account.plan;
     userId = context.authUser.id;
-    demo = forceDemo || loaded.account.mode === "demo";
+    demo = loaded.account.mode === "demo";
     if (loaded.account.isAdmin !== true) {
       const gate = assertToolCallable(loaded.account.plan, TOOL);
       if (!gate.ok) {
@@ -122,10 +132,18 @@ export async function POST(request: Request) {
         );
       }
     }
+    const orgGate = await gateOrgGeneration({
+      adminClient: createSupabaseAdminClient(),
+      userId,
+      account: loaded.account,
+    });
+    if (!orgGate.ok) {
+      return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
+    }
   } else {
     plan = context.localUser.plan;
     userId = context.localUser.id;
-    demo = forceDemo || context.localUser.mode === "demo";
+    demo = context.localUser.mode === "demo";
     const gate = assertToolCallable(context.localUser.plan, TOOL);
     if (!gate.ok) {
       return NextResponse.json(
@@ -139,7 +157,18 @@ export async function POST(request: Request) {
     userId,
     supabase: context.kind === "supabase" ? context.supabase : null,
   });
-  const allowed = await guard.claimRateLimit("avis:assist", 20, 60);
+  let allowed = false;
+  try {
+    allowed = await guard.claimRateLimit("avis:assist", 20, 60);
+  } catch (error) {
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
+    throw error;
+  }
   if (!allowed) {
     return NextResponse.json({ error: "Limite atteinte. Patientez une minute." }, { status: 429 });
   }
@@ -150,9 +179,9 @@ export async function POST(request: Request) {
 
   if (!demo) {
     const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
-    if (apiKey.length >= 20) {
+    if (mustSimulateAiProvider() || apiKey.length >= 20) {
       try {
-        const response = await fetch("https://api.openai.com/v1/responses", {
+        const response = await openaiFetch("/v1/responses", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${apiKey}`,

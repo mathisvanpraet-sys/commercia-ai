@@ -1,7 +1,14 @@
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { createSupabaseRouteClient } from "@/lib/supabase/route";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  const limited = await enforceIpRateLimit(
+    request,
+    "auth:reset",
+    "Trop de tentatives. Réessayez plus tard.",
+  );
+  if (limited) return limited;
   const body = await request.json().catch(() => null);
   const password = typeof body?.password === "string" ? body.password : "";
   if (password.length < 8 || password.length > 100) {

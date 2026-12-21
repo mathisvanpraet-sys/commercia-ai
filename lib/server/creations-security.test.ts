@@ -40,6 +40,21 @@ describe("creations isolation + demo debit safety", () => {
     assert.match(org, /is_org_member\(organization_id\)/);
   });
 
+  it("prepared hardening restores owner-only creations SELECT and hides invitation token_hash", () => {
+    const creations = read("supabase/harden-creations-select-owner-v1.sql");
+    const invitations = read("supabase/harden-org-invitations-select-v1.sql");
+    assert.match(creations, /NEVER apply on Production/);
+    assert.match(creations, /livffvwtlwlyrfqetbwz/);
+    assert.match(creations, /using \(user_id = \(select auth\.uid\(\)\)\)/);
+    assert.doesNotMatch(creations, /is_org_member/);
+    assert.match(invitations, /token_hash/);
+    assert.match(invitations, /grant select \(\s*id,/);
+    assert.doesNotMatch(
+      invitations,
+      /grant select \([\s\S]*token_hash[\s\S]*\) on table public\.organization_invitations to authenticated/,
+    );
+  });
+
   it("saveDemoCreation forces owner user_id and demo=true without RPC debit", () => {
     const src = read("lib/server/save-demo-creation.ts");
     assert.match(src, /assertOwnerId\(input\.userId\)/);
@@ -62,6 +77,7 @@ describe("creations isolation + demo debit safety", () => {
   it("duplicate API ownership-checks before service-role insert", () => {
     const src = read("app/api/creations/[id]/duplicate/route.ts");
     assert.match(src, /context\.authUser\.id/);
+    assert.match(src, /\.eq\("user_id", context\.authUser\.id\)/);
     assert.match(src, /user_id:\s*context\.authUser\.id/);
     assert.match(src, /createSupabaseAdminClient/);
   });
@@ -69,12 +85,35 @@ describe("creations isolation + demo debit safety", () => {
   it("DELETE creation requires owner user_id filter on supabase path", () => {
     const src = read("app/api/creations/[id]/route.ts");
     assert.match(src, /\.eq\("user_id", context\.authUser\.id\)/);
+    assert.match(
+      src,
+      /\.select\("id, content, user_id"\)[\s\S]*\.eq\("id", id\)[\s\S]*\.eq\("user_id", context\.authUser\.id\)/,
+    );
+    assert.match(src, /existing\.user_id !== context\.authUser\.id/);
+    const readIdx = src.indexOf('.select("id, content, user_id")');
+    const parseIdx = src.indexOf("parseVideoContent(existing.content");
+    assert.ok(readIdx >= 0 && parseIdx > readIdx);
   });
 
   it("demo mode never consumes free quota (unit)", () => {
-    assert.equal(shouldConsumeGenerationQuota({ demo: true }), false);
-    assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: false }), false);
-    assert.equal(shouldConsumeGenerationQuota({ demo: false }), true);
+    const prevEnv = process.env.VERCEL_ENV;
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevPublic = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    process.env.VERCEL_ENV = "production";
+    process.env.SUPABASE_URL = "https://syptbvgoahwbhxqotmdr.supabase.co";
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    try {
+      assert.equal(shouldConsumeGenerationQuota({ demo: true }), false);
+      assert.equal(shouldConsumeGenerationQuota({ demo: true, admin: false }), false);
+      assert.equal(shouldConsumeGenerationQuota({ demo: false }), true);
+    } finally {
+      if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+      else process.env.VERCEL_ENV = prevEnv;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevPublic === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevPublic;
+    }
   });
 
   it("proposal SQL is Preview-gated and does not grant insert to authenticated", () => {

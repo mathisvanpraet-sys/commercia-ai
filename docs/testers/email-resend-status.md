@@ -1,33 +1,32 @@
 # État Resend / SMTP Auth — soft-launch testeurs
 
-**Date audit :** 2026-12-17  
-**Règle :** aucune valeur secrète affichée ; aucun e-mail client envoyé depuis cet audit.
+**Date audit :** 2026-12-18  
+**Périmètre :** Preview `livffvwtlwlyrfqetbwz`  
+**Règle :** aucune valeur secrète affichée ; aucun e-mail commerçant envoyé.
 
-## Synthèse
+## Synthèse Preview
 
 | Élément | État | Impact testeurs |
 | --- | --- | --- |
-| Domaine Resend `commercia-ai.com` | Vérifié (docs ops) | Prêt pour SMTP custom |
-| Custom SMTP Supabase Prod | **OFF** (volontaire) | Auth utilise le mailer Supabase par défaut |
-| `AUTH_RECOVERY_SENDS_ENABLED` Prod | **unset** | Mot de passe oublié → **503** attendu |
-| Confirmation d’inscription | Via Supabase Auth (Confirm email ON) | Peut arriver ; spam possible |
-| E-mails « bienvenue » app | Pas de mailer marketing Resend dédié au signup | Ne pas attendre un welcome marketing |
-| App `MAIL_FROM` / `RESEND_API_KEY` | Noms présents côté Prod (checklist) | Contact / app mail post-SMTP |
+| Custom SMTP Preview | **ON** (Resend, port 465) | Confirmation et reset partent de `Commercia AI <noreply@commercia-ai.com>` |
+| Confirm email | ON | Inscription exige le clic e-mail |
+| `AUTH_RECOVERY_SENDS_ENABLED` Preview | Actif (forgot live 200) | « Mot de passe oublié » disponible sur Preview |
+| Liens e-mail | Implicit (pas `pkce_`) après correctif mailer | Clic Gmail peut établir la session |
+| Production SMTP / recovery | Hors scope — ne pas modifier | Prod inchangée |
 
-## Comportements API
+## Comportements API Preview
 
-- `POST /api/auth/register` → `confirmationRequired: true` si pas de session (Confirm email).
+- `POST /api/auth/register` → `confirmationRequired: true` si pas de session.
 - `POST /api/auth/verification` → renvoi confirmation (anti-énumération si non connecté).
-- `POST /api/auth/forgot` → bloqué tant que `AUTH_RECOVERY_SENDS_ENABLED` ≠ 1.
+- `POST /api/auth/forgot` → 200 `via: supabase_auth_smtp_implicit` lorsque le flag recovery est actif.
 
-## Test d’envoi contrôlé (préparé, **non exécuté** sans GO)
+## Tests exécutés (boîte interne)
 
-1. Adresse **uniquement** : boîte jetable / inbox interne du propriétaire (jamais un commerçant).
-2. Prérequis : SMTP Resend ON sur Supabase **Preview** d’abord, redirect URLs OK.
-3. Ensuite seulement : `AUTH_RECOVERY_SENDS_ENABLED=1` sur Preview.
-4. Script existant : `scripts/preview-auth-email-real-test.mjs` (si présent) ou flux manuel inscription → vérifier réception.
-5. Prod : **interdit** d’activer SMTP / recovery flag sans GO + dégel + redeploy.
+1. Confirmation : e-mail reçu (modèle français Commercia AI), compte confirmé, redirection tableau de bord.
+2. Recovery : e-mail reçu (modèle français Commercia AI), clic → `/reinitialiser`, mot de passe mis à jour, reconnexion 200.
+
+Les modèles Auth Preview (confirmation, reset, changement de mot de passe, notifications de compte) ont été traduits et appliqués sur `livffvwtlwlyrfqetbwz` uniquement. Aucune campagne d’envoi n’a été déclenchée pour cette traduction.
 
 ## Message testeurs
 
-> La confirmation d’e-mail peut être demandée. Le « mot de passe oublié » peut être temporairement indisponible pendant le soft-launch — ce n’est pas un bug de votre boîte.
+> Créez un compte, confirmez l’e-mail reçu (vérifiez les indésirables). « Mot de passe oublié » est disponible sur cet environnement Preview.

@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { ToolIcon } from "@/components/tool-icon";
 import {
   fetchAccountDetailed,
   fetchCreations,
@@ -12,8 +12,9 @@ import {
   type Creation,
 } from "@/lib/account";
 import { isToolOperational } from "@/lib/billing/plan-access";
-import { getPlan, getTool, listedTools, minPlanLabel, planAllows, planName } from "@/lib/catalog";
-import { NAV_CATEGORIES, toolsForCategory } from "@/lib/navigation";
+import { getPlan, getTool, planAllows, planName } from "@/lib/catalog";
+import { STUDIOS } from "@/lib/studios";
+import { StudioCard } from "@/components/studio/studio-card";
 
 function quotaPercent(used: number, limit: number) {
   if (limit <= 0) return 0;
@@ -39,8 +40,8 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
   }
   if (textRemaining > 0 && !usedTools.has("instagram")) {
     tips.push({
-      text: "Préparez un post Instagram (aucune publication automatique sur les réseaux).",
-      href: "/outils/instagram",
+      text: "Ouvrez Social Studio pour préparer une publication (aucune publication automatique).",
+      href: "/studio/social",
     });
   }
   if (
@@ -52,9 +53,14 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
     tips.push({ text: "Répondez plus vite aux avis clients (Premium).", href: "/outils/avis" });
   }
   if (planAllows(account.plan, "pro") && isToolOperational("calendrier") && !usedTools.has("calendrier")) {
-    tips.push({ text: "Planifiez 30 jours avec le calendrier marketing (Pro).", href: "/outils/calendrier" });
+    tips.push({ text: "Planifiez 30 jours avec le calendrier marketing (Pro).", href: "/studio/calendar" });
   }
-  if (account.mode === "demo" && !account.isAdmin) {
+  if (account.previewSimulation) {
+    tips.push({
+      text: "Preview : simulations uniquement. Aucun appel IA réel, aucun crédit débité, aucun paiement demandé.",
+      href: "/aide",
+    });
+  } else if (account.mode === "demo" && !account.isAdmin) {
     tips.push({
       text: "Mode démo : textes d'exemple sans OpenAI et sans débit de crédits. Passez en mode réel dans Paramètres.",
       href: "/parametres",
@@ -67,10 +73,12 @@ function buildSuggestions(account: Account | null, creations: Creation[]) {
 }
 
 export default function Dashboard() {
+  const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountUnavailable, setAccountUnavailable] = useState(false);
   const [creations, setCreations] = useState<Creation[]>([]);
+  const [creationsLoaded, setCreationsLoaded] = useState(false);
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalError, setPortalError] = useState("");
 
@@ -85,7 +93,17 @@ export default function Dashboard() {
       .finally(() => {
         if (active) setAccountLoading(false);
       });
-    fetchCreations().then(setCreations).catch(() => setCreations([]));
+    fetchCreations()
+      .then((items) => {
+        if (!active) return;
+        setCreations(items);
+      })
+      .catch(() => {
+        if (active) setCreations([]);
+      })
+      .finally(() => {
+        if (active) setCreationsLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -103,20 +121,17 @@ export default function Dashboard() {
 
   const suggestions = useMemo(() => buildSuggestions(account, creations), [account, creations]);
   const recentActivity = creations.slice(0, 6);
-  const favoriteTools = listedTools()
-    .filter((tool) => {
-      if (!isToolOperational(tool.slug)) return false;
-      if (!account) return true;
-      if (account.isAdmin) return true;
-      return planAllows(account.plan, tool.minPlan);
-    })
-    .slice(0, 6);
+  const favoriteStudios = STUDIOS.filter((studio) => studio.id !== "intelligence").slice(0, 6);
 
   const shopLabel = account?.shopName?.trim() || account?.name || "votre commerce";
 
   async function manageSubscription() {
+    if (account?.previewSimulation) {
+      router.push("/tarifs");
+      return;
+    }
     if (!account?.billing?.hasCustomer) {
-      window.location.assign("/tarifs");
+      router.push("/tarifs");
       return;
     }
     setPortalError("");
@@ -158,36 +173,42 @@ export default function Dashboard() {
             </p>
           </div>
           <div className="mobile-actions w-full lg:w-auto">
-            <Link href="/outils/instagram" className="btn-primary w-full sm:w-auto">
-              Nouvelle publication
+            <Link href="/studio/social" className="btn-primary w-full sm:w-auto">
+              Ouvrir Social Studio
             </Link>
             {canImages ? (
               <>
-                <Link href="/outils/visuels" className="btn-secondary w-full sm:w-auto">
-                  Créer un visuel
+                <Link href="/studio/design" className="btn-secondary w-full sm:w-auto">
+                  Design Studio
                 </Link>
-                <Link href="/outils/plv" className="btn-secondary w-full sm:w-auto">
-                  Affiches & PLV
+                <Link href="/studio/plv" className="btn-secondary w-full sm:w-auto">
+                  PLV Studio
                 </Link>
               </>
             ) : (
               <>
-                <Link href="/outils/facebook" className="btn-secondary w-full sm:w-auto">
-                  Post Facebook
+                <Link href="/studio/design" className="btn-secondary w-full sm:w-auto">
+                  Découvrir les visuels
                 </Link>
-                <Link href="/outils/descriptions" className="btn-secondary w-full sm:w-auto">
-                  Description produit
+                <Link href="/tarifs" className="btn-secondary w-full sm:w-auto">
+                  Voir Premium
                 </Link>
               </>
             )}
-            <button
-              type="button"
-              onClick={manageSubscription}
-              disabled={portalBusy}
-              className="btn-secondary w-full sm:w-auto disabled:opacity-60"
-            >
-              {portalBusy ? "Ouverture…" : "Gérer l'abonnement"}
-            </button>
+            {!account ? null : account.previewSimulation ? (
+              <Link href="/tarifs" className="btn-secondary w-full sm:w-auto">
+                Voir les formules
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={manageSubscription}
+                disabled={portalBusy}
+                className="btn-secondary w-full sm:w-auto disabled:opacity-60"
+              >
+                {portalBusy ? "Ouverture…" : "Gérer l'abonnement"}
+              </button>
+            )}
             {account && (account.isAdmin || planAllows(account.plan, "business")) ? (
               <>
                 <Link href="/etablissements" className="btn-secondary w-full sm:w-auto">
@@ -196,8 +217,8 @@ export default function Dashboard() {
                 <Link href="/parametres/equipe" className="btn-secondary w-full sm:w-auto">
                   Équipe
                 </Link>
-                <Link href="/marketing" className="btn-secondary w-full sm:w-auto">
-                  Campagnes
+                <Link href="/business" className="btn-secondary w-full sm:w-auto">
+                  Business Center
                 </Link>
               </>
             ) : null}
@@ -209,30 +230,89 @@ export default function Dashboard() {
           </p>
         )}
 
+        {account && creationsLoaded && creations.length === 0 ? (
+          <section className="mt-8 rounded-[1.5rem] border border-accent/30 bg-accent-soft/40 p-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">Première création</p>
+            <h2 className="mt-2 font-display text-3xl tracking-tight">Votre première création en 3 étapes</h2>
+            <ol className="mt-4 space-y-3 text-sm leading-6 text-ink">
+              <li>
+                <strong>1.</strong> Indiquez le nom de votre commerce dans{" "}
+                <Link href="/parametres" className="font-semibold text-electric">
+                  Paramètres
+                </Link>{" "}
+                (optionnel, mais plus clair).
+              </li>
+              <li>
+                <strong>2.</strong> Ouvrez Social Studio, puis un visuel ou un texte d&apos;accompagnement.
+                Les générateurs texte restent disponibles, en second plan.
+              </li>
+              <li>
+                <strong>3.</strong> Relisez le résultat, puis retrouvez-le dans{" "}
+                <Link href="/creations" className="font-semibold text-electric">
+                  la bibliothèque
+                </Link>
+                .
+              </li>
+            </ol>
+            <p className="mt-4 text-sm leading-6 text-muted">
+              {account?.previewSimulation
+                ? `Offre Free : ${textLimit || 5} textes ce mois-ci et 0 image. Sur Preview, les simulations n'appellent pas d'IA réelle et ne débitent pas les quotas. Les visuels restent une offre Premium. Les vidéos IA et Shopify ne sont pas disponibles.`
+                : `Offre Free : ${textLimit || 5} textes ce mois-ci et 0 image. Le mode démo (Paramètres) permet d'essayer les textes sans consommer de crédit. Les visuels restent une offre Premium. Les vidéos IA et Shopify ne sont pas disponibles.`}
+            </p>
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <Link href="/studio/social" className="btn-primary w-full sm:w-auto">
+                Ouvrir Social Studio
+              </Link>
+              <Link href="/outils/instagram" className="btn-secondary w-full sm:w-auto">
+                Texte Instagram
+              </Link>
+              <Link href="/parametres" className="btn-secondary w-full sm:w-auto">
+                Vérifier le mode démo
+              </Link>
+            </div>
+          </section>
+        ) : null}
+
         <section className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {[
-            { label: "Texte", used: textUsed, limit: textLimit, hint: "générations" },
-            { label: "Images", used: imageUsed, limit: imageLimit, hint: "visuels" },
-            { label: "Vidéos", used: videoUsed, limit: videoLimit, hint: "clips" },
+            { label: "Texte", used: textUsed, limit: textLimit, hint: "générations", operational: true },
+            { label: "Images", used: imageUsed, limit: imageLimit, hint: "visuels", operational: true },
+            {
+              label: "Vidéos",
+              used: videoUsed,
+              limit: videoLimit,
+              hint: "clips",
+              operational: isToolOperational("videos"),
+            },
           ].map((quota) => (
             <article key={quota.label} className="surface-card rise p-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">{quota.label}</h2>
                 <span className="badge-glow rounded-full px-3 py-1 text-xs font-semibold text-electric">
-                  {account ? `${quota.used} / ${quota.limit}` : "—"}
+                  {!quota.operational
+                    ? "Indisponible"
+                    : account
+                      ? `${quota.used} / ${quota.limit}`
+                      : "—"}
                 </span>
               </div>
               <div className="quota-bar mt-4">
-                <span style={{ width: `${quotaPercent(quota.used, quota.limit)}%` }} />
+                <span
+                  style={{
+                    width: `${quota.operational ? quotaPercent(quota.used, quota.limit) : 0}%`,
+                  }}
+                />
               </div>
               <p className="mt-3 text-xs text-muted">
                 {accountLoading
                   ? "Chargement des quotas…"
                   : !account
                     ? "Connectez-vous pour voir vos quotas."
-                    : quota.limit <= 0
-                      ? `Aucun quota ${quota.hint} sur cette offre.`
-                      : `${Math.max(0, quota.limit - quota.used)} restant${quota.limit - quota.used > 1 ? "s" : ""} ce mois-ci.`}
+                    : !quota.operational
+                      ? "Génération vidéo en préparation — aucun rendu disponible pour l'instant."
+                      : quota.limit <= 0
+                        ? `Aucun quota ${quota.hint} sur cette offre.`
+                        : `${Math.max(0, quota.limit - quota.used)} restant${quota.limit - quota.used > 1 ? "s" : ""} ce mois-ci.`}
               </p>
             </article>
           ))}
@@ -249,7 +329,7 @@ export default function Dashboard() {
               <Link href="/tarifs" className="text-sm font-semibold text-electric">
                 Voir les offres →
               </Link>
-              {account?.billing?.hasCustomer && (
+              {account?.billing?.hasCustomer && !account.previewSimulation && (
                 <button
                   type="button"
                   onClick={manageSubscription}
@@ -266,23 +346,19 @@ export default function Dashboard() {
         <section className="mt-8 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
           <article className="surface-card p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-2xl">Raccourcis</h2>
-              <span className="text-xs text-muted">Outils débloqués</span>
+              <h2 className="font-display text-2xl">Studios</h2>
+              <span className="text-xs text-muted">Accès rapides</span>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {favoriteTools.map((tool) => (
+              {favoriteStudios.map((studio) => (
                 <Link
-                  key={tool.slug}
-                  href={`/outils/${tool.slug}`}
+                  key={studio.id}
+                  href={studio.href}
                   className="flex items-center gap-3 rounded-2xl border border-line bg-white/5 px-4 py-3 transition hover:border-electric/40 hover:bg-white/10"
                 >
-                  <ToolIcon slug={tool.slug} size="sm" />
-                  <span className="text-sm font-semibold">{tool.menu}</span>
+                  <span className="text-sm font-semibold">{studio.menu}</span>
                 </Link>
               ))}
-              {favoriteTools.length === 0 && (
-                <p className="text-sm text-muted sm:col-span-2">Aucun outil opérationnel sur votre offre actuelle.</p>
-              )}
             </div>
           </article>
 
@@ -308,8 +384,8 @@ export default function Dashboard() {
               </p>
               <p className="mt-2 text-sm text-muted">
                 {canImages
-                  ? "Visuels IA : styles photo premium, formats Story / bannière et brief commerce enrichi."
-                  : "5 textes / mois · Instagram, Facebook, publications et descriptions. Visuels & PLV dès Premium."}
+                  ? "Design Studio et PLV Studio : formats réseaux, affiches et brief commerce enrichi."
+                  : "Free : Social Studio, bibliothèque et 5 textes d'accompagnement. Visuels & PLV dès Premium."}
               </p>
               {!canImages && (
                 <Link href="/tarifs" className="mt-2 inline-block text-sm font-semibold text-electric">
@@ -328,9 +404,13 @@ export default function Dashboard() {
                 Tout voir
               </Link>
             </div>
-            {creations.length === 0 ? (
+            {!creationsLoaded ? (
               <p className="mt-4 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-10 text-sm text-muted">
-                Aucune création pour le moment. Lancez une génération pour alimenter cet historique.
+                Chargement de l&apos;historique…
+              </p>
+            ) : creations.length === 0 ? (
+              <p className="mt-4 rounded-[1.5rem] border border-dashed border-line bg-white/5 px-6 py-10 text-sm text-muted">
+                Aucune création pour le moment. Ouvrez Social Studio, préparez un visuel ou un texte d&apos;accompagnement, puis retrouvez-le ici.
               </p>
             ) : (
               <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -391,7 +471,7 @@ export default function Dashboard() {
                 Planifiez une semaine de contenus avec le calendrier éditorial (Pro). Aucune statistique fictive.
               </p>
               {account && planAllows(account.plan, "pro") ? (
-                <Link href="/outils/calendrier" className="mt-4 inline-block text-sm font-semibold text-electric">
+                <Link href="/studio/calendar" className="mt-4 inline-block text-sm font-semibold text-electric">
                   Ouvrir le calendrier →
                 </Link>
               ) : (
@@ -406,48 +486,20 @@ export default function Dashboard() {
         <section className="mt-10">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-3xl">Outils par catégorie</h2>
-              <p className="mt-2 text-sm text-muted">Organisation claire — seuls les outils réellement présents.</p>
+              <h2 className="font-display text-3xl">Studios marketing</h2>
+              <p className="mt-2 text-sm text-muted">
+                Créez, organisez et suivez votre communication depuis un seul endroit.
+              </p>
             </div>
           </div>
-          <div className="mt-6 space-y-8">
-            {NAV_CATEGORIES.filter((category) => toolsForCategory(category).length > 0).map((category) => (
-              <div key={category.id}>
-                <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{category.label}</h3>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {toolsForCategory(category).map((tool) => {
-                    const planOk = !account || account.isAdmin || planAllows(account.plan, tool.minPlan);
-                    const opsOk = account?.isAdmin || isToolOperational(tool.slug);
-                    const unlocked = planOk && opsOk;
-                    const badge = !planOk
-                      ? `Verrouillé · ${minPlanLabel(tool.minPlan)}`
-                      : !opsOk
-                        ? "Bientôt"
-                        : minPlanLabel(tool.minPlan);
-                    return (
-                      <Link
-                        key={tool.slug}
-                        href={`/outils/${tool.slug}`}
-                        className={`group surface-card surface-card-hover flex flex-col p-6 ${
-                          unlocked ? "" : "opacity-85"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <ToolIcon slug={tool.slug} />
-                          <span className="badge-glow rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet">
-                            {badge}
-                          </span>
-                        </div>
-                        <h4 className="mt-4 font-display text-2xl">{tool.menu}</h4>
-                        <p className="mt-2 flex-1 text-sm leading-6 text-muted">{tool.summary}</p>
-                        <span className="mt-4 text-sm font-semibold text-electric transition group-hover:translate-x-1">
-                          {unlocked ? "Ouvrir →" : "Découvrir →"}
-                        </span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {STUDIOS.map((studio) => (
+              <StudioCard
+                key={studio.id}
+                studio={studio}
+                plan={account?.plan}
+                isAdmin={account?.isAdmin}
+              />
             ))}
           </div>
         </section>

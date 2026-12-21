@@ -134,7 +134,7 @@ const results = [];
 {
   const r = vercelCurl("/api/auth/register", {
     method: "POST",
-    data: { name: "Auth Smoke", email: testEmail, password: testPassword },
+    data: { name: "Auth Smoke", email: testEmail, password: testPassword, ageConfirmed: true },
   });
   const ok =
     r.status === 200 &&

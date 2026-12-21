@@ -1,9 +1,9 @@
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { accountContext } from "@/lib/server/account-source";
 import { prepareVerification } from "@/lib/server/store";
 import { authSignupRedirectTo } from "@/lib/auth/redirects";
 import { appOrigin } from "@/lib/site";
-import { createSupabaseRouteClient } from "@/lib/supabase/route";
+import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { NextResponse } from "next/server";
 
 const acceptedUnauth =
@@ -26,21 +26,20 @@ export async function POST(request: Request) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailFromBody)) {
       return NextResponse.json({ error: "Indiquez un e-mail valide." }, { status: 400 });
     }
-    const ip = clientIpFromRequest(request);
-    if (!claimIpRateLimit(`auth:verification:${ip}`, 5, 600)) {
-      return NextResponse.json(
-        { error: "Trop de demandes. Patientez un peu, puis réessayez." },
-        { status: 429 },
-      );
-    }
-    const route = await createSupabaseRouteClient();
-    if (!route) {
+    const limited = await enforceIpRateLimit(
+      request,
+      "auth:verification",
+      "Trop de demandes. Patientez un peu, puis réessayez.",
+    );
+    if (limited) return limited;
+    const mailer = createAuthMailerClient();
+    if (!mailer) {
       return NextResponse.json(
         { error: "La confirmation est indisponible pour le moment." },
         { status: 503 },
       );
     }
-    const { error } = await route.supabase.auth.resend({
+    const { error } = await mailer.auth.resend({
       type: "signup",
       email: emailFromBody,
       options: { emailRedirectTo: redirectTo },
@@ -61,7 +60,14 @@ export async function POST(request: Request) {
     }
     const email = context.authUser.email;
     if (!email) return NextResponse.json({ error: "Adresse e-mail introuvable." }, { status: 400 });
-    const { error } = await context.supabase.auth.resend({
+    const mailer = createAuthMailerClient();
+    if (!mailer) {
+      return NextResponse.json(
+        { error: "La confirmation est indisponible pour le moment." },
+        { status: 503 },
+      );
+    }
+    const { error } = await mailer.auth.resend({
       type: "signup",
       email,
       options: { emailRedirectTo: redirectTo },

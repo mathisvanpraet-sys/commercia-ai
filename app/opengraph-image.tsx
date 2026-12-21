@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Commercia AI — Contenu marketing pour commerces";
+export const alt = "Commercia AI — Marketing intelligent pour commerces";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -15,7 +15,7 @@ export default function OpenGraphImage() {
           flexDirection: "column",
           justifyContent: "space-between",
           padding: 64,
-          background: "linear-gradient(145deg, #070b1a 0%, #0f172a 45%, #134e4a 100%)",
+          background: "linear-gradient(145deg, #070b1a 0%, #1e1b4b 45%, #312e81 100%)",
           color: "#f8fafc",
           fontFamily: "sans-serif",
         }}
@@ -24,11 +24,11 @@ export default function OpenGraphImage() {
           COMMERCIA AI
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 900 }}>
-          <div style={{ fontSize: 64, fontWeight: 700, lineHeight: 1.05 }}>
-            Le marketing de votre boutique, enfin simple.
+          <div style={{ fontSize: 56, fontWeight: 700, lineHeight: 1.05 }}>
+            Toute la puissance du marketing de votre commerce.
           </div>
           <div style={{ fontSize: 28, lineHeight: 1.4, opacity: 0.85 }}>
-            Publications, visuels et affiches pour commerces indépendants — sans fausse statistique.
+            Studios visuels, campagnes et calendrier — sans fausse statistique.
           </div>
         </div>
         <div style={{ display: "flex", fontSize: 22, opacity: 0.7 }}>

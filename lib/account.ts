@@ -45,6 +45,20 @@ export type Account = {
   quotas?: AccountQuotas;
   /** Present when the user belongs to a Business organization. */
   organization?: AccountOrganization;
+  /**
+   * Present when memberships exist but the active organization cannot be billed.
+   * Quotas must not fall back to the personal pool in that case.
+   */
+  orgBillingBlock?: {
+    status: number;
+    error: string;
+    code?: string;
+  };
+  /**
+   * Server-computed Preview lock. When true, generations are simulated and quotas are not debited.
+   * Never trust a client-supplied value.
+   */
+  previewSimulation?: boolean;
 };
 
 export type Creation = {
@@ -60,8 +74,8 @@ export type Creation = {
 };
 
 async function send(url: string, init?: RequestInit) {
-  const response = await fetch(url, {
-    credentials: "same-origin",
+  const { orgFetch } = await import("@/lib/org/org-api");
+  const response = await orgFetch(url, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
@@ -81,7 +95,8 @@ export type FetchAccountResult = {
 
 /** Distinguishes 401 (logged out) from 5xx/profile errors (authenticated but broken). */
 export async function fetchAccountDetailed(): Promise<FetchAccountResult> {
-  const response = await fetch("/api/account", { credentials: "same-origin" });
+  const { orgFetch } = await import("@/lib/org/org-api");
+  const response = await orgFetch("/api/account");
   if (response.status === 401) return { account: null };
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -99,7 +114,12 @@ export async function fetchAccount() {
   return result.account;
 }
 
-export async function registerAccount(input: { name: string; email: string; password: string }) {
+export async function registerAccount(input: {
+  name: string;
+  email: string;
+  password: string;
+  ageConfirmed: boolean;
+}) {
   const data = await send("/api/auth/register", { method: "POST", body: JSON.stringify(input) });
   return data as { account: Account; confirmationRequired?: boolean };
 }

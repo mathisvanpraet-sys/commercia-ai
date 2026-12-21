@@ -1,0 +1,47 @@
+# Preview candidate exclusions. Local files stay on disk; they are not uploaded.
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+.env.local
+.env.preview.pulled
+preview-runtime.vars
+*.pem
+
+# Local build outputs
+.next
+.next-preview-final
+out
+coverage
+node_modules
+next-env.d.ts
+*.tsbuildinfo
+supabase/.temp
+
+# Local secrets, sessions, and paid-image artifacts
+data
+/data
+tmp
+/tmp
+commercia-local-backups
+
+# Temporary / experimental probes
+scripts/tmp-*
+tmp-pr-*.md
+
+# Production-only operational scripts and dumps
+scripts/backup-prod-*
+scripts/prod-*
+scripts/restore-prod-*
+scripts/transfer-prod-*
+scripts/post-config-prod-smoke.mjs
+scripts/preview-supabase-resend-smtp.md.snippet.txt
+scripts/prod-supabase-resend-smtp.md.snippet.txt
+supabase/export-prod-*
+supabase/verify-prod-*
+*.dump
+*.dump.list.txt
+commercia-prod-*.sql
+commercia-prod-*.dump
+.local-backups

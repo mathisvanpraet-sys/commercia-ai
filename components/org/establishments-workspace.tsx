@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { BUSINESS_ORG_LIMITS, type OrgRole } from "@/lib/org/limits";
+import { ORGANIZATION_CHANGED_EVENT, orgFetch, parseOrgApiError, readConfirmedOrganizationId } from "@/lib/org/org-api";
 import { canOrgRole } from "@/lib/org/permissions";
 import {
   readActiveEstablishment,
@@ -51,39 +52,61 @@ export function EstablishmentsWorkspace() {
     brandSecondary: "#38bdf8",
   });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [organizationId, setOrganizationId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     const [estRes, orgRes] = await Promise.all([
-      fetch(`/api/establishments?archived=${showArchived ? "1" : "0"}`, {
-        credentials: "same-origin",
-      }),
-      fetch("/api/org", { credentials: "same-origin" }),
+      orgFetch(`/api/establishments?archived=${showArchived ? "1" : "0"}`),
+      orgFetch("/api/org"),
     ]);
     const data = await estRes.json();
     const orgData = await orgRes.json().catch(() => ({}));
     setLoading(false);
     if (orgRes.ok && orgData.organization?.role) {
       setRole(orgData.organization.role as OrgRole);
+      setOrganizationId(typeof orgData.organization.id === "string" ? orgData.organization.id : null);
+    } else {
+      setRole("");
+      setOrganizationId(null);
     }
     if (!estRes.ok) {
+      const parsed = parseOrgApiError(estRes.status, data);
       const fix =
         typeof data.diag?.fixSql === "string"
           ? ` → appliquer ${data.diag.fixSql} sur Preview`
           : data.code === "org_service_role_grant_missing"
             ? " → appliquer supabase/fix-org-service-role-grants-v1.sql sur Preview"
             : "";
-      setError((data.error || "Chargement impossible.") + fix);
+      setItems([]);
+      setActiveId(null);
+      setError((parsed.error || "Chargement impossible.") + fix);
       return;
     }
     setItems(data.establishments ?? []);
   }, [showArchived]);
 
   useEffect(() => {
-    void load();
-    const current = readActiveEstablishment();
-    setActiveId(current?.id ?? null);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      void load();
+      const current = readActiveEstablishment(readConfirmedOrganizationId());
+      setActiveId(current?.id ?? null);
+    });
+    function onOrganizationChanged() {
+      setItems([]);
+      setRole("");
+      setOrganizationId(null);
+      setActiveId(null);
+      void load();
+    }
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    };
   }, [load]);
 
   const canWrite = role ? canOrgRole(role, "establishments.write") : false;
@@ -108,6 +131,7 @@ export function EstablishmentsWorkspace() {
       brandPrimary: item.brandPrimary,
       brandSecondary: item.brandSecondary,
       commercialInfo: item.commercialInfo,
+      organizationId: organizationId ?? undefined,
     };
     writeActiveEstablishment(snapshot);
     setActiveId(item.id);
@@ -153,9 +177,8 @@ export function EstablishmentsWorkspace() {
   async function saveEstablishment(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const response = await fetch(editingId ? `/api/establishments/${editingId}` : "/api/establishments", {
+    const response = await orgFetch(editingId ? `/api/establishments/${editingId}` : "/api/establishments", {
       method: editingId ? "PATCH" : "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     });
@@ -174,9 +197,8 @@ export function EstablishmentsWorkspace() {
 
   async function archive(id: string) {
     if (!confirm("Archiver cet établissement ?")) return;
-    const response = await fetch(`/api/establishments/${id}`, {
+    const response = await orgFetch(`/api/establishments/${id}`, {
       method: "DELETE",
-      credentials: "same-origin",
     });
     const data = await response.json();
     if (!response.ok) {
@@ -193,9 +215,8 @@ export function EstablishmentsWorkspace() {
   async function setAsPrimary(id: string) {
     if (!confirm("Désigner cet établissement comme principal de l'organisation ?")) return;
     setError("");
-    const response = await fetch(`/api/establishments/${id}`, {
+    const response = await orgFetch(`/api/establishments/${id}`, {
       method: "PATCH",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isPrimary: true }),
     });
@@ -253,7 +274,7 @@ export function EstablishmentsWorkspace() {
 
         <div className="mt-4 grid gap-3">
           {loading ? <p className="text-sm text-muted">Chargement…</p> : null}
-          {!loading && !filtered.length ? (
+          {!loading && !error && !filtered.length ? (
             <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
               Aucun établissement. Créez le premier magasin ci-dessous.
             </p>

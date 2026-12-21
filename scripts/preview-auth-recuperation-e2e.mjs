@@ -7,7 +7,7 @@
  *   PREVIEW_DEPLOYMENT_URL=https://... node scripts/preview-auth-recuperation-e2e.mjs
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -168,7 +168,6 @@ const report = {
   };
 }
 
-const passes = Object.values(report.cases).filter((c) => c.pass === true).length;
 const explicit = Object.values(report.cases).filter((c) => typeof c.pass === "boolean");
 report.summary = {
   explicitCases: explicit.length,

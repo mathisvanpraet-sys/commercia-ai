@@ -18,8 +18,8 @@ function VerifyForm() {
       <div className="w-full rounded-3xl border border-line bg-card p-7">
         <h1 className="font-display text-4xl tracking-tight">Confirmation e-mail</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
-          La confirmation se fait uniquement via le lien envoyé par e-mail (Supabase Auth). Cette
-          page de test local n&apos;est pas disponible en production.
+          La confirmation se fait uniquement via le lien envoyé par e-mail. Ouvrez ce lien, y
+          compris dans les indésirables, puis connectez-vous.
         </p>
         <Link href="/connexion" className="mt-6 inline-block text-sm font-semibold text-pine">
           Se connecter
@@ -47,8 +47,7 @@ function VerifyForm() {
     <div className="w-full rounded-3xl border border-line bg-card p-7">
       <h1 className="font-display text-4xl tracking-tight">Confirmer l&apos;e-mail</h1>
       <p className="mt-3 text-sm leading-6 text-muted">
-        Mode développement uniquement. Cette confirmation reste locale. Aucun message n&apos;est
-        envoyé à votre boîte mail.
+        Confirmez l&apos;adresse e-mail associée à votre compte, puis connectez-vous.
       </p>
       {error && <p className="mt-4 text-sm">{error}</p>}
       {message && <p className="mt-4 text-sm text-pine">{message}</p>}

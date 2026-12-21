@@ -97,7 +97,12 @@ export function assertToolCallable(
   if (!planAllows(plan, access.minPlan)) {
     return { ok: false, reason: "plan", access };
   }
-  let ready = access.operational;
+  // Freeze stays on until TOOL_ACCESS.operational is flipped after a real, billed-safe path.
+  // Runtime env/secrets must not silently unlock a tool the product still labels unavailable.
+  if (!access.operational) {
+    return { ok: false, reason: "not_operational", access };
+  }
+  let ready = true;
   if (slug === "videos" && runtime?.videos !== undefined) ready = runtime.videos;
   if (slug === "shopify" && runtime?.shopify !== undefined) ready = runtime.shopify;
   if (!ready) {

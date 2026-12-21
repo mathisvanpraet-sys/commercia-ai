@@ -5,7 +5,7 @@ Pages exist but are **drafts / placeholders**. Do not treat as published counsel
 
 | Document | Route | Current state | Missing for launch |
 | --- | --- | --- | --- |
-| Mentions légales | `/mentions-legales` | Placeholders `[raison sociale]`, `[SIRET]`, etc. | Legal entity, address, SIRET, publication director, support email, hoster addresses |
+| Mentions légales | `/mentions-legales` | Marqueurs `À COMPLÉTER — …` | Voir `docs/testers/legal-missing-human-validation.md` (liste exacte, aucune valeur inventée) |
 | CGU / Conditions | `/conditions` | Explicit draft; liability/jurisdiction TBD | Counsel review; refund/termination clarity; age 18+ already sketched |
 | Confidentialité | `/confidentialite` | RGPD draft | Legal bases, retention, processors list, DPO/contact |
 | Cookies | `/cookies` | Technical-only draft | Confirm no analytics; consent banner policy if trackers added |

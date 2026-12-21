@@ -1,3 +1,4 @@
+import { shouldConsumeImageQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, IMAGE_QUOTAS } from "@/lib/billing/plan-access";
 import { getTool, planName } from "@/lib/catalog";
 import { serializeImageContent } from "@/lib/media/image-content";
@@ -12,7 +13,7 @@ import {
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
-import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createRequestGuard, isRequestGuardUnavailable, readIdempotencyKey } from "@/lib/server/request-guard";
 import {
   addCreation,
   assertImageQuota,
@@ -20,7 +21,19 @@ import {
   localImageUsed,
   publicUser,
 } from "@/lib/server/store";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { callRecordRpc } from "@/lib/server/record-generation-call";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { NextResponse } from "next/server";
 
@@ -95,25 +108,7 @@ function recordImageErrorResponse(
   if (text.includes("plan does not include")) {
     return NextResponse.json({ error: toolGateMessage("plan", options.minPlan) }, { status: 403 });
   }
-  if (text.includes("org role cannot generate")) {
-    return NextResponse.json(
-      { error: "Votre rôle dans l'organisation ne permet pas de générer des images." },
-      { status: 403 },
-    );
-  }
-  if (text.includes("establishment not in organization") || text.includes("establishment requires")) {
-    return NextResponse.json(
-      { error: "Établissement invalide pour cette organisation." },
-      { status: 400 },
-    );
-  }
-  if (text.includes("unknown tool")) {
-    return NextResponse.json(
-      { error: "Cet outil n'est pas encore disponible sur la base. Vérifiez la configuration Supabase." },
-      { status: 400 },
-    );
-  }
-  if (code === "pgrst202" || text.includes("could not find the function")) {
+  if (code === "pgrst202" || code === "pgrst203" || text.includes("could not find the function")) {
     return NextResponse.json(
       {
         error:
@@ -122,9 +117,13 @@ function recordImageErrorResponse(
       { status: 503 },
     );
   }
+  const classified = classifyRecordRpcError(
+    error,
+    "La génération n'a pas pu être enregistrée. Aucun crédit image n'a été validé.",
+  );
   return NextResponse.json(
-    { error: "La génération n'a pas pu être enregistrée. Aucun crédit image n'a été validé." },
-    { status: 400 },
+    { error: classified.error, code: classified.code },
+    { status: classified.status },
   );
 }
 
@@ -212,6 +211,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
+      if (!isEmailVerifiedForPaidAction(account)) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+      }
       const admin = account.isAdmin === true;
 
       if (!admin) {
@@ -229,6 +232,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let imageFields = cleaned.fields;
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -249,11 +253,13 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
       const imageLimit = account.quotas?.images.limit ?? IMAGE_QUOTAS[account.plan];
       const imageUsed = account.quotas?.images.used ?? 0;
+      const consumeImageQuota = shouldConsumeImageQuota();
       // Image quota is plan-based for everyone (no separate admin image bucket yet).
-      if (imageUsed >= imageLimit) {
+      if (consumeImageQuota && imageUsed >= imageLimit) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json(
           { error: imageQuotaMessage(imageLimit, account.plan) },
@@ -300,15 +306,46 @@ export async function POST(request: Request) {
         style: cleaned.fields.style,
       });
 
+      if (!consumeImageQuota) {
+        const saved = await saveDemoCreationSupabase(
+          { userId, tool, title, content },
+          { admin: adminClient },
+        );
+        const imageUrl = await signCreationImageUrl(context.supabase, uploaded.path, {
+          ownerUserId: context.authUser.id,
+        });
+        const payload = {
+          kind: "image" as const,
+          id: saved?.id ?? null,
+          persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
+          title,
+          imageUrl,
+          format: format.label,
+          used: imageUsed,
+          limit: imageLimit,
+          remaining: Math.max(0, imageLimit - imageUsed),
+          quotas: {
+            images: {
+              used: imageUsed,
+              limit: imageLimit,
+              remaining: Math.max(0, imageLimit - imageUsed),
+            },
+          },
+          demo: true as const,
+        };
+        if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+        return NextResponse.json(payload);
+      }
+
       const rpcArgs: Record<string, unknown> = {
         p_tool: tool,
         p_title: title,
         p_content: content,
         p_demo: false,
       };
-      // Wave A = 4-arg record_image_creation. Only pass 5th arg when set (Wave C).
-      if (establishmentId) rpcArgs.p_establishment_id = establishmentId;
-      const { data, error } = await context.supabase.rpc("record_image_creation", rpcArgs);
+      attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
+      const { data, error } = await callRecordRpc(context.supabase, "record_image_creation", rpcArgs);
       if (error) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return recordImageErrorResponse(error, {
@@ -358,7 +395,8 @@ export async function POST(request: Request) {
         { status: gate.reason === "not_operational" ? 503 : 403 },
       );
     }
-    const quota = assertImageQuota(context.localUser.id);
+    const consumeLocalImageQuota = shouldConsumeImageQuota();
+    const quota = consumeLocalImageQuota ? assertImageQuota(context.localUser.id) : { ok: true as const };
     if ("error" in quota && quota.error) {
       if (idemKey) await guard.failIdempotent(idemKey);
       return NextResponse.json({ error: quota.error }, { status: 403 });
@@ -391,6 +429,31 @@ export async function POST(request: Request) {
       style: cleaned.fields.style,
     });
 
+    if (!consumeLocalImageQuota) {
+      const saved = await saveDemoCreationLocal({
+        userId: context.localUser.id,
+        tool,
+        title,
+        content,
+      });
+      const account = publicUser(context.localUser);
+      const payload = {
+        kind: "image" as const,
+        id: saved.id,
+        title,
+        imageUrl: dataUrl,
+        format: format.label,
+        used: account.quotas.images.used,
+        limit: account.quotas.images.limit,
+        remaining: account.quotas.images.remaining,
+        quotas: { images: account.quotas.images },
+        localImageUsed: localImageUsed(context.localUser),
+        demo: true as const,
+      };
+      if (idemKey) await guard.completeIdempotent(idemKey, 200, payload);
+      return NextResponse.json(payload);
+    }
+
     const updated = incrementImageUsage(context.localUser.id);
     if (!updated) {
       if (idemKey) await guard.failIdempotent(idemKey);
@@ -421,6 +484,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
     console.error(error instanceof Error ? error.message : "image_generate_error");
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
     if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);

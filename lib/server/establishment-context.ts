@@ -6,7 +6,7 @@ import {
   toolUsesEstablishmentContext,
 } from "@/lib/org/establishment-prompt";
 import { canOrgRole } from "@/lib/org/permissions";
-import { getMembershipForUser } from "@/lib/server/org";
+import { resolveMembershipForUser } from "@/lib/server/org";
 
 export type ServerEstablishmentContext = {
   id: string;
@@ -36,19 +36,32 @@ export async function loadEstablishmentForUser(
   userId: string,
   establishmentId: string | null | undefined,
 ): Promise<
-  | { ok: true; establishment: ServerEstablishmentContext | null; role: OrgRole | null }
+  | {
+      ok: true;
+      establishment: ServerEstablishmentContext | null;
+      role: OrgRole | null;
+      organizationId: string | null;
+    }
   | { ok: false; status: number; error: string }
 > {
   const id = typeof establishmentId === "string" ? establishmentId.trim() : "";
+  const resolved = await resolveMembershipForUser(admin, userId);
+  if (!resolved.ok) {
+    if ("none" in resolved && resolved.none) {
+      if (!id) return { ok: true, establishment: null, role: null, organizationId: null };
+      return { ok: false, status: 403, error: "Établissement inaccessible hors organisation." };
+    }
+    return { ok: false, status: resolved.status, error: resolved.error };
+  }
   if (!id) {
-    const membership = await getMembershipForUser(admin, userId);
-    return { ok: true, establishment: null, role: membership?.role ?? null };
+    return {
+      ok: true,
+      establishment: null,
+      role: resolved.membership.role,
+      organizationId: resolved.membership.organizationId,
+    };
   }
-
-  const membership = await getMembershipForUser(admin, userId);
-  if (!membership) {
-    return { ok: false, status: 403, error: "Établissement inaccessible hors organisation." };
-  }
+  const membership = resolved.membership;
 
   const { data, error } = await admin
     .from("establishments")
@@ -71,6 +84,7 @@ export async function loadEstablishmentForUser(
   return {
     ok: true,
     role: membership.role,
+    organizationId: membership.organizationId,
     establishment: {
       id: data.id,
       organizationId: data.organization_id,

@@ -23,9 +23,10 @@ $src = Get-Content -LiteralPath $scriptPath -Raw
 Assert-True ($src -match 'curl\.exe') "script references curl.exe"
 $iwrCalls = [regex]::Matches($src, '(?m)^\s*\$?\w*\s*=?\s*Invoke-WebRequest\b')
 Assert-True ($iwrCalls.Count -eq 0) "script does not call Invoke-WebRequest"
-Assert-True ($src -match 'authProbe') "script prints authProbe"
-Assert-True ($src -match 'secretConfigured') "script surfaces secretConfigured"
-Assert-True ($src -match 'bearerProvided') "script surfaces bearerProvided"
+Assert-True ($src -notmatch 'authProbe') "script does not print authProbe"
+Assert-True ($src -notmatch 'secretConfigured') "script does not surface secretConfigured"
+Assert-True ($src -match 'Non autorisé') "script recognizes generic app 401"
+Assert-True ($src -match 'authRejected=generic') "script reports generic 401 without config flags"
 Assert-True ($src -notmatch 'Write-Host \$secret') "script never Write-Hosts secret variable"
 # Critical: automation must NOT send set-bypass-cookie (causes 307 without -L).
 Assert-True ($src -notmatch 'x-vercel-set-bypass-cookie:\s*true') "script does not send set-bypass-cookie: true"
@@ -34,11 +35,11 @@ Assert-True ($src -match 'bypassMode=header_only') "script announces header_only
 Assert-True ($src -match 'requestUrl=') "script prints requestUrl"
 Assert-True ($src -notmatch '(?m)^\s*"-L"') "script does not use curl -L (header-only path)"
 
-$fake401 = '{"error":"Non autorisé.","authProbe":{"secretConfigured":true,"secretLengthValid":true,"bearerProvided":false,"authorizationFormatValid":false}}'
+$fake401 = '{"error":"Non autorisé."}'
 $parsed = $fake401 | ConvertFrom-Json
-Assert-True ($parsed.authProbe.bearerProvided -eq $false) "parse bearerProvided false"
-Assert-True ($parsed.authProbe.secretConfigured -eq $true) "parse secretConfigured true"
-Assert-True ($parsed.authProbe.authorizationFormatValid -eq $false) "parse authorizationFormatValid false"
+Assert-True ($parsed.error -eq "Non autorisé.") "parse generic 401 error"
+Assert-True ($null -eq $parsed.authProbe) "generic 401 has no authProbe"
+Assert-True (@($parsed.PSObject.Properties.Name).Count -eq 1) "generic 401 has only error"
 
 function Test-VercelProtectionBody {
   param([string]$Body)
@@ -85,7 +86,7 @@ function Get-SafeRedirectSummary {
 }
 
 $vercel401 = '{"message":"Protected by Vercel Authentication","protection":{"vercel_auth_enabled":true},"error":{"message":"Protected deployment","code":"401"}}'
-$app401 = '{"error":"Non autorisé.","authProbe":{"secretConfigured":true,"secretLengthValid":true,"bearerProvided":true,"authorizationFormatValid":true}}'
+$app401 = '{"error":"Non autorisé."}'
 Assert-True ((Test-VercelProtectionBody -Body $vercel401) -eq $true) "detect Vercel protection JSON"
 Assert-True ((Test-VercelProtectionBody -Body $app401) -eq $false) "app 401 is not Vercel protection"
 Assert-True ((Get-SafeHttpFailureLabel -StatusCode 401 -Body $vercel401) -eq "vercel_protection") "Vercel 401 -> vercel_protection"

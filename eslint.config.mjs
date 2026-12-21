@@ -18,9 +18,13 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".next-preview-final/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Gitignored local artifacts and agent probes — not part of the Preview candidate.
+    "tmp/**",
+    "scripts/tmp-*",
   ]),
 ]);
 

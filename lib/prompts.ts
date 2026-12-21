@@ -2,8 +2,50 @@ function shopLine(fields: Record<string, string>) {
   return `Commerce : ${fields.commerce}`;
 }
 
+/** Guidance métier à partir des champs fournis — n'invente aucun détail absent. */
+export function merchantSectorGuide(fields: Record<string, string>) {
+  const haystack = [
+    fields.commerce,
+    fields.sujet,
+    fields.produit,
+    fields.details,
+    fields.offre,
+    fields.activite,
+    fields.besoin,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  if (/boulanger|pâtiss|viennois|fourn[ée]e|pain\b/i.test(haystack)) {
+    return "Métier détecté : boulangerie / pâtisserie. Vocabulaire du fournil (fournée, croûte, viennoiserie). Mettez en avant fraîcheur du jour et passage en boutique. N'inventez ni horaires, ni prix, ni labels (bio, fait maison) absents des champs.";
+  }
+  if (/restaurant|bistrot|brasserie|traiteur|menu du jour|plat du jour|café\b/i.test(haystack)) {
+    return "Métier détecté : restauration. Parlez d'accueil, de plat et d'envie de venir. N'inventez ni carte, ni allergènes, ni horaires, ni réservation obligatoire si ce n'est pas fourni.";
+  }
+  if (/coiff|salon|barbier|coloration|coupe\b/i.test(haystack)) {
+    return "Métier détecté : salon de coiffure. Parlez de prestation, de conseil et de rendez-vous seulement si le sujet le suggère. N'inventez ni tarif, ni durée, ni marque de produit.";
+  }
+  if (/épicerie|primeur|fromager|boucher|charcut|alimentaire|marché|panier/i.test(haystack)) {
+    return "Métier détecté : commerce alimentaire. Insistez sur le produit, la saison et le conseil au comptoir. N'inventez ni provenance, ni prix, ni certification.";
+  }
+  if (/boutique|magasin|prêt-à-porter|commerce|indépendant|vitrine/i.test(haystack)) {
+    return "Métier détecté : magasin indépendant. Ton de commerçant de quartier : concret, accueillant, invitation à passer. N'inventez ni stock, ni prix, ni adresse.";
+  }
+  return "Commerce indépendant français. Restez concret, local et fidèle uniquement aux informations fournies. N'inventez ni prix, ni adresse, ni horaires, ni avis clients.";
+}
+
+function withSector(fields: Record<string, string>, body: string) {
+  return `${body}
+
+${merchantSectorGuide(fields)}
+Langage simple, compréhensible par un commerçant sans formation marketing.`;
+}
+
 const prompts: Record<string, (fields: Record<string, string>) => string> = {
-  instagram: (fields) => `Tu es un rédacteur social media senior pour commerces indépendants français.
+  instagram: (fields) =>
+    withSector(
+      fields,
+      `Tu es un rédacteur social media senior pour commerces indépendants français.
 ${shopLine(fields)}
 Sujet : ${fields.sujet}
 Ton : ${fields.style}
@@ -18,8 +60,12 @@ Contraintes :
 - Français naturel, 0 à 3 emojis max, aucune répétition de tournures marketing creuses.
 - N'invente aucun prix, adresse, date précise, stock ni avis client.
 Réponds uniquement avec le texte du post, sans titre de section.`,
+    ),
 
-  facebook: (fields) => `Tu es un rédacteur social media senior pour commerces indépendants français.
+  facebook: (fields) =>
+    withSector(
+      fields,
+      `Tu es un rédacteur social media senior pour commerces indépendants français.
 ${shopLine(fields)}
 Sujet : ${fields.sujet}
 Ton : ${fields.style}
@@ -34,8 +80,12 @@ Contraintes :
 - Français clair, chaleureux, sans jargon ni phrases génériques interchangeables.
 - N'invente aucun prix, adresse ni engagement non fourni.
 Réponds uniquement avec le texte du post.`,
+    ),
 
-  publications: (fields) => `Tu rédiges pour un commerce local, en français, ton ${fields.style}.
+  publications: (fields) =>
+    withSector(
+      fields,
+      `Tu rédiges pour un commerce local, en français, ton ${fields.style}.
 ${shopLine(fields)}
 Sujet : ${fields.sujet}
 Réseau : ${fields.reseau}
@@ -43,8 +93,12 @@ Réseau : ${fields.reseau}
 Écris une seule publication prête à copier, adaptée à ${fields.reseau}.
 Inclus accroche, corps, appel à l'action et hashtags adaptés au réseau.
 N'invente pas de prix ni d'adresse. Pas de titre de section.`,
+    ),
 
-  descriptions: (fields) => `Tu rédiges une fiche produit commerciale en français.
+  descriptions: (fields) =>
+    withSector(
+      fields,
+      `Tu rédiges une fiche produit commerciale en français.
 ${shopLine(fields)}
 Produit : ${fields.produit}
 Détails fournis : ${fields.details}
@@ -57,8 +111,12 @@ Produis exactement cette structure :
 4) Une courte phrase de clôture adaptée à ${fields.canal}
 
 Règles : ne pas inventer de prix, matières ou certifications absentes des détails. Rester fidèle au type de commerce.`,
+    ),
 
-  promotions: (fields) => `Tu conçois une promotion commerciale pour un commerce indépendant.
+  promotions: (fields) =>
+    withSector(
+      fields,
+      `Tu conçois une promotion commerciale pour un commerce indépendant.
 ${shopLine(fields)}
 Offre : ${fields.offre}
 Durée : ${fields.duree}
@@ -72,8 +130,12 @@ Produis exactement :
 5) Une variante courte (une ligne) pour vitrine ou story
 
 Règles : clarté, honnêteté, pas de surenchère. N'ajoute aucune condition légale inventée. N'invente pas de pourcentage s'il n'est pas dans l'offre.`,
+    ),
 
-  tiktok: (fields) => `Tu es un créateur de contenus short-form pour commerces locaux.
+  tiktok: (fields) =>
+    withSector(
+      fields,
+      `Tu es un créateur de contenus short-form pour commerces locaux.
 ${shopLine(fields)}
 Sujet : ${fields.sujet}
 Durée cible : ${fields.duree}
@@ -88,8 +150,12 @@ Script oral (approx.) : ...
 Pourquoi ça marche : une phrase
 
 Règles : réaliste sans matériel pro, sans musique copyright obligatoire, sans inventer de promotions chiffrées.`,
+    ),
 
-  calendrier: (fields) => `Tu prépares un calendrier marketing d'une semaine pour un commerce.
+  calendrier: (fields) =>
+    withSector(
+      fields,
+      `Tu prépares un calendrier marketing d'une semaine pour un commerce.
 ${shopLine(fields)}
 Activité : ${fields.activite}
 Objectif de la semaine : ${fields.objectif}
@@ -104,8 +170,12 @@ Samedi | titre court | idée de publication en une phrase + canal suggéré
 Dimanche | titre court | idée de publication en une phrase + canal suggéré
 
 Les thèmes doivent servir l'objectif « ${fields.objectif} », varier les formats (coulisses, produit, preuve sociale, offre douce, invitation), et rester réalistes pour ${fields.activite}.`,
+    ),
 
-  assistant: (fields) => `Tu es un conseiller marketing pour commerces indépendants français.
+  assistant: (fields) =>
+    withSector(
+      fields,
+      `Tu es un conseiller marketing pour commerces indépendants français.
 ${shopLine(fields)}
 Type d'activité : ${fields.activite}
 Objectif principal : ${fields.objectif}
@@ -125,6 +195,7 @@ Produis un plan d'action concret, en français, structuré ainsi :
 3 indicateurs simples à suivre sans outil complexe.
 
 Règles : concret, réaliste pour un commerçant seul, sans jargon inutile, sans inventer de budget chiffré ni de résultats garantis.`,
+    ),
 };
 
 export function buildPrompt(tool: string, fields: Record<string, string>) {

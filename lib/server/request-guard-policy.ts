@@ -17,7 +17,7 @@ export function resolveRateLimitPolicy(bucket: string): RateLimitPolicy | null {
   const v = bucket.trim();
   if (!v || v.length > 120) return null;
 
-  // Video uses generate:/image: prefix so existing SQL allowlist accepts it.
+  // Video is capped at 6/min in both the app policy and add-api-request-guards.sql.
   if (v === "generate:videos" || v === "image:videos") {
     return { limit: 6, windowSeconds: 60 };
   }
@@ -32,10 +32,6 @@ export function resolveRateLimitPolicy(bucket: string): RateLimitPolicy | null {
   if (v === "avis:assist") return { limit: 20, windowSeconds: 60 };
   if (v === "calendrier:assist") return { limit: 12, windowSeconds: 60 };
   if (v === "plv:assist") return { limit: 12, windowSeconds: 60 };
-  // Uses existing SQL regex ^(generate|image):… — no SQL migration required.
-  if (v === "generate:videos" || v === "image:videos") {
-    return { limit: 6, windowSeconds: 60 };
-  }
   return null;
 }
 

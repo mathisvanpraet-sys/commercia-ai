@@ -1,3 +1,5 @@
+import { openaiFetch } from "@/lib/ai/openai-gateway";
+import { isPreviewAiSpendLocked, mustSimulateAiProvider, previewAiSimulationPrefix } from "@/lib/ai/runtime";
 import { shouldConsumeGenerationQuota } from "@/lib/billing/demo-quota";
 import { assertToolCallable, getToolAccess } from "@/lib/billing/plan-access";
 import { getPlan, getTool, planName } from "@/lib/catalog";
@@ -10,12 +12,23 @@ import {
   parseEstablishmentId,
 } from "@/lib/server/establishment-context";
 import { gateOrgGeneration } from "@/lib/server/org-generation-gate";
-import { createRequestGuard, readIdempotencyKey } from "@/lib/server/request-guard";
+import { createRequestGuard, isRequestGuardUnavailable, readIdempotencyKey } from "@/lib/server/request-guard";
 import { createSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { ensureSupabaseAccount } from "@/lib/supabase/ensure-account";
 import { ADMIN_TEST_LIMIT } from "@/lib/server/admin";
 import { addCreation, assertQuota, incrementUsage, publicUser } from "@/lib/server/store";
-import { saveDemoCreationLocal, saveDemoCreationSupabase } from "@/lib/server/save-demo-creation";
+import {
+  demoPersistSkipReason,
+  saveDemoCreationLocal,
+  saveDemoCreationSupabase,
+} from "@/lib/server/save-demo-creation";
+import { attachRecordRpcScope } from "@/lib/server/record-generation-args";
+import { callRecordRpc } from "@/lib/server/record-generation-call";
+import { classifyRecordRpcError } from "@/lib/server/record-rpc-error";
+import {
+  EMAIL_UNVERIFIED_ERROR,
+  isEmailVerifiedForPaidAction,
+} from "@/lib/server/email-verified";
 import { NextResponse } from "next/server";
 
 function cleanFields(tool: string, input: unknown) {
@@ -93,43 +106,13 @@ function recordErrorResponse(
   if (text.includes("admin required")) {
     return NextResponse.json({ error: "Accès administrateur refusé." }, { status: 403 });
   }
-  if (text.includes("org role cannot generate")) {
-    return NextResponse.json(
-      { error: "Votre rôle dans l'organisation ne permet pas de générer du contenu." },
-      { status: 403 },
-    );
-  }
-  if (text.includes("establishment not in organization") || text.includes("establishment requires")) {
-    return NextResponse.json(
-      { error: "Établissement invalide pour cette organisation." },
-      { status: 400 },
-    );
-  }
-  if (text.includes("unknown tool")) {
-    return NextResponse.json(
-      { error: "Cet outil n'est pas encore disponible sur la base. Vérifiez la configuration Supabase." },
-      { status: 400 }
-    );
-  }
-  if (
-    text.includes("creations_tool_check") ||
-    text.includes("check constraint") ||
-    text.includes("violates check")
-  ) {
-    return NextResponse.json(
-      { error: "Cet outil n'est pas accepté par la base de données. Vérifiez la contrainte des créations." },
-      { status: 400 }
-    );
-  }
-  if (code === "pgrst202" || text.includes("could not find the function")) {
-    return NextResponse.json(
-      { error: "La fonction d'enregistrement est introuvable sur la base. Vérifiez les migrations Supabase." },
-      { status: 503 }
-    );
-  }
+  const classified = classifyRecordRpcError(
+    error,
+    "La génération n'a pas pu être enregistrée. Aucun crédit n'a été validé côté historique.",
+  );
   return NextResponse.json(
-    { error: "La génération n'a pas pu être enregistrée. Aucun crédit n'a été validé côté historique." },
-    { status: 400 }
+    { error: classified.error, code: classified.code },
+    { status: classified.status },
   );
 }
 
@@ -176,7 +159,8 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
       demo: true as const,
     };
   }
-  if (!process.env.OPENAI_API_KEY) {
+  const apiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
+  if (!mustSimulateAiProvider() && !apiKey) {
     return {
       error: "Aucune clé OpenAI n'est configurée. Repassez en mode démo pour tester sans l'API.",
       status: 503,
@@ -185,11 +169,11 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
   const prompt = buildPrompt(tool, fields);
   if (!prompt) return { error: "Outil inconnu.", status: 400 };
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  const response = await openaiFetch("/v1/responses", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model: "gpt-4.1-mini",
@@ -210,6 +194,12 @@ async function composeResult(demo: boolean, tool: string, fields: Record<string,
   if (result.startsWith("Démonstration —")) {
     return { error: "Réponse OpenAI invalide.", status: 502 };
   }
+  if (isPreviewAiSpendLocked()) {
+    return {
+      result: `${previewAiSimulationPrefix()}${result}`,
+      demo: true as const,
+    };
+  }
   return { result, demo: false as const };
 }
 
@@ -222,7 +212,10 @@ export async function POST(request: Request) {
   let guard: ReturnType<typeof createRequestGuard> | null = null;
   let idemKey: string | null = null;
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+    }
     const tool = typeof body.tool === "string" ? body.tool : "";
 
     const context = await accountContext();
@@ -304,6 +297,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: loaded.error }, { status: loaded.status });
       }
       const account = loaded.account;
+      if (!isEmailVerifiedForPaidAction(account)) {
+        if (idemKey) await guard.failIdempotent(idemKey);
+        return NextResponse.json({ error: EMAIL_UNVERIFIED_ERROR }, { status: 403 });
+      }
       const admin = account.isAdmin === true;
 
       if (!admin) {
@@ -321,6 +318,7 @@ export async function POST(request: Request) {
       let establishmentId: string | null = parseEstablishmentId(body);
       let generationFields = cleaned.fields;
       let establishmentRole: import("@/lib/org/limits").OrgRole | null | undefined;
+      let organizationId: string | null = null;
       if (adminClient) {
         const loadedEst = await loadEstablishmentForUser(adminClient, userId, establishmentId);
         if (!loadedEst.ok) {
@@ -341,8 +339,9 @@ export async function POST(request: Request) {
         if (idemKey) await guard.failIdempotent(idemKey);
         return NextResponse.json({ error: orgGate.error }, { status: orgGate.status });
       }
+      organizationId = orgGate.organizationId;
 
-      // Admin test mode always calls OpenAI (never local demo placeholders).
+      // Admin test mode skips local demo placeholders; Preview still simulates server-side.
       const demoMode = !admin && account.mode === "demo";
       const consumeQuota = shouldConsumeGenerationQuota({ demo: demoMode, admin });
 
@@ -391,6 +390,7 @@ export async function POST(request: Request) {
           demo: true as const,
           creationId: saved?.id ?? null,
           persisted: Boolean(saved?.id),
+          persistReason: saved?.id ? undefined : demoPersistSkipReason(Boolean(adminClient)),
           used: account.used,
           limit: account.limit,
           remaining: account.remaining,
@@ -407,12 +407,13 @@ export async function POST(request: Request) {
         p_content: composed.result.slice(0, 20000),
         p_demo: false,
       };
-      // Wave A Production = 4-arg only. Omit p_establishment_id unless set
-      // (Wave C 5-arg / compat wrappers). Sending null still breaks PostgREST overload match.
-      if (!admin && establishmentId) {
-        rpcArgs.p_establishment_id = establishmentId;
+      // Production: omit unless set. Preview: always pass 5th arg (null ok) to
+      // disambiguate rg4/rg5 PostgREST overloads.
+      if (!admin) {
+        attachRecordRpcScope(rpcArgs, { establishmentId, organizationId });
       }
-      const { data, error } = await context.supabase.rpc(
+      const { data, error } = await callRecordRpc(
+        context.supabase,
         admin ? "record_admin_generation" : "record_generation",
         rpcArgs,
       );
@@ -510,6 +511,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (idemKey && guard) await guard.failIdempotent(idemKey).catch(() => undefined);
     console.error(error instanceof Error ? error.message : "generate_error");
+    if (isRequestGuardUnavailable(error)) {
+      return NextResponse.json(
+        { error: "La limitation de débit persistante n'est pas disponible. Réessayez plus tard." },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: "Une erreur est survenue." }, { status: 500 });
   } finally {
     if (lockKey && guard) await guard.releaseLock(lockKey).catch(() => undefined);

@@ -37,6 +37,13 @@ function assertOwnerId(userId: string) {
   return id;
 }
 
+export type DemoPersistSkipReason = "admin_client_missing" | "insert_failed";
+
+/** Safe persist diagnostic. Never includes secrets or row contents. */
+export function demoPersistSkipReason(adminPresent: boolean): DemoPersistSkipReason {
+  return adminPresent ? "insert_failed" : "admin_client_missing";
+}
+
 export async function saveDemoCreationLocal(input: DemoCreationInput): Promise<DemoCreationSaved> {
   const userId = assertOwnerId(input.userId);
   const saved = addCreation({

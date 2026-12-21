@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { type OrgRole } from "@/lib/org/limits";
+import { ORGANIZATION_CHANGED_EVENT, orgFetch, parseOrgApiError } from "@/lib/org/org-api";
 import { canOrgRole } from "@/lib/org/permissions";
 
 type Campaign = {
@@ -64,9 +65,9 @@ export function MarketingWorkspace() {
     setLoading(true);
     setError("");
     const [campRes, estRes, orgRes] = await Promise.all([
-      fetch("/api/marketing/campaigns", { credentials: "same-origin" }),
-      fetch("/api/establishments", { credentials: "same-origin" }),
-      fetch("/api/org", { credentials: "same-origin" }),
+      orgFetch("/api/marketing/campaigns"),
+      orgFetch("/api/establishments"),
+      orgFetch("/api/org"),
     ]);
     const campData = await campRes.json();
     const estData = await estRes.json();
@@ -74,20 +75,44 @@ export function MarketingWorkspace() {
     setLoading(false);
     if (orgRes.ok && orgData.organization?.role) {
       setRole(orgData.organization.role as OrgRole);
+    } else {
+      setRole("");
     }
     if (!campRes.ok) {
-      setError(campData.error || "Accès marketing indisponible.");
+      setCampaigns([]);
+      setEstablishments([]);
+      setStats(null);
+      setRole("");
+      setStrategy(null);
+      setError(parseOrgApiError(campRes.status, campData).error || "Accès marketing indisponible.");
       return;
     }
     setCampaigns(campData.campaigns ?? []);
     setStats(campData.stats ?? null);
     if (estRes.ok) setEstablishments(estData.establishments ?? []);
+    else setEstablishments([]);
   }, []);
 
   const canWrite = role ? canOrgRole(role, "campaigns.write") : false;
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
+    function onOrganizationChanged() {
+      setCampaigns([]);
+      setEstablishments([]);
+      setStats(null);
+      setRole("");
+      setStrategy(null);
+      void load();
+    }
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    };
   }, [load]);
 
   const visible = useMemo(() => {
@@ -136,11 +161,10 @@ export function MarketingWorkspace() {
       endsOn: form.endsOn || null,
       status: form.status,
     };
-    const response = await fetch(
+    const response = await orgFetch(
       editingId ? `/api/marketing/campaigns/${editingId}` : "/api/marketing/campaigns",
       {
         method: editingId ? "PATCH" : "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       },
@@ -156,9 +180,8 @@ export function MarketingWorkspace() {
   }
 
   async function duplicate(id: string) {
-    const response = await fetch(`/api/marketing/campaigns/${id}`, {
+    const response = await orgFetch(`/api/marketing/campaigns/${id}`, {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "duplicate" }),
     });
@@ -172,9 +195,8 @@ export function MarketingWorkspace() {
 
   async function archive(id: string) {
     if (!confirm("Archiver cette campagne ?")) return;
-    const response = await fetch(`/api/marketing/campaigns/${id}`, {
+    const response = await orgFetch(`/api/marketing/campaigns/${id}`, {
       method: "DELETE",
-      credentials: "same-origin",
     });
     const data = await response.json();
     if (!response.ok) {
@@ -187,9 +209,8 @@ export function MarketingWorkspace() {
   async function runStrategy(event: FormEvent) {
     event.preventDefault();
     const est = establishments.find((item) => item.id === form.establishmentId);
-    const response = await fetch("/api/marketing/strategy", {
+    const response = await orgFetch("/api/marketing/strategy", {
       method: "POST",
-      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         objective: form.objective || "Faire venir en boutique",
@@ -265,7 +286,7 @@ export function MarketingWorkspace() {
 
         <div className="mt-4 space-y-3">
           {loading ? <p className="text-sm text-muted">Chargement…</p> : null}
-          {!loading && !visible.length ? (
+          {!loading && !error && !visible.length ? (
             <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
               Aucune campagne pour ces filtres.
             </p>

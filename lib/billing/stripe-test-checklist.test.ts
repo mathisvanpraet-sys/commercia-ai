@@ -26,8 +26,8 @@ test("checkout paid → activate Premium", () => {
   const decision = decideCheckoutSessionCompleted({
     paymentStatus: "paid",
     status: "complete",
-    clientReferenceId: "user_w4",
-    metadataUserId: "user_w4",
+    clientReferenceId: "44444444-4444-4444-8444-444444444444",
+    metadataUserId: "44444444-4444-4444-8444-444444444444",
     customerId: "cus_w4",
     subscriptionId: "sub_w4",
     subscriptionStatus: "active",

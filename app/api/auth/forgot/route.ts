@@ -1,12 +1,12 @@
 import { recoverySendsEnabled } from "@/lib/auth/recovery-sends";
 import { authRecoveryRedirectTo } from "@/lib/auth/redirects";
-import { claimIpRateLimit, clientIpFromRequest } from "@/lib/server/ip-rate-limit";
+import { enforceIpRateLimit } from "@/lib/server/ip-rate-limit-response";
 import { appOrigin } from "@/lib/site";
 import { createAuthMailerClient } from "@/lib/supabase/auth-mailer";
 import { NextResponse } from "next/server";
 
 const accepted =
-  "Si un compte correspond à cet e-mail, un lien de réinitialisation a été demandé. Vérifiez votre boîte mail et ouvrez-le dans ce même navigateur.";
+  "Si un compte correspond à cet e-mail, un lien de réinitialisation a été demandé. Vérifiez votre boîte mail et ouvrez le lien reçu.";
 
 function resetError(code: string | undefined, message: string) {
   const text = message.toLowerCase();
@@ -38,13 +38,12 @@ function resetError(code: string | undefined, message: string) {
  */
 
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-  if (!claimIpRateLimit(`auth:forgot:${ip}`, 5, 600)) {
-    return NextResponse.json(
-      { error: "Trop de demandes de réinitialisation. Réessayez dans quelques minutes." },
-      { status: 429 },
-    );
-  }
+  const limited = await enforceIpRateLimit(
+    request,
+    "auth:forgot",
+    "Trop de demandes de réinitialisation. Réessayez dans quelques minutes.",
+  );
+  if (limited) return limited;
 
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim() : "";
@@ -56,7 +55,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Les e-mails de récupération sont temporairement suspendus le temps de valider SMTP et les URLs Auth. Définissez AUTH_RECOVERY_SENDS_ENABLED=1 uniquement après validation.",
+          "La réinitialisation du mot de passe est temporairement indisponible. Réessayez plus tard ou contactez le support.",
         via: "recovery_send_blocked",
       },
       { status: 503 },

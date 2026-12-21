@@ -5,10 +5,10 @@ import { publicSupabaseConfig } from "@/lib/supabase/config";
 /**
  * Ephemeral anon client for Auth transactional emails (recovery / etc.).
  *
- * Must use `flowType: "implicit"` so recovery links are NOT `token=pkce_…`.
- * PKCE verifiers created during a server `resetPasswordForEmail` call are not
- * available in the user's Gmail browser, so PKCE email links fail at callback
- * with `/reinitialiser?erreur=lien`.
+ * Must use `flowType: "implicit"` so signup/recovery links are NOT `token=pkce_…`.
+ * PKCE verifiers created during a server `signUp` / `resetPasswordForEmail` call
+ * are not available in the user's Gmail browser, so PKCE email links fail at
+ * callback with `/connexion?erreur=lien` or `/reinitialiser?erreur=lien`.
  */
 export function createAuthMailerClient() {
   const config = publicSupabaseConfig();

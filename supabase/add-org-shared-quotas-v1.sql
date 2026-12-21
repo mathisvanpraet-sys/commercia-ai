@@ -74,6 +74,11 @@ begin
     raise exception 'invalid content';
   end if;
 
+  -- Demo must never debit usage_months (align with A2 4-arg harden).
+  if coalesce(p_demo, false) then
+    raise exception 'demo generations must not use record_generation';
+  end if;
+
   select o.organization_id, o.billing_user_id, o.member_role
     into org_id, billing_uid, member_role
   from public.org_billing_for_user(uid) o;
@@ -147,7 +152,7 @@ begin
     p_tool,
     btrim(p_title),
     p_content,
-    coalesce(p_demo, true),
+    false,
     org_id,
     p_establishment_id
   )
@@ -200,6 +205,10 @@ begin
   end if;
   if p_content is null or length(btrim(p_content)) = 0 or length(p_content) > 20000 then
     raise exception 'invalid content';
+  end if;
+
+  if coalesce(p_demo, false) then
+    raise exception 'demo generations must not use record_image_creation';
   end if;
 
   required_plan := public.tool_min_plan(p_tool);
@@ -281,7 +290,7 @@ begin
     p_tool,
     btrim(p_title),
     p_content,
-    coalesce(p_demo, false),
+    false,
     org_id,
     p_establishment_id
   )
@@ -335,6 +344,10 @@ begin
   end if;
   if p_content is null or length(btrim(p_content)) = 0 or length(p_content) > 20000 then
     raise exception 'invalid content';
+  end if;
+
+  if coalesce(p_demo, false) then
+    raise exception 'demo generations must not use record_video_creation';
   end if;
 
   required_plan := public.tool_min_plan(p_tool);
@@ -416,7 +429,7 @@ begin
     p_tool,
     btrim(p_title),
     p_content,
-    coalesce(p_demo, false),
+    false,
     org_id,
     p_establishment_id
   )

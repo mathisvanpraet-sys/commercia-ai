@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdminClient } from "../server/supabase-admin.ts";
+import { isMissingNamedRelation } from "../sql/missing-relation.ts";
 import {
   calendarToCreationPayload,
   parseCalendarCreation,
@@ -49,16 +50,13 @@ function mapCampaignRow(row: Record<string, unknown>, posts: MarketingPost[]): M
   };
 }
 
-export function isMissingRelationError(error: { message?: string; code?: string } | null) {
-  if (!error) return false;
-  const message = (error.message ?? "").toLowerCase();
-  const code = (error.code ?? "").toLowerCase();
+export function isMissingRelationError(
+  error: { message?: string; code?: string; details?: string; hint?: string } | null,
+) {
   return (
-    code === "42p01" ||
-    code === "pgrst205" ||
-    message.includes("does not exist") ||
-    message.includes("schema cache") ||
-    message.includes("could not find the table")
+    isMissingNamedRelation(error, "marketing_calendars") ||
+    isMissingNamedRelation(error, "marketing_posts") ||
+    isMissingNamedRelation(error, "marketing_campaigns")
   );
 }
 
@@ -219,6 +217,7 @@ export async function updatePostInTables(
   userId: string,
   postId: string,
   patch: Partial<MarketingPost>,
+  calendarId: string,
 ) {
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.date !== undefined) update.post_date = patch.date;
@@ -240,13 +239,24 @@ export async function updatePostInTables(
     .update(update)
     .eq("id", postId)
     .eq("user_id", userId)
+    .eq("calendar_id", calendarId)
     .select("*")
     .maybeSingle();
   return { data, error };
 }
 
-export async function deletePostInTables(supabase: SupabaseClient, userId: string, postId: string) {
-  return supabase.from("marketing_posts").delete().eq("id", postId).eq("user_id", userId);
+export async function deletePostInTables(
+  supabase: SupabaseClient,
+  userId: string,
+  postId: string,
+  calendarId: string,
+) {
+  return supabase
+    .from("marketing_posts")
+    .delete()
+    .eq("id", postId)
+    .eq("user_id", userId)
+    .eq("calendar_id", calendarId);
 }
 
 export async function insertCampaignInTables(input: {
